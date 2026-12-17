@@ -1,0 +1,70 @@
+# hovernode-fleet: where we are (read this first)
+
+Last updated: 2026-12-17 16:40 Phoenix, by chat (first version, before Task 1). Whoever finishes a task updates
+this page in the same commit. Keep it to one page.
+
+## What this is
+The program upstream of Scott's HoverNode wheel nodes (the "mother brain"). It knows every node and the
+machine's layout, shows them on one page, configures them, and later drives them. First machine: `skid4`, a
+four-wheel skid-steer yard robot driven directly by a FlySky radio.
+
+## The boundary with the node project
+- The contract is one file in the node repo: `CNC-fusion-bridge/projects/hoverboard-node/NODE-INTERFACE.md`
+  (version 2, firmware v2.8-t82). Read-only for this project.
+- This project never edits node firmware or that file. What we need from a node goes in
+  `requests-to-node/NNN-<topic>.md` (what, why, what we do meanwhile). Scott carries it to the node session.
+- Origin of this project: `docs/handoff-brief-2026-12-17.md`.
+
+## How work moves
+1. Scott tells chat the goal. Chat writes `handoff/taskNN_to_code.md`.
+2. Scott tells Code "run task NN".
+3. Code writes `handoff/taskNN_from_code.md` and commits. Chat reads it from disk.
+Next task number: **1**. One active task at a time.
+
+## Standing rules for Code (in every directive)
+- A chime from the PC whenever it starts waiting on Scott, with one line saying what it waits for. No timed waits.
+- One instruction per message when he has to move something.
+- Stop and ask before anything physical or hard to undo (Scott's Opengates Constitution: safety of people,
+  animals and property comes before the task).
+- Never edit the node repo. Never send a motion command (`v p pos wig rev stopcmp brakerev brakep`) or `k` to a
+  node unless the directive says so in words.
+- The node's setup Wi-Fi password never reaches a log, a report, Git or chat (`cfg export`, `cfg get wifi_pass`
+  and the setup-mode start lines print it).
+- No secrets in this repo: no passwords, no private keys, no Wi-Fi details. It is public.
+- Pictures go to the node project's `media-pending/` folder (one video for both projects), never into Git.
+
+## Decisions made (Scott, 17 Dec)
+- Brain: Raspberry Pi 3B. Link: USB serial, one port per node, found by USB serial number (the chip id), never by
+  port name. CAN later, carrying the same logical messages: keep the transport behind one seam.
+- No cap on node count. Test with four.
+- First goal: watch and configure nodes while the FlySky drives them. The brain drives wheels on the bench only,
+  until Scott says otherwise.
+- Faces, in order: one web page with all nodes laid out like the machine (front at top, a moving-wheel graphic
+  per node); an MCP server for chat; autonomy much later.
+- Code runs on the workstation and reaches the Pi over SSH. Code is not installed on the Pi.
+- Repo public from the start.
+
+## Hardware
+| Thing | State |
+|---|---|
+| Pi 3B (`fleet-brain`) | Not provisioned. Task 1 |
+| S3-02 (chip id ends EF:FC) | Breadboard, real motor. The test chip for this project, battery out, simulated wheel |
+| S3-01 LF, S3-03 RF, S3-04 LR, S3-05 RR | Machine `skid4`, waiting for circuit boards. Not ours to use yet |
+
+## Stack
+Not chosen. Chat surveys existing software first (robot middleware, dashboard frameworks, MCP serial bridges)
+and chooses with Scott. No fleet code before that.
+
+## Order of work
+1. Task 1: this repo on GitHub; Pi 3B provisioned and reachable by SSH.
+2. Task 2: S3-02 on the Pi, battery out: prove the DTR/RTS port-opening rule on Linux and one `id` exchange.
+3. Stack choice. Then a serial stand-in written against the contract's real examples.
+4. First useful screen: four nodes found by `id`, shown by position, with live speed.
+
+## Notes from reading the contract (chat, 17 Dec)
+- In the first goal the fleet sends no motion commands and no `k`. It listens, and sends only `id`, `cfg` reads
+  and the six "no effect" settings.
+- Live speed without polling: while a loop runs the node sends `L` lines 50 times a second (target and measured,
+  counts/s) and `R` lines. All were whole in the node's bench logs; polled `s` and `input` lines tear.
+- Parse every line against its full pattern; discard misfits. Never send an empty line (it is a stop).
+- A restart does not drop the USB port: watch `boot=` and `ms=` on `R` lines.
