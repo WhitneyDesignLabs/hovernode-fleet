@@ -1,0 +1,10 @@
+{
+  "_note": "Stand-ins, not nodes. Chip ids start FF:FF:, which no real chip has. See hovernode_fleet/standin/node.py.",
+  "pty_dir": "/tmp/hovernode-standins",
+  "standins": [
+    {"chip": "FF:FF:00:00:00:01", "name": "standin-LF", "machine": "skid4", "position": "LF", "side": "left",  "fwd_dir": "F", "script": "skid4"},
+    {"chip": "FF:FF:00:00:00:02", "name": "standin-RF", "machine": "skid4", "position": "RF", "side": "right", "fwd_dir": "R", "script": "skid4"},
+    {"chip": "FF:FF:00:00:00:03", "name": "standin-LR", "machine": "skid4", "position": "LR", "side": "left",  "fwd_dir": "F", "script": "skid4"},
+    {"chip": "FF:FF:00:00:00:04", "name": "standin-RR", "machine": "skid4", "position": "RR", "side": "right", "fwd_dir": "R", "script": "skid4"}
+  ]
+}

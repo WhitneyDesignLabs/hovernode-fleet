@@ -78,3 +78,24 @@ and chooses with Scott. No fleet code before that.
 - Power: read `vcgencmd get_throttled` at the start and end of every task that uses the Pi.
 - Task 2 directive: `handoff/task02_to_code.md`. Bench, battery out, no motion: the port-opening rule on Linux
   and the first `id` exchange, on S3-02.
+
+## Task 2 read (chat, 17 Dec 17:50)
+- Accepted. Linux rule for the transport: plain open, never write DTR or RTS, discard the partial first line,
+  watch `boot=`. Windows keeps the contract's rule. Sample is small (4 plain opens): widen it in a later task,
+  including a reopen after a kill.
+- `requests-to-node/001-port-opening-rule-on-linux.md` written (uncommitted; commit with the next task). Scott
+  carries it to the node session.
+- Stack proposed to Scott, waiting for his yes: our own small Python core (ports by chip id, strict line
+  parsing, one record per node), NiceGUI for the page on trial (fall back to a plain page on the same web
+  server if it is heavy on the 3B), the official MCP Python kit for the MCP face later. Looked at and not
+  used: ROS 2 (needs Ubuntu or Docker, 1 GB is tight, still needs our driver), Node-RED (logic in flows,
+  memory trouble on a Pi 3), Serial Studio (one device, watch only), ready-made serial MCP servers (raw port
+  access: a door into a node).
+
+## Stack agreed, Task 3 written (chat, 17 Dec 18:05)
+- Scott agreed the stack on chat's recommendation: Python core, NiceGUI page on trial, MCP face later.
+- Address: the Pi stays on DHCP (Scott). Both labs use 192.168.1.x, so a fixed address could clash if the Pi
+  ever moved to Prescott; he expects this robot and its Pi to stay in Arkansas. Revisit if the address moves or
+  when the Arkansas network is rebuilt.
+- Task 3 directive: `handoff/task03_to_code.md`. Core, stand-in, first page; wider port sample; the real radio
+  driving S3-02's simulated wheel if Scott is at the bench.

@@ -1,0 +1,9 @@
+{
+  "machine": "skid4",
+  "title": "skid4: four-wheel skid-steer yard robot",
+  "front": "top",
+  "positions": {
+    "LF": [0, 0], "RF": [0, 1],
+    "LR": [1, 0], "RR": [1, 1]
+  }
+}
