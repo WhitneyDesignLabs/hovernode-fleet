@@ -1,6 +1,6 @@
 # hovernode-fleet: where we are (read this first)
 
-Last updated: 2026-12-17 17:10 Phoenix, by Code (end of Task 1). Whoever finishes a task updates
+Last updated: 2026-12-17 17:40 Phoenix, by Code (end of Task 2). Whoever finishes a task updates
 this page in the same commit. Keep it to one page.
 
 ## What this is
@@ -19,7 +19,7 @@ four-wheel skid-steer yard robot driven directly by a FlySky radio.
 1. Scott tells chat the goal. Chat writes `handoff/taskNN_to_code.md`.
 2. Scott tells Code "run task NN".
 3. Code writes `handoff/taskNN_from_code.md` and commits. Chat reads it from disk.
-Next task number: **2**. One active task at a time.
+Next task number: **3**. One active task at a time.
 
 ## Standing rules for Code (in every directive)
 - A chime from the PC whenever it starts waiting on Scott, with one line saying what it waits for. No timed waits.
@@ -48,7 +48,7 @@ Next task number: **2**. One active task at a time.
 | Thing | State |
 |---|---|
 | Pi 3B (`fleet-brain`) | Up. `ssh fleet-brain` (user `pi`, key only, in `dialout`), 192.168.1.14 by DHCP, Pi OS Lite 64-bit 2026-12-16 (trixie), Python 3.13.5. Nothing installed. Power clean at Task 1 (`get_throttled` 0x0); Scott has seen brownouts before: read it at the start and end of every task |
-| S3-02 (chip id ends EF:FC) | Breadboard, real motor. The test chip for this project, battery out, simulated wheel |
+| S3-02 (chip id ends EF:FC) | Breadboard, real motor, battery out. **On the Pi's USB** since Task 2 (`/dev/serial/by-id/usb-Espressif_USB_JTAG_serial_debug_unit_D4:05:92:40:EF:FC-if00`). Left at boot=13, serial mode, settings untouched |
 | S3-01 LF, S3-03 RF, S3-04 LR, S3-05 RR | Machine `skid4`, waiting for circuit boards. Not ours to use yet |
 
 ## Stack
@@ -57,7 +57,9 @@ and chooses with Scott. No fleet code before that.
 
 ## Order of work
 1. ~~Task 1: this repo on GitHub; Pi 3B provisioned and reachable by SSH.~~ Done 17 Dec (`handoff/task01_from_code.md`).
-2. Task 2: S3-02 on the Pi, battery out: prove the DTR/RTS port-opening rule on Linux and one `id` exchange.
+2. ~~Task 2: S3-02 on the Pi, battery out: prove the DTR/RTS port-opening rule on Linux and one `id` exchange.~~
+   Done 17 Dec (`handoff/task02_from_code.md`). **On Linux the contract's rule resets the chip at every open (12 of
+   12); a plain open leaves it alone (4 of 4).** `id` exchange passed.
 3. Stack choice. Then a serial stand-in written against the contract's real examples.
 4. First useful screen: four nodes found by `id`, shown by position, with live speed.
 
@@ -68,3 +70,11 @@ and chooses with Scott. No fleet code before that.
   counts/s) and `R` lines. All were whole in the node's bench logs; polled `s` and `input` lines tear.
 - Parse every line against its full pattern; discard misfits. Never send an empty line (it is a stop).
 - A restart does not drop the USB port: watch `boot=` and `ms=` on `R` lines.
+
+## Task 1 read, Task 2 written (chat, 17 Dec 17:15)
+- Task 1 accepted: repo public, `fleet-brain` up on Debian 13 (trixie), Python 3.13, 904 MiB, key-only SSH.
+- Time zone stays America/Phoenix so the Pi's logs line up with the PC's.
+- Open with Scott: a fixed address for the Pi instead of DHCP (192.168.1.14 was used by another device before).
+- Power: read `vcgencmd get_throttled` at the start and end of every task that uses the Pi.
+- Task 2 directive: `handoff/task02_to_code.md`. Bench, battery out, no motion: the port-opening rule on Linux
+  and the first `id` exchange, on S3-02.
