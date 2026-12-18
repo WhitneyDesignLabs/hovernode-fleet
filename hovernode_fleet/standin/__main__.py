@@ -63,10 +63,15 @@ def main():
                 except OSError as e:
                     if e.errno != errno.EIO:
                         raise
+                done = (sd.tears_done, sd.restarts_done)
                 out = sd.poll(now)
+                if (sd.tears_done, sd.restarts_done) != done:
+                    print(f"{time.strftime('%F %T')} {sd.chip} timetable: tears {sd.tears_done}, "
+                          f"restarts {sd.restarts_done}", flush=True)
                 if out:
                     try:
-                        os.write(master, out)
+                        n = os.write(master, out)
+                        dropped[sd.chip] += len(out) - n      # a partial write loses the rest
                     except BlockingIOError:
                         dropped[sd.chip] += len(out)
             time.sleep(0.005)
@@ -81,7 +86,9 @@ def main():
                 link.unlink()
             except OSError:
                 pass
-        print(f"stand-ins stopped; bytes dropped while nobody read: {dropped}", flush=True)
+        print(f"{time.strftime('%F %T')} stand-ins stopped; bytes dropped while nobody read: {dropped}; "
+              f"timetable done: " + ", ".join(f"{sd.chip} tears {sd.tears_done} restarts {sd.restarts_done}"
+                                             for sd in standins), flush=True)
     return 0
 
 

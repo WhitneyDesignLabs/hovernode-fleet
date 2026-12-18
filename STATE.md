@@ -103,3 +103,15 @@ Start: `.venv/bin/python -m hovernode_fleet [--standins config/standins.json]`, 
   when the Arkansas network is rebuilt.
 - Task 3 directive: `handoff/task03_to_code.md`. Core, stand-in, first page; wider port sample; the real radio
   driving S3-02's simulated wheel if Scott is at the bench.
+
+## Task 3 read, Task 4 written (chat, 17 Dec 19:45)
+- Task 3 accepted. **NiceGUI stays:** 75 MB and flat over 10 minutes, 18 % of one core with five nodes, 10
+  updates a second, installed in 2 minutes with nothing compiled. Scott on the page: "It looks great."
+- Plain open on Linux now 59 for 59 without a restart (Task 2: 4, Task 3: 50 plus 5 after `kill -9`).
+- First goal shown in small: the real FlySky drove S3-02's simulated wheel and the page followed. Gap: a
+  transmitter switched off with the wheel still leaves no trace on the page.
+- Requests written, for Scott to carry to the node session with 001: `002-radio-link-state-in-status.md`
+  (radio link, enable, armed, phase and target in `R`), `003-output-held-while-port-closed.md` (a question).
+- Page changes queued for a later task (from Code's "what I would question"): show how long ago the last stop
+  was; show the node's last `#` line on the card; a short per-node event list; profile before many more nodes.
+- Task 4 directive: `handoff/task04_to_code.md`. Overnight soak on the Pi, started tonight, read in the morning.

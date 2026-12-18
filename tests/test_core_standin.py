@@ -1,5 +1,6 @@
 """The core against stand-ins: reading (A3), writing (A4), node state (A5), the password (A6), layout (A7),
 and nodes coming and going (A2). Every misbehaviour of the stand-in is exercised."""
+import time
 import pytest
 
 from hovernode_fleet.fleet import Fleet, Found
@@ -322,3 +323,44 @@ def test_serial_open_rule_per_os(monkeypatch):
     order = [c for c in calls if c[0] in ("set", "open")]
     i_open = order.index(("open",))
     assert ("set", "dtr", False) in order[:i_open] and ("set", "rts", False) in order[:i_open]
+
+
+# ------------------------------------------------------------------------------------------- soak helpers (Task 4)
+def test_timetabled_tears_and_restarts_have_a_known_answer():
+    clk = Clock()
+    sd, st, link, _ = make(clk, tear_every_s=10, restart_every_s=25)
+    run(clk, link, 61)
+    assert sd.tears_done == 6 and sd.restarts_done == 2
+    assert st.dropped == 6                      # every timetabled tear is seen and dropped, none slips through
+    assert st.restarts == 2 and st.boot == 3
+    assert all(t in ALLOWED_LINES for _, t in link.sent)
+
+
+def test_stats_log_appends_one_json_line_per_record(tmp_path):
+    import json
+    from hovernode_fleet import stats
+
+    chip = "FF:FF:00:00:00:07"
+    sd = StandIn(chip, machine="skid4", position="LF", script="skid4", clock=time.monotonic)
+    fleet = Fleet([lambda: [Found(chip, lambda: InProcessTransport(sd), standin=True)]])
+    path = tmp_path / "stats.jsonl"
+    try:
+        fleet.scan_once()
+        time.sleep(2.5)                         # the first R line comes 2 s after a boot
+        logger = stats.StatsLogger(fleet, str(path), every_s=0.2)
+        logger.start()
+        time.sleep(0.5)
+        logger.stop()
+        logger.thread.join(2)
+    finally:
+        fleet.stop()
+    rows = [json.loads(ln) for ln in path.read_text(encoding="utf-8").splitlines()]
+    assert len(rows) >= 2
+    r = rows[-1]
+    assert set(r) == {"time", "unix", "proc", "nodes"}
+    assert set(r["proc"]) == {"rss_mb", "cpu_s", "threads", "open_files"} and r["proc"]["cpu_s"] > 0
+    (n,) = r["nodes"]
+    assert set(n) == {"chip", "standin", "connected", "lines", "dropped", "other", "withheld", "boot", "ms",
+                      "age_s", "restarts", "restarted"}
+    assert n["chip"] == chip and n["connected"] and n["lines"] > 0 and n["boot"] == 1
+    assert rows[-1]["unix"] >= rows[0]["unix"]

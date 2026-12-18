@@ -50,7 +50,8 @@ ROM_BANNER = [
 
 class StandIn:
     def __init__(self, chip, name="node", machine="", position="", side="left", fwd_dir="F", cpr=328,
-                 script="idle", tear_every=0, clock=None, start_mid_line=False, seed=1):
+                 script="idle", tear_every=0, clock=None, start_mid_line=False, seed=1,
+                 tear_every_s=0, restart_every_s=0):
         assert chip.upper().startswith("FF:FF:"), "stand-in chip ids start FF:FF: so they cannot pass for real ones"
         self.chip = chip.upper()
         self.cfg = {"name": name, "machine": machine, "position": position, "side": side, "fwd_dir": fwd_dir,
@@ -59,6 +60,17 @@ class StandIn:
         self.script = SCRIPTS[script]
         self.period = sum(s[0] for s in self.script)
         self.tear_every = tear_every
+        # Timetabled misbehaviour (for soak runs, so counters have a known answer): every tear_every_s seconds the
+        # next tearable line is cut in half (it can never still match its pattern); every restart_every_s seconds a
+        # restart. Counted in tears_done and restarts_done.
+        self.tear_every_s = tear_every_s
+        self.restart_every_s = restart_every_s
+        self.t_start = None
+        self.next_tear_at = tear_every_s
+        self.next_restart_at = restart_every_s
+        self.tear_next = False
+        self.tears_done = 0
+        self.restarts_done = 0
         self.start_mid_line = start_mid_line
         self.clock = clock
         self.rng = random.Random(seed)
@@ -168,7 +180,11 @@ class StandIn:
     # ------------------------------------------------------------------ output
     def _emit(self, text, tearable=True, crlf=False):
         self.line_no += 1
-        if tearable and self.tear_every and self.line_no % self.tear_every == 0 and len(text) > 30:
+        if tearable and self.tear_next and len(text) > 30:
+            self.tear_next = False
+            self.tears_done += 1
+            text = text[:len(text) // 2]        # cut in half: the line ends early, so it cannot match
+        elif tearable and self.tear_every and self.line_no % self.tear_every == 0 and len(text) > 30:
             a = self.rng.randint(5, len(text) // 2)
             b = a + self.rng.randint(3, 12)
             text = text[:a] + text[b:]          # characters lost mid-line, as the node drops output
@@ -199,8 +215,18 @@ class StandIn:
         """Advance the model to time t (s), producing output on schedule."""
         if self.t_sim is None:
             self.t_sim = t
+        if self.t_start is None:
+            self.t_start = self.t_sim
         while self.t_sim + TICK <= t:
             self.t_sim += TICK
+            up = self.t_sim - self.t_start
+            if self.tear_every_s and up >= self.next_tear_at:
+                self.next_tear_at += self.tear_every_s
+                self.tear_next = True
+            if self.restart_every_s and up >= self.next_restart_at:
+                self.next_restart_at += self.restart_every_s
+                self.restarts_done += 1
+                self.restart()
             if self.t0 is None:
                 self.t0 = self.t_sim
             self.ms = int(round((self.t_sim - self.t0) * 1000))

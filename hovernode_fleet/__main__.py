@@ -22,6 +22,10 @@ def main(argv=None):
                     help="pty: open the pseudo-terminals served by `python -m hovernode_fleet.standin` (Linux); "
                          "inprocess: run the stand-ins inside this program (any system, for development)")
     ap.add_argument("--no-usb", action="store_true", help="do not look for real nodes on USB")
+    ap.add_argument("--stats-log", metavar="FILE",
+                    help="append one JSON line a minute: per node counters, boot, ms, age; this process's memory, "
+                         "CPU, threads and open files")
+    ap.add_argument("--stats-every", type=float, default=60.0, help=argparse.SUPPRESS)
     a = ap.parse_args(argv)
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s", stream=sys.stdout)
@@ -40,6 +44,10 @@ def main(argv=None):
 
     fleet = Fleet(scanners)
     fleet.start()
+    if a.stats_log:
+        from .stats import StatsLogger
+        stats = StatsLogger(fleet, a.stats_log, a.stats_every)
+        stats.start()
 
     from nicegui import app, ui
     from .page import build
