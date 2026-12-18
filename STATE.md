@@ -1,6 +1,6 @@
 # hovernode-fleet: where we are (read this first)
 
-Last updated: 2026-12-17 19:40 Phoenix, by Code (end of Task 3). Whoever finishes a task updates
+Last updated: 2026-12-18 06:20 Phoenix, by Code (Task 4 running). Whoever finishes a task updates
 this page in the same commit. Keep it to one page.
 
 ## What this is
@@ -19,7 +19,7 @@ four-wheel skid-steer yard robot driven directly by a FlySky radio.
 1. Scott tells chat the goal. Chat writes `handoff/taskNN_to_code.md`.
 2. Scott tells Code "run task NN".
 3. Code writes `handoff/taskNN_from_code.md` and commits. Chat reads it from disk.
-Next task number: **4**. One active task at a time.
+Next task number: **4** (running: soak on the Pi, started 18 Dec 06:14; Scott says "finish task 4"). One active task at a time.
 
 ## Standing rules for Code (in every directive)
 - A chime from the PC whenever it starts waiting on Scott, with one line saying what it waits for. No timed waits.
@@ -65,7 +65,8 @@ Start: `.venv/bin/python -m hovernode_fleet [--standins config/standins.json]`, 
    Done 17 Dec (`handoff/task03_from_code.md`). Page up on the Pi with four stand-ins as `skid4` plus S3-02;
    Scott likes it. Port sample: no restart in 50 plain opens and 5 kill-and-reopen rounds. Six candidates for
    `requests-to-node/` listed in the report (radio link not visible in `R` is the main one).
-4. Next: chosen by chat from the Task 3 report.
+4. **Task 4 running:** soak on the Pi since 18 Dec 06:14:38 (four stand-ins with a timetable, plus S3-02; stats
+   a minute in `/home/pi/fleet-soak/`). First half of `handoff/task04_from_code.md` says how to stop it.
 
 ## Notes from reading the contract (chat, 17 Dec)
 - In the first goal the fleet sends no motion commands and no `k`. It listens, and sends only `id`, `cfg` reads
