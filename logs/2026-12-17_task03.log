@@ -8,3 +8,207 @@
 [pi] 2026-12-17 18:22:34,776 FF:FF:00:00:00:04 attached (serial /tmp/hovernode-standins/FF-FF-00-00-00-04)
 [pi] NiceGUI ready to go on http://localhost:8080, and http://192.168.1.14:8080
 ## 2026-12-17 18:44:25 Scott on the page: "I see 4 wheel nodes at the top and a 5th one down below ... Unplaced ... It looks great. The wheels are clearly showing a representative speed. Layout is nice. I like it a lot. I don't have any negative feedback, at least at this time."
+## 2026-12-17 18:46:16 Part D on the Pi (fleet program stopped; port free)
+[pi] throttled before: throttled=0x0
+[pi] open  1: boot=13 ms=4781445 banner=False restart=False drift=0
+[pi] open  2: boot=13 ms=4785445 banner=False restart=False drift=0
+[pi] open  3: boot=13 ms=4789445 banner=False restart=False drift=0
+[pi] open  4: boot=13 ms=4793445 banner=False restart=False drift=0
+[pi] open  5: boot=13 ms=4797445 banner=False restart=False drift=0
+[pi] open  6: boot=13 ms=4801445 banner=False restart=False drift=0
+[pi] open  7: boot=13 ms=4805445 banner=False restart=False drift=0
+[pi] open  8: boot=13 ms=4809445 banner=False restart=False drift=0
+[pi] open  9: boot=13 ms=4813445 banner=False restart=False drift=0
+[pi] open 10: boot=13 ms=4817445 banner=False restart=False drift=0
+[pi] open 11: boot=13 ms=4821445 banner=False restart=False drift=0
+[pi] open 12: boot=13 ms=4825445 banner=False restart=False drift=1
+[pi] open 13: boot=13 ms=4829445 banner=False restart=False drift=0
+[pi] open 14: boot=13 ms=4833445 banner=False restart=False drift=0
+[pi] open 15: boot=13 ms=4837445 banner=False restart=False drift=0
+[pi] open 16: boot=13 ms=4841445 banner=False restart=False drift=0
+[pi] open 17: boot=13 ms=4845445 banner=False restart=False drift=0
+[pi] open 18: boot=13 ms=4849445 banner=False restart=False drift=0
+[pi] open 19: boot=13 ms=4853445 banner=False restart=False drift=0
+[pi] open 20: boot=13 ms=4857445 banner=False restart=False drift=-1
+[pi] open 21: boot=13 ms=4861445 banner=False restart=False drift=0
+[pi] open 22: boot=13 ms=4865445 banner=False restart=False drift=0
+[pi] open 23: boot=13 ms=4869445 banner=False restart=False drift=0
+[pi] open 24: boot=13 ms=4873445 banner=False restart=False drift=0
+[pi] open 25: boot=13 ms=4877445 banner=False restart=False drift=0
+[pi] open 26: boot=None ms=None banner=False restart=None drift=None
+[pi] open 27: boot=13 ms=4883445 banner=False restart=None drift=None
+[pi] open 28: boot=13 ms=4887445 banner=False restart=False drift=1
+[pi] open 29: boot=13 ms=4891445 banner=False restart=False drift=0
+[pi] open 30: boot=13 ms=4895445 banner=False restart=False drift=0
+[pi] open 31: boot=13 ms=4899445 banner=False restart=False drift=0
+[pi] open 32: boot=13 ms=4903445 banner=False restart=False drift=0
+[pi] open 33: boot=13 ms=4907445 banner=False restart=False drift=0
+[pi] open 34: boot=13 ms=4911445 banner=False restart=False drift=0
+[pi] open 35: boot=13 ms=4915445 banner=False restart=False drift=0
+[pi] open 36: boot=13 ms=4919445 banner=False restart=False drift=0
+[pi] open 37: boot=13 ms=4923445 banner=False restart=False drift=0
+[pi] open 38: boot=13 ms=4927445 banner=False restart=False drift=0
+[pi] open 39: boot=13 ms=4931445 banner=False restart=False drift=0
+[pi] open 40: boot=13 ms=4935445 banner=False restart=False drift=0
+[pi] open 41: boot=13 ms=4939445 banner=False restart=False drift=0
+[pi] open 42: boot=13 ms=4943445 banner=False restart=False drift=0
+[pi] open 43: boot=13 ms=4947445 banner=False restart=False drift=0
+[pi] open 44: boot=13 ms=4951445 banner=False restart=False drift=0
+[pi] open 45: boot=13 ms=4955445 banner=False restart=False drift=0
+[pi] open 46: boot=13 ms=4959445 banner=False restart=False drift=0
+[pi] open 47: boot=13 ms=4963445 banner=False restart=False drift=0
+[pi] open 48: boot=13 ms=4967445 banner=False restart=False drift=0
+[pi] open 49: boot=13 ms=4971445 banner=False restart=False drift=0
+[pi] open 50: boot=13 ms=4975445 banner=False restart=False drift=0
+[pi] Traceback (most recent call last):
+[pi]   File "/home/pi/hovernode-fleet/tools/task03_port_sample.py", line 126, in <module>
+[pi]     main()
+[pi]     ~~~~^^
+[pi]   File "/home/pi/hovernode-fleet/tools/task03_port_sample.py", line 118, in main
+[pi]     cmd_opens(a.n or 50)
+[pi]     ~~~~~~~~~^^^^^^^^^^^
+[pi]   File "/home/pi/hovernode-fleet/tools/task03_port_sample.py", line 71, in cmd_opens
+[pi]     print("SUMMARY " + json.dumps({"opens": n, "boots": sorted({r['boot'] for r in rows}),
+[pi]                                                         ~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^
+[pi] TypeError: '<' not supported between instances of 'int' and 'NoneType'
+[pi] before: boot=13 ms=4979445
+[pi] kill 1: child 3122 killed (-9), exit -9; reopened: boot=None ms=None banner=False restart=None drift=None
+[pi] kill 2: child 3123 killed (-9), exit -9; reopened: boot=13 ms=4993445 banner=False restart=None drift=None
+[pi] kill 3: child 3124 killed (-9), exit -9; reopened: boot=13 ms=4999445 banner=False restart=False drift=0
+[pi] kill 4: child 3125 killed (-9), exit -9; reopened: boot=None ms=None banner=False restart=None drift=None
+[pi] kill 5: child 3126 killed (-9), exit -9; reopened: boot=13 ms=5013445 banner=False restart=None drift=None
+[pi] Traceback (most recent call last):
+[pi]   File "/home/pi/hovernode-fleet/tools/task03_port_sample.py", line 126, in <module>
+[pi]     main()
+[pi]     ~~~~^^
+[pi]   File "/home/pi/hovernode-fleet/tools/task03_port_sample.py", line 120, in main
+[pi]     cmd_kills(a.n or 5)
+[pi]     ~~~~~~~~~^^^^^^^^^^
+[pi]   File "/home/pi/hovernode-fleet/tools/task03_port_sample.py", line 107, in cmd_kills
+[pi]     print("SUMMARY " + json.dumps({"kills": n, "boots": sorted({r['boot'] for r in rows}),
+[pi]                                                         ~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^
+[pi] TypeError: '<' not supported between instances of 'int' and 'NoneType'
+[pi] throttled after: throttled=0x0
+## 2026-12-17 18:50:32 Part D rerun with the fixed script (5 s read window; compare with the last good reading)
+[pi] throttled before: throttled=0x0
+[pi] open  1: boot=13 ms=5017445 banner=False restart=False drift=0
+[pi] open  2: boot=13 ms=5041377 banner=False restart=True drift=19930
+[pi] open  3: boot=13 ms=5045377 banner=False restart=False drift=0
+[pi] open  4: boot=13 ms=5049377 banner=False restart=False drift=0
+[pi] open  5: boot=13 ms=5053377 banner=False restart=False drift=0
+[pi] open  6: boot=13 ms=5057377 banner=False restart=False drift=-1
+[pi] open  7: boot=13 ms=5061377 banner=False restart=False drift=0
+[pi] open  8: boot=13 ms=5065377 banner=False restart=False drift=0
+[pi] open  9: boot=13 ms=5069377 banner=False restart=False drift=0
+[pi] open 10: boot=13 ms=5073377 banner=False restart=False drift=0
+[pi] open 11: boot=13 ms=5077377 banner=False restart=False drift=0
+[pi] open 12: boot=13 ms=5081377 banner=False restart=False drift=0
+[pi] open 13: boot=13 ms=5085377 banner=False restart=False drift=0
+[pi] open 14: boot=13 ms=5089377 banner=False restart=False drift=0
+[pi] open 15: boot=13 ms=5093377 banner=False restart=False drift=-1
+[pi] open 16: boot=13 ms=5097377 banner=False restart=False drift=0
+[pi] open 17: boot=13 ms=5101377 banner=False restart=False drift=0
+[pi] open 18: boot=13 ms=5105377 banner=False restart=False drift=0
+[pi] open 19: boot=13 ms=5109377 banner=False restart=False drift=0
+[pi] open 20: boot=13 ms=5113377 banner=False restart=False drift=0
+[pi] open 21: boot=13 ms=5117377 banner=False restart=False drift=0
+[pi] open 22: boot=13 ms=5121377 banner=False restart=False drift=-1
+[pi] open 23: boot=13 ms=5125377 banner=False restart=False drift=0
+[pi] open 24: boot=13 ms=5129377 banner=False restart=False drift=0
+[pi] open 25: boot=13 ms=5133377 banner=False restart=False drift=0
+[pi] open 26: boot=13 ms=5137377 banner=False restart=False drift=1
+[pi] open 27: boot=13 ms=5141377 banner=False restart=False drift=0
+[pi] open 28: boot=13 ms=5145377 banner=False restart=False drift=0
+[pi] open 29: boot=13 ms=5149377 banner=False restart=False drift=0
+[pi] open 30: boot=13 ms=5153377 banner=False restart=False drift=0
+[pi] open 31: boot=13 ms=5157377 banner=False restart=False drift=0
+[pi] open 32: boot=13 ms=5161377 banner=False restart=False drift=0
+[pi] open 33: boot=13 ms=5165377 banner=False restart=False drift=0
+[pi] open 34: boot=13 ms=5169377 banner=False restart=False drift=0
+[pi] open 35: boot=13 ms=5173377 banner=False restart=False drift=0
+[pi] open 36: boot=13 ms=5177377 banner=False restart=False drift=0
+[pi] open 37: boot=13 ms=5181377 banner=False restart=False drift=0
+[pi] open 38: boot=13 ms=5185377 banner=False restart=False drift=-1
+[pi] open 39: boot=13 ms=5189377 banner=False restart=False drift=0
+[pi] open 40: boot=13 ms=5193377 banner=False restart=False drift=1
+[pi] open 41: boot=13 ms=5197377 banner=False restart=False drift=0
+[pi] open 42: boot=13 ms=5201377 banner=False restart=False drift=0
+[pi] open 43: boot=13 ms=5205377 banner=False restart=False drift=0
+[pi] open 44: boot=13 ms=5209377 banner=False restart=False drift=-1
+[pi] open 45: boot=13 ms=5213377 banner=False restart=False drift=0
+[pi] open 46: boot=13 ms=5217377 banner=False restart=False drift=-1
+[pi] open 47: boot=13 ms=5221377 banner=False restart=False drift=0
+[pi] open 48: boot=13 ms=5225377 banner=False restart=False drift=1
+[pi] open 49: boot=13 ms=5229377 banner=False restart=False drift=-1
+[pi] open 50: boot=13 ms=5233377 banner=False restart=False drift=0
+[pi] SUMMARY {"opens": 50, "boots": [13], "restarts": 1, "banners": 0, "missing": 0, "max_abs_drift_ms": 19930}
+[pi] before: boot=13 ms=5237377
+[pi] kill 1: child 3158 killed (-9), exit -9; reopened: boot=13 ms=5245377 banner=False restart=False drift=0
+[pi] kill 2: child 3159 killed (-9), exit -9; reopened: boot=13 ms=5253377 banner=False restart=False drift=-1
+[pi] kill 3: child 3160 killed (-9), exit -9; reopened: boot=13 ms=5261377 banner=False restart=False drift=0
+[pi] kill 4: child 3161 killed (-9), exit -9; reopened: boot=13 ms=5269377 banner=False restart=False drift=-1
+[pi] kill 5: child 3162 killed (-9), exit -9; reopened: boot=13 ms=5277377 banner=False restart=False drift=-1
+[pi] SUMMARY {"kills": 5, "boots": [13], "restarts": 0, "banners": 0, "missing": 0}
+[pi] throttled after: throttled=0x0
+## 2026-12-17 18:54:53 Check: is the first R after a long close stale? (port closed 30 s, then read 4 R lines with arrival time)
+[pi] t+ 0.00 s  R ms=5329491 boot=13
+[pi] t+ 2.00 s  R ms=5331491 boot=13
+[pi] t+ 4.00 s  R ms=5333491 boot=13
+[pi] t+ 6.00 s  R ms=5335491 boot=13
+[pi] throttled: throttled=0x0
+## 2026-12-17 18:58:11 Scott: "Yes, run Part E". E1: fleet stopped, bench script setup (sim on, cfg set mode ibus; nothing saved)
+[pi] throttled: throttled=0x0
+[pi] >> sim on
+[pi] <  # sim on: SIMULATED WHEEL; the real speed output is held at 0 while sim is on (DIR and BRAKE pins work); off at every boot
+[pi] >> cfg set mode ibus
+[pi] <  # input mode ibus: serial motion commands refused; safe start (throttle to neutral to arm)
+[pi] <  # cfg mode=ibus (in use; cfg save to keep)
+[pi] <  # drive: safe start: settings changed; throttle to neutral to arm | t=5501142 ms
+## 2026-12-17 18:58:39 E2 start; page: S3-02 mode ibus, SIMULATED WHEEL, still, boot 13; throttled=0x0
+## 2026-12-17 19:09:03 Scott: "Transmitter is on, enable switch is up". Page S3-02: still, 0.00, duty 0.0, mode ibus, fault none, last stop none (the page has no field that shows the radio link itself). Pi: throttled=0x0
+## 2026-12-17 19:09:33 Scott: "Enable switch is down." Page S3-02: still, 0.00, duty 0.0, no fault, no stop; other lines 0 -> 1 (a '#' line, likely the drive arming; the page does not show its words). Pi: throttled=0x0
+## 2026-12-17 19:10:35 Scott: "moved it forward about halfway, left it for 5 seconds, let go. It's now back with the neutral 0." Not recorded live (my miss). After: still, duty 0.0, no fault, no stop; lines 337 -> 804 (L lines while the wheel turned), other 1 -> 7. Recorder started on the page. Pi: throttled=0x0
+## 2026-12-17 19:12:23 Scott: "Okay, stick is now halfway, holding 1, 2, 3, 4, 5, letting go, returning to neutral. It's now back."
+Page record (S3-02 card: direction / speed / target / duty / fault / last stop; rows only on change):
+19:10:29 still / -0.00 turns/s (avg) / - / 0.0 % / none / no stop since boot
+19:11:49 FWD / +0.18 turns/s / +0.22 / 3.1 % / none / no stop since boot
+19:11:50..19:11:58 FWD / +0.22..+0.23 turns/s / +0.22..+0.23 / 2.9..3.0 % / none / no stop since boot
+19:12:10 still / -0.00 turns/s (avg) / - / 0.0 % / none / no stop since boot
+Pi: throttled=0x0
+## 2026-12-17 19:14:10 Scott: "Okay, stick about halfway back, holding 1, 2, 3, 4, 5, back to neutral." (He notes his messages lag his actions: voice prompt, then sending.)
+Page record (S3-02 card):
+19:12:23 still / -0.00 (avg) / - / 0.0 %
+19:13:23 BACK / -0.18 turns/s / -0.19 / 2.4 % / none / no stop since boot
+19:13:24..19:13:31 BACK / -0.17..-0.18 / -0.16..-0.18 / 2.5..2.6 % / none
+19:13:32 BACK / -0.09 / -0.00 / 0.0 %   (stick at neutral: target 0, wheel coasting down)
+19:13:33 BACK / -0.05 / -0.00 / 0.0 %
+19:13:35 still / -0.01 (avg) / - / 0.0 %
+Pi: throttled=0x0
+## 2026-12-17 19:19:49 Scott: "Held to the left. 1, 2, 3, 4, 5. Back to center."
+Page record (S3-02 card): 19:19:35 BACK / -0.08 turns/s / target -0.08 / 1.7 % / none; 19:19:45 still / 0.0 %. (S3-02 has no side set.)
+Pi: throttled=0x0
+## 2026-12-17 19:20:40 Scott: "halfway to the right. 1, 2, 3, 4, 5. Back to center."
+Page record (S3-02 card): 19:20:18 FWD +0.08 / target +0.10 / 0.0 %; 19:20:19..21 FWD +0.08..+0.10 / +0.08..+0.09 / 1.7..1.8 %; 19:20:31 FWD +0.06 / -0.00 / 0.0 %; 19:20:32 +0.05; 19:20:33 FWD +0.07 (avg, from R tps once L stopped) / -; 19:20:34 still +0.01 (avg). Fault none, no stop.
+Pi: throttled=0x0
+## 2026-12-17 19:24:32 Scott: "The stick is up." (enable switch off)
+Page record (S3-02 card): 19:24:26 still / 0.0 % / fault none / last stop "enable switch or channel off (1 stops)". Other lines now 62.
+Pi: throttled=0x0
+## 2026-12-17 19:25:10 Scott: "Enable switch is in down position." Page: still, 0.0 %, last stop unchanged (enable off, 1 stops); other lines 62 -> 63 (likely arming).
+Pi: throttled=0x0
+## 2026-12-17 19:27:58 Scott: "I might have waited a lot longer than 10 seconds... Transmitter turned off. Enable switch is still in the down position." Page: no change (still, 0.0 %, fault none, last stop still 'enable switch or channel off (1 stops)', other 63). Nothing shows the radio is gone.
+## 2026-12-17 19:27:58 E4: fleet stopped; restore (cfg set mode serial, sim off, s); nothing saved
+[pi] throttled: throttled=0x0
+[pi] >> cfg set mode serial
+[pi] <  # input mode serial: v1.6 serial commands
+[pi] <  # cfg mode=serial (in use; cfg save to keep)
+[pi] >> sim off
+[pi] <  # sim off: real wheel
+[pi] >> s
+[pi] <  # status mode=pwm duty=0.0 tgt=0.0 cap=13.0 max=13.0 pos=-976 dir=F out=pwm-ok rst=USB boot=13 | loop=off cpr=328 kp=1.55 ki=23.80 kv=5.45 d0=0.78 kpp=6.00 vmax=0.50 pdz=1 slew=400 ilim=0.00 kb=25.0 kbe=0.030 lgp=3.50 lgd=1500 lgw=60 | set=file v2 (save #6) | brake=off | sg=10.0/0.20/500 | in=serial sim=0 wifi=off | flt=0 stop=13 stops=2
+[pi] stand-in FF:FF:00:00:00:03 (skid4 LR) at /tmp/hovernode-standins/FF-FF-00-00-00-03 -> /dev/pts/2
+[pi] stand-in FF:FF:00:00:00:04 (skid4 RR) at /tmp/hovernode-standins/FF-FF-00-00-00-04 -> /dev/pts/3
+[pi] stand-ins stopped; bytes dropped while nobody read: {'FF:FF:00:00:00:01': 23789, 'FF:FF:00:00:00:02': 23747, 'FF:FF:00:00:00:03': 23789, 'FF:FF:00:00:00:04': 23747}
+[pi] fleet processes left: 0
+[pi] throttled at end: throttled=0x0
+[pi] temp=41.3'C
+[pi]  19:28:14 up  2:26,  1 user,  load average: 0.48, 0.45, 0.38

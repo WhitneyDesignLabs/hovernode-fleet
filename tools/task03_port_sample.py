@@ -28,7 +28,7 @@ def open_plain():
     return serial.Serial(PORT, 115200, timeout=0.05)   # Linux: a plain open; DTR and RTS never written
 
 
-def read_r(s, secs=3.0):
+def read_r(s, secs=5.0):   # idle R every 2 s, and the first line after an open is discarded
     """First whole R line after the open (the partial first line is discarded). Returns (boot, ms, wall, banner)."""
     buf, synced, banner, end = b"", False, False, time.monotonic() + secs
     while time.monotonic() < end:
@@ -58,17 +58,19 @@ def check(prev, cur):
 
 
 def cmd_opens(n):
-    rows, prev = [], None
+    rows, prev, prev_good = [], None, None
     for i in range(1, n + 1):
         s = open_plain()
         cur = read_r(s)
         s.close()
         restart, drift = check(prev, cur) if prev else (False, 0)
+        if cur[0] is not None:
+            prev_good = cur
         rows.append({"i": i, "boot": cur[0], "ms": cur[1], "banner": cur[3], "restart": restart, "drift_ms": drift})
         print(f"open {i:2d}: boot={cur[0]} ms={cur[1]} banner={cur[3]} restart={restart} drift={drift}", flush=True)
-        prev = cur
+        prev = prev_good if prev_good else prev
         time.sleep(1.0)
-    print("SUMMARY " + json.dumps({"opens": n, "boots": sorted({r['boot'] for r in rows}),
+    print("SUMMARY " + json.dumps({"opens": n, "boots": sorted({r['boot'] for r in rows if r['boot'] is not None}),
                                    "restarts": sum(1 for r in rows if r["restart"]),
                                    "banners": sum(1 for r in rows if r["banner"]),
                                    "missing": sum(1 for r in rows if r["boot"] is None),
@@ -103,10 +105,12 @@ def cmd_kills(n):
         rows.append({"i": i, "boot": cur[0], "ms": cur[1], "banner": cur[3], "restart": restart, "drift_ms": drift})
         print(f"kill {i}: child {child.pid} killed (-9), exit {child.returncode}; reopened: boot={cur[0]} "
               f"ms={cur[1]} banner={cur[3]} restart={restart} drift={drift}", flush=True)
-        prev = cur
-    print("SUMMARY " + json.dumps({"kills": n, "boots": sorted({r['boot'] for r in rows}),
+        if cur[0] is not None:
+            prev = cur
+    print("SUMMARY " + json.dumps({"kills": n, "boots": sorted({r['boot'] for r in rows if r['boot'] is not None}),
                                    "restarts": sum(1 for r in rows if r["restart"]),
-                                   "banners": sum(1 for r in rows if r["banner"])}), flush=True)
+                                   "banners": sum(1 for r in rows if r["banner"]),
+                                   "missing": sum(1 for r in rows if r["boot"] is None)}), flush=True)
 
 
 def main():

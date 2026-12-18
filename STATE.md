@@ -1,6 +1,6 @@
 # hovernode-fleet: where we are (read this first)
 
-Last updated: 2026-12-17 17:40 Phoenix, by Code (end of Task 2). Whoever finishes a task updates
+Last updated: 2026-12-17 19:40 Phoenix, by Code (end of Task 3). Whoever finishes a task updates
 this page in the same commit. Keep it to one page.
 
 ## What this is
@@ -19,7 +19,7 @@ four-wheel skid-steer yard robot driven directly by a FlySky radio.
 1. Scott tells chat the goal. Chat writes `handoff/taskNN_to_code.md`.
 2. Scott tells Code "run task NN".
 3. Code writes `handoff/taskNN_from_code.md` and commits. Chat reads it from disk.
-Next task number: **3**. One active task at a time.
+Next task number: **4**. One active task at a time.
 
 ## Standing rules for Code (in every directive)
 - A chime from the PC whenever it starts waiting on Scott, with one line saying what it waits for. No timed waits.
@@ -47,21 +47,25 @@ Next task number: **3**. One active task at a time.
 ## Hardware
 | Thing | State |
 |---|---|
-| Pi 3B (`fleet-brain`) | Up. `ssh fleet-brain` (user `pi`, key only, in `dialout`), 192.168.1.14 by DHCP, Pi OS Lite 64-bit 2026-12-16 (trixie), Python 3.13.5. Nothing installed. Power clean at Task 1 (`get_throttled` 0x0); Scott has seen brownouts before: read it at the start and end of every task |
-| S3-02 (chip id ends EF:FC) | Breadboard, real motor, battery out. **On the Pi's USB** since Task 2 (`/dev/serial/by-id/usb-Espressif_USB_JTAG_serial_debug_unit_D4:05:92:40:EF:FC-if00`). Left at boot=13, serial mode, settings untouched |
+| Pi 3B (`fleet-brain`) | Up. `ssh fleet-brain` (user `pi`, key only, in `dialout`), 192.168.1.14 by DHCP, Pi OS Lite 64-bit 2026-12-16 (trixie), Python 3.13.5. Repo cloned at `/home/pi/hovernode-fleet` with a `.venv` (pinned `requirements.txt`, 126 MB); deploy by `git pull`. Fleet program started by hand only (no service). Power 0x0 throughout Tasks 1 to 3, also with the FlySky receiver on its USB 5 V; Scott has seen brownouts before: read it at the start and end of every task |
+| S3-02 (chip id ends EF:FC) | Breadboard, real motor, battery out. **On the Pi's USB** since Task 2 (`/dev/serial/by-id/usb-Espressif_USB_JTAG_serial_debug_unit_D4:05:92:40:EF:FC-if00`). Left at boot=13 (no restart in Task 3), serial mode, sim off, loop off, settings untouched (nothing saved); last stop 13 (settings changed), 2 stops since boot. FlySky receiver wired to it |
 | S3-01 LF, S3-03 RF, S3-04 LR, S3-05 RR | Machine `skid4`, waiting for circuit boards. Not ours to use yet |
 
 ## Stack
-Not chosen. Chat surveys existing software first (robot middleware, dashboard frameworks, MCP serial bridges)
-and chooses with Scott. No fleet code before that.
+Chosen 17 Dec: our own Python core (`hovernode_fleet/`, pyserial), NiceGUI page (trial passed in Task 3: 134 s
+install, 75 MB, 18 % of one core with five nodes), MCP face later. Stand-ins in `hovernode_fleet/standin/`.
+Start: `.venv/bin/python -m hovernode_fleet [--standins config/standins.json]`, page on port 8080.
 
 ## Order of work
 1. ~~Task 1: this repo on GitHub; Pi 3B provisioned and reachable by SSH.~~ Done 17 Dec (`handoff/task01_from_code.md`).
 2. ~~Task 2: S3-02 on the Pi, battery out: prove the DTR/RTS port-opening rule on Linux and one `id` exchange.~~
    Done 17 Dec (`handoff/task02_from_code.md`). **On Linux the contract's rule resets the chip at every open (12 of
    12); a plain open leaves it alone (4 of 4).** `id` exchange passed.
-3. Stack choice. Then a serial stand-in written against the contract's real examples.
-4. First useful screen: four nodes found by `id`, shown by position, with live speed.
+3. ~~Task 3: stack, core, stand-in, first page; wider port sample; FlySky driving S3-02's simulated wheel.~~
+   Done 17 Dec (`handoff/task03_from_code.md`). Page up on the Pi with four stand-ins as `skid4` plus S3-02;
+   Scott likes it. Port sample: no restart in 50 plain opens and 5 kill-and-reopen rounds. Six candidates for
+   `requests-to-node/` listed in the report (radio link not visible in `R` is the main one).
+4. Next: chosen by chat from the Task 3 report.
 
 ## Notes from reading the contract (chat, 17 Dec)
 - In the first goal the fleet sends no motion commands and no `k`. It listens, and sends only `id`, `cfg` reads
