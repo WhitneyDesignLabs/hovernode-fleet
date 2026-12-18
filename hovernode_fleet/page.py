@@ -4,6 +4,7 @@ Plain and readable from across a bench, usable on a phone. NiceGUI, on trial (Ta
 """
 from __future__ import annotations
 
+import logging
 import time
 
 from nicegui import ui
@@ -12,7 +13,9 @@ from .fleet import Fleet
 from .layout import Layout, place
 from .protocol import fault_words, stop_words
 
-PX_PER_TURN = 90          # how far the tread stripes move per wheel turn
+log = logging.getLogger("hovernode_fleet")
+
+PX_PER_TURN = 90         # how far the tread stripes move per wheel turn
 UPDATE_S = 0.1
 
 CSS = """
@@ -162,7 +165,8 @@ def build(fleet: Fleet, layouts: list[Layout]):
                 ui.label("hovernode-fleet").classes("hn-title")
                 ui.label("watching only: this program sends no motion commands").classes("text-sm text-gray-600")
             body = ui.column().classes("w-full gap-4")
-        state = {"sig": None, "cards": {}, "t": time.monotonic()}
+        state = {"sig": None, "cards": {}, "t": time.monotonic(), "n": 0, "busy": 0.0, "worst": 0.0,
+                 "since": time.monotonic()}
 
         def rebuild(nodes):
             placed, unplaced = place(nodes, layouts)
@@ -206,5 +210,15 @@ def build(fleet: Fleet, layouts: list[Layout]):
                 card = state["cards"].get(n["chip"])
                 if card:
                     card.update(n, dt)
+            # How the page keeps up: ticks per second and time spent per tick, logged every 30 s per browser.
+            took = time.monotonic() - now
+            state["n"] += 1
+            state["busy"] += took
+            state["worst"] = max(state["worst"], took)
+            span = now - state["since"]
+            if span >= 30:
+                log.info("page: %.1f ticks/s, tick %.1f ms mean, %.1f ms worst, %d nodes", state["n"] / span,
+                         1000 * state["busy"] / state["n"], 1000 * state["worst"], len(nodes))
+                state.update(n=0, busy=0.0, worst=0.0, since=now)
 
         ui.timer(UPDATE_S, tick)

@@ -152,6 +152,22 @@ def test_r_fields():
     assert st.boot == 1 and st.ms > 5000 and st.rst == "POWERON" and st.duty > 0
 
 
+def test_r_rate_follows_the_wheel_at_once():
+    # Contract section 5: 2 s idle, 500 ms while a loop runs. Moving must not wait out the idle interval.
+    clk = Clock()
+    sd = StandIn("FF:FF:00:00:00:01", side="left", fwd_dir="F", script="skid4")
+    lines = []
+    t = 0.0
+    while t < 9.0:
+        t += 0.005
+        lines += [l for l in sd.poll(t).decode().splitlines() if l.startswith("R ")]
+    ms = [int(l.split()[1][3:]) for l in lines]
+    moving = [m for m, l in zip(ms, lines) if "duty=0.0" not in l]
+    assert moving and moving[0] <= 3000 + 600          # the wheel starts at 3 s: an R with duty within ~0.5 s
+    gaps = [b - a for a, b in zip(ms, ms[1:]) if a >= 4000]
+    assert max(gaps) <= 500
+
+
 def test_restart_marked_and_identity_asked_again():
     clk = Clock()
     sd, st, link, events = make(clk)

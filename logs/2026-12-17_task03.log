@@ -1,0 +1,10 @@
+# Task 3 session log (Code). "## " lines: PC clock; "[pi]" lines: Pi output. America/Phoenix.
+## 2026-12-17 18:22:33 Scott (in words): "Yes, the battery is still unplugged. Proceed to test as needed."
+[pi] throttled: throttled=0x0
+[pi] 2026-12-17 18:22:34,746 D4:05:92:40:EF:FC attached (serial /dev/serial/by-id/usb-Espressif_USB_JTAG_serial_debug_unit_D4:05:92:40:EF:FC-if00)
+[pi] 2026-12-17 18:22:34,754 FF:FF:00:00:00:01 attached (serial /tmp/hovernode-standins/FF-FF-00-00-00-01)
+[pi] 2026-12-17 18:22:34,767 FF:FF:00:00:00:02 attached (serial /tmp/hovernode-standins/FF-FF-00-00-00-02)
+[pi] 2026-12-17 18:22:34,770 FF:FF:00:00:00:03 attached (serial /tmp/hovernode-standins/FF-FF-00-00-00-03)
+[pi] 2026-12-17 18:22:34,776 FF:FF:00:00:00:04 attached (serial /tmp/hovernode-standins/FF-FF-00-00-00-04)
+[pi] NiceGUI ready to go on http://localhost:8080, and http://192.168.1.14:8080
+## 2026-12-17 18:44:25 Scott on the page: "I see 4 wheel nodes at the top and a 5th one down below ... Unplaced ... It looks great. The wheels are clearly showing a representative speed. Layout is nice. I like it a lot. I don't have any negative feedback, at least at this time."

@@ -225,10 +225,10 @@ class StandIn:
             if loop_on and self.ms >= self.next_l:
                 self._l_line()
                 self.next_l = self.ms + 20
-            if self.ms >= self.next_r:
+            # The interval follows what the wheel is doing now (contract section 5), not when the last R went out.
+            every = 500 if loop_on else (100 if self.ms - self.last_edge_ms < 1000 else 2000)
+            if self.ms >= self.next_r and self.ms - self.last_r_ms >= every:
                 self._r_line()
-                every = 500 if loop_on else (100 if self.ms - self.last_edge_ms < 1000 else 2000)
-                self.next_r = self.ms + every
 
     def poll(self, t) -> bytes:
         """Advance to time t and return what the node would have sent meanwhile."""
