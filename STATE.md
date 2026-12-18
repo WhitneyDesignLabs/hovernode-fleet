@@ -1,6 +1,6 @@
 # hovernode-fleet: where we are (read this first)
 
-Last updated: 2026-12-17 16:40 Phoenix, by chat (first version, before Task 1). Whoever finishes a task updates
+Last updated: 2026-12-17 17:10 Phoenix, by Code (end of Task 1). Whoever finishes a task updates
 this page in the same commit. Keep it to one page.
 
 ## What this is
@@ -19,7 +19,7 @@ four-wheel skid-steer yard robot driven directly by a FlySky radio.
 1. Scott tells chat the goal. Chat writes `handoff/taskNN_to_code.md`.
 2. Scott tells Code "run task NN".
 3. Code writes `handoff/taskNN_from_code.md` and commits. Chat reads it from disk.
-Next task number: **1**. One active task at a time.
+Next task number: **2**. One active task at a time.
 
 ## Standing rules for Code (in every directive)
 - A chime from the PC whenever it starts waiting on Scott, with one line saying what it waits for. No timed waits.
@@ -47,7 +47,7 @@ Next task number: **1**. One active task at a time.
 ## Hardware
 | Thing | State |
 |---|---|
-| Pi 3B (`fleet-brain`) | Not provisioned. Task 1 |
+| Pi 3B (`fleet-brain`) | Up. `ssh fleet-brain` (user `pi`, key only, in `dialout`), 192.168.1.14 by DHCP, Pi OS Lite 64-bit 2026-12-16 (trixie), Python 3.13.5. Nothing installed. Power clean at Task 1 (`get_throttled` 0x0); Scott has seen brownouts before: read it at the start and end of every task |
 | S3-02 (chip id ends EF:FC) | Breadboard, real motor. The test chip for this project, battery out, simulated wheel |
 | S3-01 LF, S3-03 RF, S3-04 LR, S3-05 RR | Machine `skid4`, waiting for circuit boards. Not ours to use yet |
 
@@ -56,7 +56,7 @@ Not chosen. Chat surveys existing software first (robot middleware, dashboard fr
 and chooses with Scott. No fleet code before that.
 
 ## Order of work
-1. Task 1: this repo on GitHub; Pi 3B provisioned and reachable by SSH.
+1. ~~Task 1: this repo on GitHub; Pi 3B provisioned and reachable by SSH.~~ Done 17 Dec (`handoff/task01_from_code.md`).
 2. Task 2: S3-02 on the Pi, battery out: prove the DTR/RTS port-opening rule on Linux and one `id` exchange.
 3. Stack choice. Then a serial stand-in written against the contract's real examples.
 4. First useful screen: four nodes found by `id`, shown by position, with live speed.
