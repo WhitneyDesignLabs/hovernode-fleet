@@ -1,6 +1,6 @@
 # hovernode-fleet: where we are (read this first)
 
-Last updated: 2026-12-18 06:20 Phoenix, by Code (Task 4 running). Whoever finishes a task updates
+Last updated: 2026-12-19 07:05 Phoenix, by Code (end of Task 4). Whoever finishes a task updates
 this page in the same commit. Keep it to one page.
 
 ## What this is
@@ -19,7 +19,7 @@ four-wheel skid-steer yard robot driven directly by a FlySky radio.
 1. Scott tells chat the goal. Chat writes `handoff/taskNN_to_code.md`.
 2. Scott tells Code "run task NN".
 3. Code writes `handoff/taskNN_from_code.md` and commits. Chat reads it from disk.
-Next task number: **4** (running: soak on the Pi, started 18 Dec 06:14; Scott says "finish task 4"). One active task at a time.
+Next task number: **5**. One active task at a time.
 
 ## Standing rules for Code (in every directive)
 - A chime from the PC whenever it starts waiting on Scott, with one line saying what it waits for. No timed waits.
@@ -48,7 +48,7 @@ Next task number: **4** (running: soak on the Pi, started 18 Dec 06:14; Scott sa
 | Thing | State |
 |---|---|
 | Pi 3B (`fleet-brain`) | Up. `ssh fleet-brain` (user `pi`, key only, in `dialout`), 192.168.1.14 by DHCP, Pi OS Lite 64-bit 2026-12-16 (trixie), Python 3.13.5. Repo cloned at `/home/pi/hovernode-fleet` with a `.venv` (pinned `requirements.txt`, 126 MB); deploy by `git pull`. Fleet program started by hand only (no service). Power 0x0 throughout Tasks 1 to 3, also with the FlySky receiver on its USB 5 V; Scott has seen brownouts before: read it at the start and end of every task |
-| S3-02 (chip id ends EF:FC) | Breadboard, real motor, battery out. **On the Pi's USB** since Task 2 (`/dev/serial/by-id/usb-Espressif_USB_JTAG_serial_debug_unit_D4:05:92:40:EF:FC-if00`). Left at boot=13 (no restart in Task 3), serial mode, sim off, loop off, settings untouched (nothing saved); last stop 13 (settings changed), 2 stops since boot. FlySky receiver wired to it |
+| S3-02 (chip id ends EF:FC) | Breadboard, real motor, battery out. **On the Pi's USB** since Task 2 (`/dev/serial/by-id/usb-Espressif_USB_JTAG_serial_debug_unit_D4:05:92:40:EF:FC-if00`). Left at boot=13 (no restart in Tasks 3 and 4; 37.4 h since its last restart on 19 Dec), `side=left`, serial mode, sim off, loop off, settings untouched (nothing saved); last stop 13 (settings changed), 2 stops since boot. FlySky receiver wired to it |
 | S3-01 LF, S3-03 RF, S3-04 LR, S3-05 RR | Machine `skid4`, waiting for circuit boards. Not ours to use yet |
 
 ## Stack
@@ -65,8 +65,13 @@ Start: `.venv/bin/python -m hovernode_fleet [--standins config/standins.json]`, 
    Done 17 Dec (`handoff/task03_from_code.md`). Page up on the Pi with four stand-ins as `skid4` plus S3-02;
    Scott likes it. Port sample: no restart in 50 plain opens and 5 kill-and-reopen rounds. Six candidates for
    `requests-to-node/` listed in the report (radio link not visible in `R` is the main one).
-4. **Task 4 running:** soak on the Pi since 18 Dec 06:14:38 (four stand-ins with a timetable, plus S3-02; stats
-   a minute in `/home/pi/fleet-soak/`). First half of `handoff/task04_from_code.md` says how to stop it.
+4. ~~Task 4: soak on the Pi.~~ Done 19 Dec (`handoff/task04_from_code.md`). 24 h 35 min, nothing stopped or
+   reconnected. Memory flat at 79.8 MB for the last 16.5 h (three early steps, one the browser connecting).
+   Stand-in timetable counted exactly (147 tears, 24 restarts). S3-02 never restarted (boot 13); one torn `R`
+   line in 44,253; its `ms` runs 50 ppm slow against the Pi. Power 0x0 at all 1,474 readings, 45.1 C at most.
+   A browser on the PC stayed connected to the page from 07:25. Correction: S3-02 has `side=left`, so Task 3's
+   candidate 4 is dropped.
+5. Next: chosen by chat from the Task 4 report.
 
 ## Notes from reading the contract (chat, 17 Dec)
 - In the first goal the fleet sends no motion commands and no `k`. It listens, and sends only `id`, `cfg` reads
