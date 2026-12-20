@@ -59,7 +59,8 @@ def from_config(path, clock=time.monotonic) -> list[StandIn]:
                            position=s.get("position", ""), side=s.get("side", "left"),
                            fwd_dir=s.get("fwd_dir", "F"), script=s.get("script", "idle"),
                            tear_every=s.get("tear_every", 0), clock=clock,
-                           tear_every_s=s.get("tear_every_s", 0), restart_every_s=s.get("restart_every_s", 0)))
+                           tear_every_s=s.get("tear_every_s", 0), restart_every_s=s.get("restart_every_s", 0),
+                           mode=s.get("mode", "ibus")))
     return out
 
 

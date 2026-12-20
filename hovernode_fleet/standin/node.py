@@ -1,9 +1,13 @@
 """A STAND-IN for a HoverNode wheel node, for development. IT IS NOT THE FIRMWARE.
 
-It speaks the lines the fleet core reads, with texts copied from NODE-INTERFACE.md (version 2) and from Task 2's
-raw lines, and nothing more: boot lines, R lines at the contract's rates, L lines 50 a second while its wheel
-turns, `id`, `cfg get` for a few keys, `# ? ...` for anything else. An empty line or `x` stops its wheel, as on a
-node. Its wheel moves by itself from a small script, as if a radio drove it (`in=ibus`). Its physics is a toy.
+It speaks the lines the fleet core reads, with texts copied from NODE-INTERFACE.md (version 5, v2.12b-t91) and from
+real lines in the node repo's logs, and nothing more: boot lines, R lines at the contract's rates with the version 5
+tail, L lines 50 a second while its wheel turns, C lines every 500 ms in radio mode, `id`, `cfg get` for the keys the
+core reads, `identify`, `cfg set name|machine|position` with the node's checks, `cfg save` (refused while its wheel
+is driven), `# ? ...` for anything else. An empty line or `x` stops its wheel, as on a node. In radio mode its wheel
+moves by itself from a small script, as if one transmitter drove the whole machine; the script runs on the
+machine's time, so every stand-in's C line shows the same sticks, and a restart does not shift it. In serial mode it
+sits still, as the real skid4 chips do. Its physics is a toy.
 
 Chip ids of stand-ins start FF:FF:, which no real chip has (a group address, never a device's MAC).
 """
@@ -13,7 +17,11 @@ import math
 import random
 import re
 
-FW = "v2.8-t82"
+FW = "v2.12b-t91"
+IFACE = 5
+C_EVERY_MS = 500        # ibus_line_ms default
+STEER_GAIN = 0.5        # ibus_steer_gain default
+SPEED_MAX = 1.0         # speed_max default (locked)
 TICK = 0.005          # simulation step, s
 TAU = 0.15            # measured speed follows the target with this time constant
 RAMP_UP, RAMP_DOWN = 1.0, 2.0   # turns/s per s, the node's radio defaults
@@ -51,11 +59,17 @@ ROM_BANNER = [
 class StandIn:
     def __init__(self, chip, name="node", machine="", position="", side="left", fwd_dir="F", cpr=328,
                  script="idle", tear_every=0, clock=None, start_mid_line=False, seed=1,
-                 tear_every_s=0, restart_every_s=0):
+                 tear_every_s=0, restart_every_s=0, mode="ibus"):
         assert chip.upper().startswith("FF:FF:"), "stand-in chip ids start FF:FF: so they cannot pass for real ones"
         self.chip = chip.upper()
+        assert mode in ("ibus", "serial")
         self.cfg = {"name": name, "machine": machine, "position": position, "side": side, "fwd_dir": fwd_dir,
-                    "cpr": str(cpr), "mode": "ibus"}
+                    "cpr": str(cpr), "mode": mode, "speed_max": "1", "unlock": "false", "ibus_thr": "2",
+                    "ibus_steer": "1", "ibus_enable": "5", "ibus_range": "0", "ibus_auto": "0",
+                    "range_lo": "0.33", "range_mid": "0.66"}
+        self.saved = dict(self.cfg)   # what a restart loads
+        self.save_no = 26
+        self.identify_until = -1
         self.cpr = cpr
         self.script = SCRIPTS[script]
         self.period = sum(s[0] for s in self.script)
@@ -80,14 +94,19 @@ class StandIn:
         self.silent_until = None
         self.line_no = 0
         self.t_sim = None
+        self.ch = [0] * 14
+        self.last_ch_change_ms = 0
         self._boot(rst="POWERON", banner=False)
 
     # ------------------------------------------------------------------ state
     def _boot(self, rst="USB", banner=True):
         self.boot += 1
+        if hasattr(self, "saved"):
+            self.cfg = dict(self.saved)   # nothing unsaved survives a restart
         self.rst = rst
         self.t0 = None               # set at the first step: ms counts from there
         self.ms = 0
+        self.last_ch_change_ms = 0
         self.vt = 0.0                # ramped target, wire sign, turns/s
         self.v = 0.0                 # measured, wire sign, turns/s
         self.pos = 0.0
@@ -95,6 +114,7 @@ class StandIn:
         self.last_r_pos = 0
         self.next_r = 2000
         self.next_l = 0
+        self.next_c = C_EVERY_MS
         self.last_edge_ms = -10_000
         self.stop_code, self.stops = 0, 0
         self.held = False             # stopped by x / empty line: hold at 0 until the script is at neutral
@@ -113,20 +133,43 @@ class StandIn:
         self._emit(f"# settings: file v2 (save #6) | cpr={self.cpr} kp=1.55 ki=23.80 kv=5.45 d0=0.78 kpp=6.00 "
                    f"vmax=0.50 pdz=1 slew=400 cap=13.0 ilim=0.00 kb=25.0 kbe=0.030 lgp=3.50 lgd=1500 lgw=60",
                    tearable=False)
-        self._emit("# input mode ibus: serial motion commands refused; safe start (throttle to neutral to arm)",
-                   tearable=False)
+        if self.cfg["mode"] == "ibus":
+            self._emit("# input mode ibus: serial motion commands refused; safe start (throttle to neutral to arm)",
+                       tearable=False)
+        else:
+            self._emit("# input mode serial: v1.6 serial commands | sim off", tearable=False)
 
     def factor(self):
         return -1 if self.cfg["fwd_dir"] == "F" else 1
 
-    def script_speed(self, t):
-        """The radio's ask, machine sign, at script time t (s since this boot)."""
+    def script_pair(self, t):
+        """(left, right) machine speeds the transmitter asks for at machine time t (s)."""
         t = t % self.period
         for dur, left, right in self.script:
             if t < dur:
-                return left if self.cfg["side"] == "left" else right
+                return left, right
             t -= dur
-        return 0.0
+        return 0.0, 0.0
+
+    def script_speed(self, t):
+        """The radio's ask for this wheel, machine sign, at machine time t."""
+        if self.cfg["mode"] != "ibus":
+            return 0.0
+        left, right = self.script_pair(t)
+        return left if self.cfg["side"] == "left" else right
+
+    def channels(self, t):
+        """The 14 channels (us) one transmitter would send for the script at machine time t. Defaults: steering on 1,
+        throttle on 2, enable on 5 (on). Channel 14 is signal strength (2000 = full). The throttle flickers by 1 us,
+        as Scott's FS-i6X does hands-off (contract section 5), so frames keep changing."""
+        left, right = self.script_pair(t)
+        thr = (left + right) / 2 / SPEED_MAX
+        steer = (left - right) / 2 / (STEER_GAIN * SPEED_MAX)
+        ch = [1500] * 14
+        ch[0] = int(round(1500 + 500 * steer))
+        ch[1] = int(round(1500 + 500 * thr)) + (int(t * 3) % 2)
+        ch[2], ch[4], ch[5], ch[13] = 1000, 2000, 1000, 2000
+        return ch
 
     # ------------------------------------------------------------------ misbehaviour
     def restart(self, rst="SW"):
@@ -158,9 +201,24 @@ class StandIn:
             return
         if c == "id":
             cf = self.cfg
-            self._emit(f'# id chip={self.chip} fw={FW} iface=2 name="{cf["name"]}" machine="{cf["machine"]}" '
-                       f'position="{cf["position"]}" side={cf["side"]} fwd_dir={cf["fwd_dir"]} mode={cf["mode"]}',
-                       crlf=True)
+            self._emit(f'# id chip={self.chip} fw={FW} iface={IFACE} name="{cf["name"]}" machine="{cf["machine"]}" '
+                       f'position="{cf["position"]}" side={cf["side"]} fwd_dir={cf["fwd_dir"]} mode={cf["mode"]} '
+                       f'unlock=0', crlf=True)
+            return
+        if c == "identify":
+            self.identify_until = self.ms + 10_000
+            self._emit("# identify: LED flashes white for 10 s")
+            return
+        if c.startswith("cfg set "):
+            self._cfg_set(c[8:])
+            return
+        if c == "cfg save":
+            if abs(self.vt) > 0 or abs(self.v) > 0.005:
+                self._emit("# cfg save refused: loop off and duty 0 first (the wheel is being driven)")
+                return
+            self.saved = dict(self.cfg)
+            self.save_no += 1
+            self._emit(f"# cfg saved: /settings.json, save #{self.save_no}, schema 2, 1185 bytes")
             return
         if c.startswith("cfg get "):
             k = c[8:]
@@ -170,6 +228,31 @@ class StandIn:
                 self._emit(f"# cfg get: {k} is not a setting")
             return
         self._emit(f"# ? {c}")
+
+    TEXT = {"name": (1, 24), "machine": (0, 16), "position": (0, 16)}
+
+    def _cfg_set(self, a):
+        """cfg set for the three text settings, with the node's checks and reply texts (v2_cfg.ino cfgSetCmd,
+        src/cfgschema.h cfgSetStr). Any other key: refused (this stand-in has no other settings to set)."""
+        if " " not in a:
+            self._emit('# cfg set: usage cfg set <key> <value> ("" for an empty text)')
+            return
+        key, val = a.split(" ", 1)
+        val = val.lstrip(" ")
+        if val == '""':
+            val = ""
+        if key not in self.TEXT:
+            self._emit(f"# cfg set refused: {key}: the stand-in sets only name, machine and position")
+            return
+        lo, hi = self.TEXT[key]
+        if not lo <= len(val) <= hi:
+            self._emit(f"# cfg set refused: {key}: length {len(val)}, want {lo}..{hi} characters")
+            return
+        if any(not 32 <= ord(ch) <= 126 or ch in '"\\' for ch in val):
+            self._emit("# cfg set refused: only printable ASCII, no quotes or backslashes")
+            return
+        self.cfg[key] = val
+        self._emit(f"# cfg {key}={val} (in use; cfg save to keep)")
 
     def _stop(self, code, why):
         if abs(self.vt) > 0 or abs(self.v) > 0.005:
@@ -199,9 +282,24 @@ class StandIn:
         d = "50" if abs(cps) > 0.5 else "-"
         dirc = "R" if self.vt > 0 or (self.vt == 0 and self.v > 0) else "F"
         brk = 1 if self.ms < self.brake_until else 0
+        vt = self.vt if abs(self.vt) >= 0.0005 else 0.0
+        if self.cfg["mode"] == "ibus":
+            armed = self.armed_after_neutral and not self.held
+            ph = "run" if (abs(self.vt) > 0 or abs(self.v) > 0.005) else ("stop-brake" if brk else "idle")
+            same = self.ms - self.last_ch_change_ms
+            rx = "same" if same >= 1000 else "ok"
+            tail = f" vt={vt:+.3f} en=1 arm={int(armed)} ph={ph} rx={rx} rxsame={same} src=radio"
+        else:
+            tail = f" vt={vt:+.3f} en=- arm=- ph=- rx=- rxsame=- src=-"
         self._emit(f"R ms={self.ms} duty={duty:.1f} tgt=0.0 cap={CAP:.1f} pos={int(self.pos)} cps={cps:.0f} "
                    f"tps={cps / self.cpr:.2f} | A e={edges} d={d} | B e={edges} d={d} | out=pwm-ok rst={self.rst} "
-                   f"boot={self.boot} dir={dirc} brk={brk} in=ibus sim=0 flt=0 stop={self.stop_code} stops={self.stops}")
+                   f"boot={self.boot} dir={dirc} brk={brk} in={self.cfg['mode']} sim=0 flt=0 stop={self.stop_code} "
+                   f"stops={self.stops}{tail}")
+
+    def _c_line(self):
+        same = self.ms - self.last_ch_change_ms
+        rx = "same" if same >= 1000 else "ok"
+        self._emit(f"C ms={self.ms} rx={rx} ch={','.join(str(v) for v in self.ch)}")
 
     def _l_line(self):
         vc, tc = self.v * self.cpr, self.vt * self.cpr
@@ -230,7 +328,11 @@ class StandIn:
             if self.t0 is None:
                 self.t0 = self.t_sim
             self.ms = int(round((self.t_sim - self.t0) * 1000))
-            ask = self.script_speed(self.t_sim - self.t0) * self.factor()
+            mt = self.t_sim - self.t_start          # the machine's time: one transmitter for every stand-in
+            ch = self.channels(mt)
+            if ch != self.ch:
+                self.ch, self.last_ch_change_ms = ch, self.ms
+            ask = self.script_speed(mt) * self.factor()
             if abs(ask) < 0.02:
                 self.held = False
                 self.armed_after_neutral = True
@@ -238,7 +340,7 @@ class StandIn:
                 ask = 0.0
             rate = RAMP_UP if abs(ask) > abs(self.vt) else RAMP_DOWN
             self.vt += max(-rate * TICK, min(rate * TICK, ask - self.vt))
-            was_moving = abs(self.v) > 0.005
+            was_moving = abs(self.v) >= 0.003      # the step that crosses 0.003 still counts as moving
             self.v += (self.vt - self.v) * (TICK / TAU)
             if abs(self.vt) == 0 and abs(self.v) < 0.003:
                 if was_moving:
@@ -255,6 +357,9 @@ class StandIn:
             every = 500 if loop_on else (100 if self.ms - self.last_edge_ms < 1000 else 2000)
             if self.ms >= self.next_r and self.ms - self.last_r_ms >= every:
                 self._r_line()
+            if self.cfg["mode"] == "ibus" and self.ms >= self.next_c:
+                self._c_line()
+                self.next_c = self.ms + C_EVERY_MS
 
     def poll(self, t) -> bytes:
         """Advance to time t and return what the node would have sent meanwhile."""

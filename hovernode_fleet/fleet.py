@@ -56,22 +56,61 @@ def scan_standins_pty(cfg: dict) -> list[Found]:
 
 
 class Fleet:
-    def __init__(self, scanners: list[Callable[[], list[Found]]], clock=time.monotonic, scan_every=1.0):
+    """read_only: the closed list is the reads only (no identify, no cfg set, no cfg save).
+    event_log: a file that gets every event as one JSON line (the page keeps the last 50 per node)."""
+
+    def __init__(self, scanners: list[Callable[[], list[Found]]], clock=time.monotonic, scan_every=1.0,
+                 read_only: bool = False, event_log: str | Path | None = None):
         self.scanners = scanners
         self.clock = clock
         self.scan_every = scan_every
+        self.read_only = read_only
+        self.event_log = Path(event_log) if event_log else None
         self.nodes: dict[str, NodeState] = {}
         self.links: dict[str, NodeLink] = {}
         self.events: list[tuple[float, str, str]] = []   # (wall time, chip, text); never raw node lines
+        self.browsers = 0                                 # browsers connected to the page (set by the page)
         self.lock = threading.Lock()
+        self.elock = threading.Lock()
         self._stop = threading.Event()
         self.thread = None
 
     def event(self, chip: str, text: str):
+        t = time.time()
+        st = self.nodes.get(chip)
         with self.lock:
-            self.events.append((time.time(), chip, text))
+            self.events.append((t, chip, text))
             del self.events[:-200]
+            if st is not None:
+                st.events.append((t, text))
         log.info("%s %s", chip, text)
+        if self.event_log is not None:
+            rec = {"time": time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(t)) + f".{int(t * 1000) % 1000:03d}",
+                   "unix": round(t, 3), "chip": chip,
+                   "name": st.name if st else None, "position": st.position if st else None, "text": text}
+            try:
+                with self.elock, open(self.event_log, "a", encoding="utf-8") as f:
+                    f.write(json.dumps(rec) + "\n")
+            except OSError as e:
+                log.warning("event log: %s", e)
+
+    # ------------------------------------------------------------------ what the page may ask of a node
+    def _link(self, chip: str) -> NodeLink:
+        link = self.links.get(chip)
+        if link is None or not link.alive:
+            raise LookupError("not attached")
+        if self.read_only:
+            raise PermissionError("the program was started with --read-only")
+        return link
+
+    def identify(self, chip: str):
+        self._link(chip).identify()
+
+    def set_text(self, chip: str, key: str, text: str):
+        self._link(chip).set_text(key, text)
+
+    def save(self, chip: str):
+        self._link(chip).save()
 
     def scan_once(self):
         found = {}
@@ -92,7 +131,8 @@ class Fleet:
                 st = self.nodes.get(chip)
                 if st is None:
                     st = self.nodes[chip] = NodeState(chip=chip, standin=f.standin)
-            link = NodeLink(f.make_transport(), st, clock=self.clock, on_event=self.event)
+            link = NodeLink(f.make_transport(), st, clock=self.clock, on_event=self.event,
+                            configure=not self.read_only)
             try:
                 link.open()
             except Exception as e:
@@ -134,6 +174,13 @@ class Fleet:
                 d = dict(st.__dict__)
                 d["by_kind"] = dict(st.by_kind)
                 d["recent"] = list(st.recent)
+                with self.lock:               # events are appended under the fleet's lock
+                    d["events"] = list(st.events)
+                d["cfg"] = dict(st.cfg)
+                d["ch"] = list(st.ch) if st.ch else None
+                d["c_fresh"] = st.c_fresh(now)
+                d["iface_ok"] = st.iface_ok
+                d["commander"] = st.commander()
                 d["speed"] = st.speed(now)
                 d["age"] = st.age(now)
                 d["stale"] = st.stale(now) or not st.connected

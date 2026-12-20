@@ -121,3 +121,43 @@ Start: `.venv/bin/python -m hovernode_fleet [--standins config/standins.json]`, 
 - Page changes queued for a later task (from Code's "what I would question"): show how long ago the last stop
   was; show the node's last `#` line on the card; a short per-node event list; profile before many more nodes.
 - Task 4 directive: `handoff/task04_to_code.md`. Overnight soak on the Pi, started tonight, read in the morning.
+
+## Task 4 read, Task 5 written (chat, 19 Dec 07:10)
+- Task 4 accepted. 24 h 35 min on the Pi: no crash, no reconnect. Memory flat at 79.8 MB for the last 16.5 h
+  (three early steps, one of them the browser connecting). Every planned stand-in fault counted exactly
+  (147 torn lines, 24 restarts). S3-02: no restart, one torn `R` line in 44,253, `ms` 50 ppm slow. Power 0x0 at
+  all 1,474 readings. The page was open in a browser on the PC for the run, so the numbers include one viewer.
+- `requests-to-node/004-soak-observations.md` written (for information).
+- Task 5 directive: `handoff/task05_to_code.md`. Event record on the page, configure name, machine and position
+  (with Identify and Save), run as a service; optional bench part with Scott: rename a wheel while the radio
+  drives it.
+- After Task 5: the MCP face.
+
+## 20 Dec: node firmware frozen for phase 1; chassis work starts here (chat)
+- **Node side update read** (`docs/node-side-update-2026-12-20.md`): firmware **v2.12b-t91 on all five chips**,
+  interface **version 5**, treated as frozen for phase 1 (FlySky and USB). CAN and lab Wi-Fi are phase 2.
+  Requests 001 to 003 answered (`replies-to-fleet/reply-001-003.md` in the node repo). Receiver is the FS-A8S.
+  Circuit boards lost in the post, no date; only S3-02 can turn a wheel.
+- **What changed for the fleet program since it was written against v2.8** (all to be done in a rewritten task):
+  `R` lines end in `vt= en= arm= ph= rx= rxsame= src=`; a new `C` line in radio mode carries all 14 channels and
+  the link word every 500 ms; `id` and `s` end in `unlock=`; stop codes 18 and 19; `ramp_up`/`ramp_down` became
+  `ramp_up_s`/`ramp_down_s`; status lines now leave the node whole or not at all. The radio-to-brain handover
+  (`ibus_auto`, transmitter channel 6) lets USB `v` drive a node that stays in radio mode, under the radio's
+  enable, link and speed-range switch.
+- **Task 5 as written is withdrawn** (it targets v2.8). It will be rewritten against version 5. Do not run it.
+- Fleet-side meaning given to the transmitter (agreed by Scott with the node side, 19 Dec): rightmost 3-position
+  switch = route off / record / play; one knob = playback speed; playing also needs the handover switch on
+  brain. Read from the `C` line. Not started.
+- **Chassis work belongs to this session** (Scott, 20 Dec). Folder `chassis/`, one numbered folder per machine;
+  the first is `chassis/chassis-01-skid4-crate/` (its README is the design record). Waiting on Scott's photos
+  and measurements of the crate, a mount, a pack and a wheel.
+
+## 20 Dec 15:10: chassis 01 stands on its wheels; Task 5 rewritten (chat)
+- Scott wired the four mounts to the underside of the crate with stainless wire (his words: a scrapyard robot,
+  built with what was on hand). Photos in the shared media folder. Measurements and decisions:
+  `chassis/chassis-01-skid4-crate/README.md`. No circuit boards yet, so nothing drives.
+- New `handoff/task05_to_code.md`: fleet core and page to interface version 5, event record, small configure,
+  service, then the four real skid4 chips (bare boards) on the Pi and on the page; optional self-fed radio
+  frames to show a driven machine. The 19 Dec version is in `handoff/withdrawn/`.
+- Power on the robot (a buck for the Pi) is not needed until boards and packs are on it; the Pi stays on its
+  wall supply and Ethernet for this task.

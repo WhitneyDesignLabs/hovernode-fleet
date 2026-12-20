@@ -63,10 +63,10 @@ def test_torn_lines_counted_and_dropped():
     sd, st, link, events = make(clk, tear_every=7)
     run(clk, link, 12)
     assert st.dropped > 10
-    assert any("torn" in e for e in events)
+    assert any("did not match its whole pattern" in e for e in events)
     # nothing torn was used: every recent text matched a whole pattern
     from hovernode_fleet.protocol import Parser
-    assert all(Parser().parse(t).kind in ("R", "L", "id", "cfg", "boot") for _, t in st.recent)
+    assert all(Parser().parse(t).kind in ("R", "L", "C", "id", "cfg", "boot") for _, t in st.recent)
 
 
 def test_other_lines_counted_not_parsed():
@@ -106,10 +106,14 @@ def test_link_cannot_send_a_motion_command():
 def test_identity_and_cpr_at_attach():
     clk = Clock()
     sd, st, link, _ = make(clk)
-    run(clk, link, 0.5)
-    assert [t for _, t in link.sent][:2] == ["id", "cfg get cpr"]
-    assert st.id_chip == "FF:FF:00:00:00:01" and st.fw == "v2.8-t82" and st.iface == 2
+    run(clk, link, 1.0)
+    from hovernode_fleet.node import ATTACH_READS
+    assert [t for _, t in link.sent] == list(ATTACH_READS)     # one at a time, id first, then the settings
+    assert st.id_chip == "FF:FF:00:00:00:01" and st.fw == "v2.12b-t91" and st.iface == 5 and st.iface_ok
+    assert st.unlock is False
     assert st.machine == "skid4" and st.position == "LF" and st.fwd_dir == "F" and st.cpr == 328
+    assert st.cfg["ibus_thr"] == 2 and st.cfg["ibus_steer"] == 1 and st.cfg["ibus_enable"] == 5
+    assert st.cfg["speed_max"] == 1.0 and st.cfg["range_lo"] == 0.33 and st.cfg["unlock"] is False
     assert not st.chip_mismatch
     n = len(link.sent)
     run(clk, link, 10)
@@ -127,7 +131,8 @@ def test_speed_from_L_then_from_R_and_machine_sign():
     sd.go_silent(30)                          # no L lines: after 1 s, speed comes from the last R tps=
     run(clk, link, 1.5)
     sp = st.speed(clk.t)
-    assert sp["source"] == "R" and sp["target_wire"] is None and sp["machine"] > 0.4
+    assert sp["source"] == "R" and sp["machine"] > 0.4
+    assert sp["target_machine"] == pytest.approx(0.5, abs=0.01)   # version 5: the target from R's vt=
 
 
 def test_reverse_and_right_side_signs():
@@ -177,7 +182,7 @@ def test_restart_marked_and_identity_asked_again():
     sd.restart()
     run(clk, link, 3)
     assert st.restarts == 1 and st.boot == 2 and st.restarted_recently(clk.t)
-    assert any("RESTART" in e for e in events)
+    assert any(e.startswith("restarted: ") and "boot 2" in e for e in events)
     assert sum(1 for _, t in link.sent if t == "id") == asked + 1
     run(clk, link, 31)
     assert not st.restarted_recently(clk.t)
@@ -195,13 +200,15 @@ def test_ms_going_back_is_a_restart():
     assert st.restarts == 1 and "ms went back" in st.restart_why
 
 
-def test_stale_after_three_seconds_of_silence():
+def test_stale_after_five_seconds_of_silence():
     clk = Clock()
     sd, st, link, _ = make(clk)
     run(clk, link, 4)
     assert not st.stale(clk.t)
     sd.go_silent(10)
-    run(clk, link, 3.5)
+    run(clk, link, 4.5)            # an idle R line can come one 2 s period late: 4 s gaps are normal
+    assert not st.stale(clk.t)
+    run(clk, link, 1.0)
     assert st.stale(clk.t)
     run(clk, link, 8)
     assert not st.stale(clk.t)
@@ -357,10 +364,10 @@ def test_stats_log_appends_one_json_line_per_record(tmp_path):
     rows = [json.loads(ln) for ln in path.read_text(encoding="utf-8").splitlines()]
     assert len(rows) >= 2
     r = rows[-1]
-    assert set(r) == {"time", "unix", "proc", "nodes"}
+    assert set(r) == {"time", "unix", "proc", "browsers", "nodes"}
     assert set(r["proc"]) == {"rss_mb", "cpu_s", "threads", "open_files"} and r["proc"]["cpu_s"] > 0
     (n,) = r["nodes"]
     assert set(n) == {"chip", "standin", "connected", "lines", "dropped", "other", "withheld", "boot", "ms",
-                      "age_s", "restarts", "restarted"}
+                      "age_s", "restarts", "restarted", "unsupported", "stops", "mode"}
     assert n["chip"] == chip and n["connected"] and n["lines"] > 0 and n["boot"] == 1
     assert rows[-1]["unix"] >= rows[0]["unix"]

@@ -35,7 +35,8 @@ def record(fleet, now_wall: float | None = None) -> dict:
     now_wall = time.time() if now_wall is None else now_wall
     t = os.times()
     rec = {"time": time.strftime("%Y-%m-%dT%H:%M:%S", time.localtime(now_wall)), "unix": round(now_wall, 1),
-           "proc": dict(_proc_status(), cpu_s=round(t.user + t.system, 2)), "nodes": []}
+           "proc": dict(_proc_status(), cpu_s=round(t.user + t.system, 2)),
+           "browsers": getattr(fleet, "browsers", None), "nodes": []}
     for n in fleet.snapshot():
         rec["nodes"].append({
             "chip": n["chip"], "standin": n["standin"], "connected": n["connected"],
@@ -43,6 +44,7 @@ def record(fleet, now_wall: float | None = None) -> dict:
             "boot": n["boot"], "ms": n["ms"],
             "age_s": None if n["age"] is None else round(n["age"], 2),
             "restarts": n["restarts"], "restarted": n["restarted_recently"],
+            "unsupported": n.get("unsupported", 0), "stops": n.get("stops"), "mode": n.get("mode"),
         })
     return rec
 

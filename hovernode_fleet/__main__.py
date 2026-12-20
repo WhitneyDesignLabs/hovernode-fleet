@@ -1,6 +1,7 @@
 """Start the fleet program: python -m hovernode_fleet [options]
 
-Finds nodes on USB by chip id (and stand-ins, if a config is given), and serves the page. Watches only.
+Finds nodes on USB by chip id (and stand-ins, if a config is given), and serves the page. Sends no motion command;
+unless --read-only, the page can Identify a node, set its name, machine and position, and save (after a confirm).
 """
 from __future__ import annotations
 
@@ -26,6 +27,11 @@ def main(argv=None):
                     help="append one JSON line a minute: per node counters, boot, ms, age; this process's memory, "
                          "CPU, threads and open files")
     ap.add_argument("--stats-every", type=float, default=60.0, help=argparse.SUPPRESS)
+    ap.add_argument("--event-log", metavar="FILE",
+                    help="append every event (attached, restarted, stop, fault, mode, brake, commander, dropped line, "
+                         "configure commands and replies) as one JSON line")
+    ap.add_argument("--read-only", action="store_true",
+                    help="send only the reads: no Identify, no cfg set, no cfg save (the buttons are not shown)")
     a = ap.parse_args(argv)
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s", stream=sys.stdout)
@@ -42,7 +48,7 @@ def main(argv=None):
             found = [Found(sd.chip, (lambda sd=sd: InProcessTransport(sd)), standin=True) for sd in sds]
             scanners.append(lambda: found)
 
-    fleet = Fleet(scanners)
+    fleet = Fleet(scanners, read_only=a.read_only, event_log=a.event_log)
     fleet.start()
     if a.stats_log:
         from .stats import StatsLogger

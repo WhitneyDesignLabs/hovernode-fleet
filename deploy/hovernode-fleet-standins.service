@@ -1,0 +1,24 @@
+# hovernode-fleet with the four stand-ins only (no USB), page on port 8081. For demos. Not enabled: start it by hand.
+# The stand-ins are NOT nodes (chip ids FF:FF:...). Their config tears a line every 10 min (LF) and restarts RF hourly.
+[Unit]
+Description=hovernode-fleet stand-ins demo (no real nodes, port 8081)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=pi
+Group=pi
+WorkingDirectory=/home/pi/hovernode-fleet
+Environment=PYTHONUNBUFFERED=1
+ExecStartPre=/usr/bin/mkdir -p /home/pi/fleet-data
+ExecStart=/home/pi/hovernode-fleet/.venv/bin/python -m hovernode_fleet --no-usb --port 8081 \
+    --standins config/standins.json --standin-mode inprocess \
+    --event-log /home/pi/fleet-data/standins-events.jsonl
+StandardOutput=append:/home/pi/fleet-data/standins.log
+StandardError=append:/home/pi/fleet-data/standins.log
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

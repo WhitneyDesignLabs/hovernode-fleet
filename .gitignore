@@ -28,3 +28,6 @@ desktop.ini
 *.key
 .env
 .env.*
+
+# Local tool settings
+.claude/

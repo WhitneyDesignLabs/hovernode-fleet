@@ -1,24 +1,52 @@
 """One record per node, and the link that keeps it up to date.
 
-NodeState is plain data plus `apply()`, which turns parsed lines into state. NodeLink owns one Transport: it
-reads, parses, applies, and asks `id` and `cfg get cpr` at attach and again whenever the node has restarted.
-It can send nothing but what protocol.build_line() allows.
+NodeState is plain data plus `apply()`, which turns parsed lines into state and into events. NodeLink owns one
+Transport: it reads, parses, applies, and asks for identity and the settings the page needs at attach and again
+whenever the node has restarted. It can send nothing but what protocol.build_line() allows; with configure on
+(not --read-only) that adds identify, cfg set name|machine|position and cfg save.
 """
 from __future__ import annotations
 
 import threading
 import time
+from collections import deque
 from dataclasses import dataclass, field
 
 from . import protocol
-from .protocol import Parser, build_line
+from .protocol import Parser, build_line, cfg_set_text, fault_words, rx_text, stop_words
 from .transport import LineSplitter, Transport, TransportClosed
 
-L_FRESH_S = 1.0          # with no L line for this long, speed comes from the R line's tps=
-STALE_S = 3.0            # no line at all for this long: stale
+L_FRESH_S = 1.0          # with no L line for this long, speed comes from the R line
+STALE_S = 5.0            # no line at all for this long: stale. An idle R line can come one period (2 s) late
+#                          (contract section 8), so a 4 s gap at idle is normal.
+C_FRESH_S = 2.0          # a C line older than this no longer describes the transmitter
 RESTART_MARK_S = 30.0    # how long the "restarted" mark stays up after a restart
-ID_RETRY_S = 3.0         # ask again if no reply
+READ_RETRY_S = 3.0       # ask again for what has not been answered
+SEND_GAP_S = 0.03        # at most one queued line this often (the node took bursts of 7 well; we do not need more)
+REPLY_WAIT_S = 3.0       # a reply to a configure command is matched to it this long
 SYNC_QUIET_S = 0.3       # after an open, this long with no byte means the next byte starts a line
+EVENTS_KEPT = 50
+
+# What the core reads at attach and after every restart: identity, then the settings for placing and labelling.
+ATTACH_READS = ("id",) + tuple(f"cfg get {k}" for k in protocol.CFG_READ_KEYS)
+
+
+def _cfg_value(key: str, v: str):
+    """A read setting as a Python value, or the text if it is not what the key should hold."""
+    if key in ("cpr", "ibus_thr", "ibus_steer", "ibus_enable", "ibus_range", "ibus_auto"):
+        try:
+            f = float(v)
+            return int(f) if f == int(f) else v
+        except ValueError:
+            return v
+    if key in ("speed_max", "range_lo", "range_mid"):
+        try:
+            return float(v)
+        except ValueError:
+            return v
+    if key == "unlock":
+        return {"true": True, "1": True, "false": False, "0": False}.get(v, v)
+    return v
 
 
 @dataclass
@@ -38,10 +66,12 @@ class NodeState:
     side: str | None = None
     fwd_dir: str | None = None
     id_mode: str | None = None
+    unlock: bool | None = None
     id_at: float | None = None
     chip_mismatch: bool = False
 
     cpr: int | None = None
+    cfg: dict = field(default_factory=dict)   # the read settings (protocol.CFG_READ_KEYS), as the node last said
 
     # from R lines
     mode: str | None = None
@@ -52,6 +82,7 @@ class NodeState:
     flt: int | None = None
     stop: int | None = None
     stops: int | None = None
+    stop_at: float | None = None              # wall-clock time the current stops= count was first seen (None: at attach)
     rst: str | None = None
     boot: int | None = None
     ms: int | None = None
@@ -59,6 +90,13 @@ class NodeState:
     out: str | None = None
     r_tps: float | None = None
     r_at: float | None = None
+    vt: float | None = None                   # target, wire sign, turns/s (every mode; 0 with no speed loop)
+    en: bool | None = None                    # None in serial mode ('-')
+    arm: bool | None = None
+    ph: str | None = None
+    rx: str | None = None
+    rxsame: int | None = None
+    src: str | None = None                    # radio | usb; None in serial and pot modes
 
     # from L lines (counts/s on the wire)
     l_loop: str | None = None
@@ -66,7 +104,14 @@ class NodeState:
     l_v: float | None = None
     l_at: float | None = None
 
+    # from C lines (radio mode)
+    ch: list | None = None
+    c_rx: str | None = None
+    c_ms: int | None = None
+    c_at: float | None = None
+
     setup_mode: bool = False                  # the node's Wi-Fi setup mode (seen from its own lines)
+    unsaved: bool = False                     # a setting was changed from here and not saved since
 
     # health
     last_line_at: float | None = None
@@ -78,10 +123,22 @@ class NodeState:
     dropped: int = 0                          # started like a known line, did not match it whole
     unknown: int = 0                          # lines of other kinds (counted, not parsed)
     secret: int = 0                           # lines withheld because they may carry the setup password
+    unsupported: int = 0                      # data lines from a node of another interface version
     by_kind: dict = field(default_factory=dict)
     recent: list = field(default_factory=list)  # (t, text) of the last few lines that matched a safe pattern
+    last_plain: tuple | None = None           # (wall time, text) of the last plain `#` line that passed the filter
+    last_reply: tuple | None = None           # (wall time, text) of the last reply to a configure command
+    events: deque = field(default_factory=lambda: deque(maxlen=EVENTS_KEPT))   # (wall time, text), oldest first
+    report_id: bool = True                    # put the next id reply in the events (after attach, restart, change)
+    report_r: bool = True                     # put the next R line's boot facts in the events
 
     # ------------------------------------------------------------------ derived values
+    _last_ident: str = ""
+
+    @property
+    def iface_ok(self) -> bool | None:
+        return None if self.iface is None else self.iface == protocol.SUPPORTED_IFACE
+
     def machine_factor(self) -> int | None:
         """Wire sign to the machine's sign (contract section 3): -1 if fwd_dir is F, +1 if R."""
         if self.fwd_dir == "F":
@@ -91,12 +148,13 @@ class NodeState:
         return None
 
     def speed(self, now: float) -> dict:
-        """Measured and target speed in turns/s, wire sign and machine sign, and where they came from."""
+        """Measured and target speed in turns/s, wire sign and machine sign, and where they came from.
+        Target: the L line's while the loop runs, else the R line's vt= (version 5: every mode)."""
         src, meas, tgt = None, None, None
         if self.l_at is not None and now - self.l_at <= L_FRESH_S and self.cpr:
             meas, tgt, src = self.l_v / self.cpr, self.l_tg / self.cpr, "L"
         elif self.r_tps is not None:
-            meas, src = self.r_tps, "R"
+            meas, tgt, src = self.r_tps, self.vt, "R"
         f = self.machine_factor()
         return {
             "source": src,
@@ -114,82 +172,168 @@ class NodeState:
             return self.attached_at is not None and now - self.attached_at > STALE_S
         return a > STALE_S
 
+    def c_fresh(self, now: float) -> bool:
+        return self.c_at is not None and now - self.c_at <= C_FRESH_S
+
     def restarted_recently(self, now: float) -> bool:
         return self.restarted_at is not None and now - self.restarted_at <= RESTART_MARK_S
 
+    def commander(self) -> str:
+        """Who sets this wheel's speed, in plain words."""
+        if self.mode == "serial":
+            return "USB (serial mode)"
+        if self.mode == "pot":
+            return "the knob (pot mode)"
+        if self.mode == "ibus":
+            return {"radio": "the radio sticks", "usb": "USB v through the handover switch"}.get(self.src, "radio mode")
+        return "-"
+
     # ------------------------------------------------------------------ applying lines
-    def apply(self, p: protocol.Parsed, now: float) -> str | None:
-        """Update from one parsed line. Returns "restart" when this line shows the node restarted."""
+    def apply(self, p: protocol.Parsed, now: float, wall: float | None = None) -> tuple[bool, list[str]]:
+        """Update from one parsed line. Returns (restarted, events): events are short texts for the event list."""
+        wall = time.time() if wall is None else wall
         self.lines += 1
         self.last_line_at = now
         self.by_kind[p.first or p.kind] = self.by_kind.get(p.first or p.kind, 0) + 1
+        ev: list[str] = []
         if p.kind == "torn":
             self.dropped += 1
-            return None
+            return False, [f"dropped a line that did not match its whole pattern ({p.torn_kind})"]
+        if p.kind == "unsupported":
+            self.unsupported += 1
+            return False, []
         if p.kind == "secret":
             self.secret += 1
-            if p.fields and p.fields.get("setup"):
+            if p.fields and p.fields.get("setup") and not self.setup_mode:
                 self.setup_mode = True
-            return None
+                ev.append("setup mode on (its line withheld: it carries the setup password)")
+            return False, ev
         if p.kind == "other":
             self.unknown += 1
-            if p.fields and p.fields.get("setup") is False:
+            if p.fields and p.fields.get("setup") is False and self.setup_mode:
                 self.setup_mode = False
-            return None
+                ev.append("setup mode off")
+            if p.plain:
+                self.last_plain = (wall, p.plain)
+            return False, ev
         if p.text is not None:
             self.recent.append((now, p.text))
             del self.recent[:-8]
         f = p.fields
-        event = None
+        restart = None
         if p.kind == "R":
             boot, ms = int(f["boot"]), int(f["ms"])
             if self.boot is not None and boot > self.boot:
-                event = f"boot {self.boot} -> {boot}"
+                restart = f"boot {self.boot} -> {boot}, rst={f['rst']}"
             elif self.boot is not None and boot == self.boot and self.ms is not None and ms < self.ms:
-                event = f"ms went back ({self.ms} -> {ms})"
+                restart = f"ms went back ({self.ms} -> {ms}), rst={f['rst']}"
             elif self.boot is not None and boot < self.boot:
-                event = f"boot {self.boot} -> {boot} (power cycled?)"
+                restart = f"boot {self.boot} -> {boot} (power cycled?), rst={f['rst']}"
+            first = self.stops is None or restart is not None
+            stops, stop, flt = int(f["stops"]), int(f["stop"]), int(f["flt"])
+            mode, brake, sim = f["mode"], f["brk"] == "1", f["sim"] == "1"
+            src = None if f["src"] == "-" else f["src"]
+            rx = None if f["rx"] == "-" else f["rx"]
+            if not first:
+                if stops > self.stops:
+                    ev.append(f"stop: {stop_words(stop)} (code {stop}; {stops} since boot)")
+                    self.stop_at = wall
+                if flt != self.flt:
+                    ev.append(f"fault: {fault_words(flt)} (code {flt})" if flt else
+                              f"fault cleared (was {fault_words(self.flt)})")
+                if mode != self.mode:
+                    ev.append(f"mode {self.mode} -> {mode}")
+                if brake != self.brake:
+                    ev.append("brake on" if brake else "brake off")
+                if src != self.src and mode == self.mode:
+                    ev.append(f"commanding: {src or '-'} (was {self.src or '-'})")
+                if sim != self.sim:
+                    ev.append("simulated wheel on" if sim else "simulated wheel off")
+                if rx != self.rx and (rx in protocol.RX_BAD or self.rx in protocol.RX_BAD) and mode == self.mode:
+                    ev.append(f"radio link: {rx_text(rx, None) if rx != 'same' else 'frames unchanged'}"
+                              f" (was {self.rx or '-'})")
+            elif restart is not None:
+                self.stop_at = None
             self.boot, self.ms = boot, ms
             self.duty, self.cap = float(f["duty"]), float(f["cap"])
             self.pos = int(f["pos"])
-            self.brake = f["brk"] == "1"
-            self.flt, self.stop, self.stops = int(f["flt"]), int(f["stop"]), int(f["stops"])
-            self.rst, self.mode, self.sim, self.out = f["rst"], f["mode"], f["sim"] == "1", f["out"]
+            self.brake = brake
+            self.flt, self.stop, self.stops = flt, stop, stops
+            self.rst, self.mode, self.sim, self.out = f["rst"], mode, sim, f["out"]
             self.r_tps, self.r_at = float(f["tps"]), now
+            if self.report_r and restart is None:
+                self.report_r = False
+                ev.append(f"status: boot={boot} rst={f['rst']} up {ms / 1000:.0f} s, mode {mode}, sim={f['sim']}, "
+                          f"stop={stop} stops={stops}, flt={flt}, out={f['out']}")
+            self.vt = float(f["vt"])
+            self.en = None if f["en"] == "-" else f["en"] == "1"
+            self.arm = None if f["arm"] == "-" else f["arm"] == "1"
+            self.ph = None if f["ph"] == "-" else f["ph"]
+            self.rx, self.src = rx, src
+            self.rxsame = None if f["rxsame"] == "-" else int(f["rxsame"])
         elif p.kind == "L":
             self.l_loop, self.l_tg, self.l_v, self.l_at = f["loop"], float(f["tg"]), float(f["v"]), now
             if self.boot is not None and self.ms is not None and int(f["ms"]) < self.ms - 1000:
-                event = f"ms went back ({self.ms} -> {f['ms']})"
+                restart = f"ms went back ({self.ms} -> {f['ms']})"
                 self.ms = int(f["ms"])
+        elif p.kind == "C":
+            self.ch, self.c_rx, self.c_ms, self.c_at = f["ch"], f["rx"], int(f["ms"]), now
         elif p.kind == "boot":
-            event = f"boot line (boot {f['boot']}, reset {f['reset']})"
+            restart = f"boot line (boot {f['boot']}, reset {f['reset']})"
             self.boot, self.ms = int(f["boot"]), 0
         elif p.kind == "id":
-            self.id_chip, self.fw, self.iface = f["chip"], f["fw"], int(f["iface"])
+            iface = int(f["iface"])
+            ident = p.text[len("# id "):]
+            if self.report_id or (self.id_at is not None and ident != self._last_ident):
+                self.report_id = False
+                ev.append(f"identity: {ident}")
+            self._last_ident = ident
+            if iface != protocol.SUPPORTED_IFACE and self.iface != iface:
+                ev.append(f"interface {iface}, not supported (this program speaks {protocol.SUPPORTED_IFACE}): "
+                          f"its status lines are counted, not read")
+            self.id_chip, self.fw, self.iface = f["chip"], f["fw"], iface
             self.name, self.machine, self.position = f["name"], f["machine"], f["position"]
             self.side, self.fwd_dir, self.id_mode = f["side"], f["fwd_dir"], f["mode"]
+            self.unlock = None if f["unlock"] is None else f["unlock"] == "1"
             self.id_at = now
             self.chip_mismatch = f["chip"] != self.chip
         elif p.kind == "cfg":
             k, v = f["key"], f["value"]
-            if k == "cpr" and v.isdigit() and 100 <= int(v) <= 2000:
-                self.cpr = int(v)
-            elif k in ("name", "machine", "position") and not f.get("set"):
+            val = _cfg_value(k, v)
+            self.cfg[k] = val
+            if k == "cpr" and isinstance(val, int) and 100 <= val <= 2000:
+                self.cpr = val
+            elif k in ("name", "machine", "position", "side", "fwd_dir"):
                 setattr(self, k, v)
-        if event:
+            if f.get("set"):
+                self.unsaved = True
+                self.last_reply = (wall, p.text)
+        elif p.kind in ("identify", "set_refused", "saved", "save_refused"):
+            self.last_reply = (wall, p.text)
+            if p.kind == "saved":
+                self.unsaved = False
+        if restart:
             self.restarts += 1
             self.restarted_at = now
-            self.restart_why = event
-            # the speed record from before the restart no longer holds
+            self.restart_why = restart
+            self.unsaved = False      # a restart loads the saved file: whatever was unsaved is gone
+            self.report_id = self.report_r = True
+            # the speed and radio records from before the restart no longer hold
             self.l_at = None
-            return "restart"
-        return None
+            self.c_at = None
+            ev.insert(0, f"restarted: {restart}")
+            return True, ev
+        return False, ev
 
 
 class NodeLink:
-    """Keeps one NodeState up to date from one Transport. Thread-safe snapshots through `lock`."""
+    """Keeps one NodeState up to date from one Transport. Thread-safe snapshots through `lock`.
 
-    def __init__(self, transport: Transport, state: NodeState, clock=time.monotonic, on_event=None):
+    Every line goes out from the link's own thread, one at a time from a queue; the page only queues.
+    """
+
+    def __init__(self, transport: Transport, state: NodeState, clock=time.monotonic, on_event=None,
+                 configure: bool = False):
         self.t = transport
         self.state = state
         self.clock = clock
@@ -197,11 +341,38 @@ class NodeLink:
         self.parser = Parser()
         self.splitter = LineSplitter()
         self.on_event = on_event or (lambda node, text: None)
-        self.want_id = True          # ask id and cpr at attach and after every restart
+        self.configure = configure      # False: the reads only (--read-only)
+        self.queue: deque[str] = deque()
+        self.qlock = threading.Lock()
+        self.need_reads: set[str] = set(ATTACH_READS)   # asked at attach and after every restart
         self.asked_at = None
-        self.sent = []               # (t, text) of every line sent, for tests and the record
+        self.last_send_at = None
+        self.pending: dict | None = None  # the configure command waiting for its reply
+        self.readback: dict = {}        # text keys set from the page whose read-back is still to come
+        self.sent = []                  # (t, text) of every line sent, for tests and the record
         self._stop = threading.Event()
         self.thread = None
+        self.opened_at = self.last_data_at = None
+
+    # -------------------------------------------------------------- what the page may ask for
+    def _queue(self, cmd: str):
+        build_line(cmd, configure=self.configure)       # refuse at once, before it is queued
+        with self.qlock:
+            self.queue.append(cmd)
+
+    def identify(self):
+        self._queue("identify")
+
+    def set_text(self, key: str, text: str):
+        """cfg set name|machine|position <text>, then read it back. Raises RefusedLine if the text breaks a rule."""
+        line = cfg_set_text(key, text)
+        self._queue(line)
+        self._queue(f"cfg get {key}")
+        self.readback[key] = True
+
+    def save(self):
+        """cfg save. The page asks for a confirm before it calls this."""
+        self._queue("cfg save")
 
     # -------------------------------------------------------------- one step, used by the thread and by tests
     def open(self):
@@ -211,6 +382,7 @@ class NodeLink:
         with self.lock:
             self.state.connected = True
             self.state.attached_at = self.clock()
+            self.state.report_id = self.state.report_r = True
             self.state.source = self.t.describe
         self.on_event(self.state.chip, f"attached ({self.t.describe})")
 
@@ -223,12 +395,31 @@ class NodeLink:
             self.on_event(self.state.chip, "detached")
 
     def send(self, cmd: str):
-        line = build_line(cmd)           # refuses anything not on the closed list
+        line = build_line(cmd, configure=self.configure)   # refuses anything not on the closed list
         self.t.write(line)
-        self.sent.append((self.clock(), line.text))
+        now = self.clock()
+        self.sent.append((now, line.text))
+        self.last_send_at = now
+        if line.text not in protocol.READ_LINES:
+            self.pending = {"cmd": line.text, "at": now}
+            self.on_event(self.state.chip, f"sent: {line.text}")
+
+    def _reply(self, p: protocol.Parsed, now: float):
+        """Match a reply to the configure command waiting for one (replies have no id: by text and time)."""
+        pend = self.pending
+        if pend is None or now - pend["at"] > REPLY_WAIT_S:
+            return
+        cmd = pend["cmd"]
+        hit = (p.kind == "identify" and cmd == "identify") or \
+              (p.kind in ("saved", "save_refused") and cmd == "cfg save") or \
+              (p.kind == "set_refused" and cmd.startswith("cfg set ")) or \
+              (p.kind == "cfg" and p.fields.get("set") and cmd.startswith(f"cfg set {p.fields['key']} "))
+        if hit:
+            self.pending = None
+            self.on_event(self.state.chip, f"reply: {p.text}")
 
     def service(self) -> None:
-        """Read what has arrived, apply it, and ask for identity when needed. Raises TransportClosed."""
+        """Read what has arrived, apply it, and send what is due. Raises TransportClosed."""
         data = self.t.read()
         now = self.clock()
         if data:
@@ -239,24 +430,44 @@ class NodeLink:
             for text in self.splitter.feed(data):
                 p = self.parser.parse(text)
                 with self.lock:
-                    ev = self.state.apply(p, now)
-                if ev == "restart":
-                    self.want_id = True
+                    restarted, evs = self.state.apply(p, now)
+                    if p.kind == "id":
+                        self.parser.iface = self.state.iface
+                if p.kind == "id":
+                    self.need_reads.discard("id")
+                elif p.kind == "cfg" and not p.fields.get("set"):
+                    self.need_reads.discard(f"cfg get {p.fields['key']}")
+                if restarted:
+                    self.need_reads = set(ATTACH_READS)
                     self.asked_at = None
-                    self.on_event(self.state.chip, f"RESTART: {self.state.restart_why}")
-                if p.kind == "torn":
-                    self.on_event(self.state.chip, f"dropped a torn {p.torn_kind} line")
+                for e in evs:
+                    self.on_event(self.state.chip, e)
+                if p.kind in ("identify", "set_refused", "saved", "save_refused", "cfg"):
+                    self._reply(p, now)
+                if p.kind == "cfg" and not p.fields.get("set") and p.fields["key"] in self.readback:
+                    del self.readback[p.fields["key"]]
+                    self.on_event(self.state.chip, f"read back: {p.fields['key']}=\"{p.fields['value']}\"")
+        if self.pending is not None and now - self.pending["at"] > REPLY_WAIT_S:
+            self.on_event(self.state.chip, f"no reply to: {self.pending['cmd']}")
+            self.pending = None
         # Ask only once the reader is at a line start, or the reply could be thrown away as a partial first line.
-        need = self.want_id and self.splitter.synced and (self.asked_at is None or now - self.asked_at >= ID_RETRY_S)
-        if need:
+        if not self.splitter.synced:
+            return
+        if self.need_reads and (self.asked_at is None or now - self.asked_at >= READ_RETRY_S):
             self.asked_at = now
-            self.send("id")
-            self.send("cfg get cpr")
-        with self.lock:
-            st = self.state
-            if self.want_id and st.id_at is not None and (self.asked_at is None or st.id_at >= self.asked_at) \
-                    and st.cpr is not None:
-                self.want_id = False
+            with self.qlock:
+                queued = set(self.queue)
+                for line in ATTACH_READS:
+                    if line in self.need_reads and line not in queued:
+                        self.queue.append(line)
+        # One queued line at a time; a configure command waits until the previous one has its reply.
+        if self.last_send_at is None or now - self.last_send_at >= SEND_GAP_S:
+            with self.qlock:
+                cmd = None
+                if self.queue and not (self.pending is not None and self.queue[0] not in protocol.READ_LINES):
+                    cmd = self.queue.popleft()
+            if cmd is not None:
+                self.send(cmd)
 
     # -------------------------------------------------------------- thread
     def start(self):
