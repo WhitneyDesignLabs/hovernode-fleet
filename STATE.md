@@ -1,6 +1,6 @@
 # hovernode-fleet: where we are (read this first)
 
-Last updated: 2026-12-19 07:05 Phoenix, by Code (end of Task 4). Whoever finishes a task updates
+Last updated: 2026-12-21 08:30 Phoenix, by Code (end of Task 5). Whoever finishes a task updates
 this page in the same commit. Keep it to one page.
 
 ## What this is
@@ -10,7 +10,7 @@ four-wheel skid-steer yard robot driven directly by a FlySky radio.
 
 ## The boundary with the node project
 - The contract is one file in the node repo: `CNC-fusion-bridge/projects/hoverboard-node/NODE-INTERFACE.md`
-  (version 2, firmware v2.8-t82). Read-only for this project.
+  (version 5, firmware v2.12b-t91, frozen for phase 1). Read-only for this project.
 - This project never edits node firmware or that file. What we need from a node goes in
   `requests-to-node/NNN-<topic>.md` (what, why, what we do meanwhile). Scott carries it to the node session.
 - Origin of this project: `docs/handoff-brief-2026-12-17.md`.
@@ -19,7 +19,7 @@ four-wheel skid-steer yard robot driven directly by a FlySky radio.
 1. Scott tells chat the goal. Chat writes `handoff/taskNN_to_code.md`.
 2. Scott tells Code "run task NN".
 3. Code writes `handoff/taskNN_from_code.md` and commits. Chat reads it from disk.
-Next task number: **5**. One active task at a time.
+Next task number: **6**. One active task at a time.
 
 ## Standing rules for Code (in every directive)
 - A chime from the PC whenever it starts waiting on Scott, with one line saying what it waits for. No timed waits.
@@ -47,14 +47,15 @@ Next task number: **5**. One active task at a time.
 ## Hardware
 | Thing | State |
 |---|---|
-| Pi 3B (`fleet-brain`) | Up. `ssh fleet-brain` (user `pi`, key only, in `dialout`), 192.168.1.14 by DHCP, Pi OS Lite 64-bit 2026-12-16 (trixie), Python 3.13.5. Repo cloned at `/home/pi/hovernode-fleet` with a `.venv` (pinned `requirements.txt`, 126 MB); deploy by `git pull`. Fleet program started by hand only (no service). Power 0x0 throughout Tasks 1 to 3, also with the FlySky receiver on its USB 5 V; Scott has seen brownouts before: read it at the start and end of every task |
-| S3-02 (chip id ends EF:FC) | Breadboard, real motor, battery out. **On the Pi's USB** since Task 2 (`/dev/serial/by-id/usb-Espressif_USB_JTAG_serial_debug_unit_D4:05:92:40:EF:FC-if00`). Left at boot=13 (no restart in Tasks 3 and 4; 37.4 h since its last restart on 19 Dec), `side=left`, serial mode, sim off, loop off, settings untouched (nothing saved); last stop 13 (settings changed), 2 stops since boot. FlySky receiver wired to it |
-| S3-01 LF, S3-03 RF, S3-04 LR, S3-05 RR | Machine `skid4`, waiting for circuit boards. Not ours to use yet |
+| Pi 3B (`fleet-brain`) | Up. `ssh fleet-brain` (user `pi`, key only, in `dialout`), 192.168.1.14 by DHCP, Pi OS Lite 64-bit 2026-12-16 (trixie), Python 3.13.5. Repo cloned at `/home/pi/hovernode-fleet` with a `.venv` (pinned `requirements.txt`, 126 MB); deploy by `git pull`, then `sudo systemctl restart hovernode-fleet`. **`hovernode-fleet.service` enabled** (real nodes, page on 8080, logs and event log in `/home/pi/fleet-data/`; `deploy/README.md`); stand-ins unit installed, not enabled. Power 0x0 in Tasks 1 to 4 and all of Task 5 except one USB over-current on 20 Dec 17:08 (0x50000 until a power cycle); Scott has seen brownouts before: read it at the start and end of every task. USB ports by wheel (Scott's layout): LF `1-1.2`, LR `1-1.3`, RF `1-1.4`, RR `1-1.5` |
+| S3-02 (chip id ends EF:FC) | Breadboard, real motor, battery out. **Off the Pi since Task 5** (on its USB in Tasks 2 to 4; now v2.12b-t91, unlock=1, per the node side). In Task 4 it was at boot=13 (no restart in Tasks 3 and 4; 37.4 h since its last restart on 19 Dec), `side=left`, serial mode, sim off, loop off, settings untouched (nothing saved); last stop 13 (settings changed), 2 stops since boot. FlySky receiver wired to it |
+| S3-01 LF, S3-03 RF, S3-04 LR, S3-05 RR | Bare boards in sleds, v2.12b-t91, machine `skid4`, serial, locked, names and positions saved by the node side; each confirmed by Identify (Task 5). Waiting for circuit boards. LF (cable A) and RR (long cable) on the Pi at the end of Task 5; only two of Scott's cables carry data, four new ones coming |
 
 ## Stack
 Chosen 17 Dec: our own Python core (`hovernode_fleet/`, pyserial), NiceGUI page (trial passed in Task 3: 134 s
 install, 75 MB, 18 % of one core with five nodes), MCP face later. Stand-ins in `hovernode_fleet/standin/`.
-Start: `.venv/bin/python -m hovernode_fleet [--standins config/standins.json]`, page on port 8080.
+Start: `.venv/bin/python -m hovernode_fleet [--standins config/standins.json] [--read-only] [--event-log FILE]`,
+page on port 8080. On the Pi it runs as `hovernode-fleet.service`.
 
 ## Order of work
 1. ~~Task 1: this repo on GitHub; Pi 3B provisioned and reachable by SSH.~~ Done 17 Dec (`handoff/task01_from_code.md`).
@@ -71,7 +72,13 @@ Start: `.venv/bin/python -m hovernode_fleet [--standins config/standins.json]`, 
    line in 44,253; its `ms` runs 50 ppm slow against the Pi. Power 0x0 at all 1,474 readings, 45.1 C at most.
    A browser on the PC stayed connected to the page from 07:25. Correction: S3-02 has `side=left`, so Task 3's
    candidate 4 is dropped.
-5. Next: chosen by chat from the Task 4 report.
+5. ~~Task 5: interface version 5, configure, service, the four skid4 chips.~~ Done 21 Dec
+   (`handoff/task05_from_code.md`). Core, stand-in and page at version 5 (232 tests); configure (Identify, name,
+   machine, position, Save with confirm; `--read-only`); service enabled on the Pi. All four chips match and were
+   confirmed by Identify. **Restarting the Pi power-cycles chips powered from its USB** (`boot=1 rst=POWERON`
+   after). Part F done on LF and RR (forward, turn, spin), restored, nothing saved. Open: the chip's own output is
+   echoed back to it on the first open after a plug (report, "Open problem").
+6. Next: chosen by chat from the Task 5 report.
 
 ## Notes from reading the contract (chat, 17 Dec)
 - In the first goal the fleet sends no motion commands and no `k`. It listens, and sends only `id`, `cfg` reads

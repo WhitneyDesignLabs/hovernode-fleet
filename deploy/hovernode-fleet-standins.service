@@ -11,12 +11,8 @@ User=pi
 Group=pi
 WorkingDirectory=/home/pi/hovernode-fleet
 Environment=PYTHONUNBUFFERED=1
-ExecStartPre=/usr/bin/mkdir -p /home/pi/fleet-data
-ExecStart=/home/pi/hovernode-fleet/.venv/bin/python -m hovernode_fleet --no-usb --port 8081 \
-    --standins config/standins.json --standin-mode inprocess \
-    --event-log /home/pi/fleet-data/standins-events.jsonl
-StandardOutput=append:/home/pi/fleet-data/standins.log
-StandardError=append:/home/pi/fleet-data/standins.log
+# The shell makes the log folder first: systemd opens an append: file before any ExecStartPre runs.
+ExecStart=/bin/sh -c 'mkdir -p /home/pi/fleet-data && exec /home/pi/hovernode-fleet/.venv/bin/python -m hovernode_fleet --no-usb --port 8081 --standins config/standins.json --standin-mode inprocess --event-log /home/pi/fleet-data/standins-events.jsonl >> /home/pi/fleet-data/standins.log 2>&1'
 Restart=on-failure
 RestartSec=5
 

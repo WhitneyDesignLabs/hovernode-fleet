@@ -115,4 +115,16 @@ waits for the node session's resistor value. Antenna at least 1 cm from metal, u
   simpler, and it leaves the gaps between bars free for passing wires. Chat's notes: wire is a conductor, so
   keep cut ends away from boards and terminals; seat each plate on two lines of steel so it cannot rock.
 - **20 Dec (Scott): no accurate CAD model needed.** Fusion is available if a working drawing helps.
+- **20 Dec 16:43 (Scott): which Pi USB port takes which node's cable.** Looking at the Pi from its port side,
+  Ethernet jack on the left, board at the bottom:
+
+  | | Stack next to the Ethernet jack | Stack farthest from the Ethernet jack |
+  |---|---|---|
+  | Upper port (away from the board) | LF | RF |
+  | Lower port (against the board) | LR | RR |
+
+  So left nodes are on the Ethernet side, right nodes on the far side; front is the upper row, rear the lower.
+  This is for his cable order only. The fleet program finds each node by its chip id and places it by the
+  position saved on the chip, so a cable in the wrong port changes nothing on the page.
+  Photo: shared media folder, `2026-12-20_1641_photo_fleet-pi-usb-ports-convention.jpg`.
 - **Idea, not decided (Scott): a false bottom** above the electronics so the crate can still carry cargo.

@@ -91,6 +91,9 @@ def setup():
         if not idl or "iface=5" not in idl[0] or 'machine="skid4"' not in idl[0] or "mode=serial" not in idl[0]:
             print("   STOP: not iface 5, skid4, serial mode as expected: nothing sent")
             continue
+        for x in converse(path, [f"cfg get {k}" for k in ("ibus_thr", "ibus_steer", "ibus_enable", "ibus_range",
+                                                            "ibus_auto", "ibus_brake", "ibus_frozen_ms")], settle=0.2):
+            print("  ", x)
         cmds = ["sim on", "cfg set mode ibus"] + [f"inject ch {n} {us}" for n, us in sorted(NEUTRAL.items())] + \
                ["inject ibus good"]
         for x in converse(path, cmds, settle=0.15):
