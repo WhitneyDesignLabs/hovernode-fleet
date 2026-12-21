@@ -13,10 +13,11 @@ on any chip. The only things sent to the chips were the program's own `id`, `s` 
   - The switch level and the brake channel are read and used.
   - Each card shows its Pi port in Scott's terms, and marks a chip that is in another wheel's port.
   - Checked on the real page: "LF port 1-1.2", "RR port 1-1.5", no mark.
-- **Part C done, except registration.** The MCP server `hovernode-fleet` runs on this PC and reads a small JSON
-  face on the Pi's fleet service. It has five tools, and none can move a wheel. All five tools were called over
-  the real MCP protocol against the stand-ins, and the four reads against the real Pi; the real result is
-  below. Registration with the desktop app waits for Scott's yes (see "Registration").
+- **Part C done and registered.** The MCP server `hovernode-fleet` runs on this PC and reads a small JSON face
+  on the Pi's fleet service. It has five tools, and none can move a wheel. All five tools were called over the
+  real MCP protocol against the stand-ins, and the four reads against the real Pi. With Scott's yes it is
+  registered with the desktop app, and the app's own session called `fleet_status` and `pi_health` on the real
+  Pi at 09:22.
 - 248 tests pass on the PC and on the Pi (237 + 11 for the MCP face).
 - Power 0x0 at every reading.
 
@@ -170,7 +171,19 @@ RR  name RR  chip D4:05:92:40:13:CC  [live]  port: RR port (1-1.5)
 `pi_health` at the same moment: power 0x0 all clear, 44.0 °C, 702 MB of 905 MB available, fleet program
 73.0 MB. `identify` was not used on the real chips in this task.
 
-**Registration:** waiting for Scott's yes. The entry it adds is:
+**Registration: done, 21 Dec 09:22, with Scott's yes.** Scott quit the app, ran `tools\REGISTER-FLEET-MCP.bat`
+and reopened it.
+- The live config (`%LOCALAPPDATA%\Claude-Data\claude_<id>\claude_desktop_config.json`) now lists:
+  home-assistant, freecad, fusion, d1, mh871, x1, cnc3018 and hovernode-fleet.
+- Backup: `claude_desktop_config.json.bak-20261221-092226`.
+- The app started the server (`faces/logs/fleet_mcp.log`: SERVER START, identify on). This session then called
+  `fleet_status` and `pi_health` through the app at 09:22:58: the same two live nodes in their own ports, and
+  power 0x0.
+- The batch file's own log was not found in `tools/`. The config, the backup and the app's calls show the
+  result.
+- The tools the app lists are the five above, with the same descriptions.
+
+The entry it adds is:
 ```
 "hovernode-fleet": {"command": "C:\\Python314\\python.exe",
                     "args": ["...\\hovernode-fleet\\faces\\fleet_mcp.py", "--url", "http://192.168.1.14:8080"]}
@@ -185,6 +198,8 @@ server and preferences are kept. With `--which` it finds the live config with se
 | After the Part A runs | 0x0 |
 | 09:08, before the deploy restart | 0x0 |
 | 09:09, through `pi_health` | 0x0 |
+| 09:22, through the app's `pi_health` | 0x0 |
+| 09:23, end | 0x0 |
 
 ## What I would question
 - **Part A is still open.** The re-plug proved that the echo window exists (ECHO is on when the port appears)

@@ -1,6 +1,6 @@
 # hovernode-fleet: where we are (read this first)
 
-Last updated: 2026-12-21 09:15 Phoenix, by Code (end of Task 6). Whoever finishes a task updates
+Last updated: 2026-12-21 09:25 Phoenix, by Code (end of Task 6). Whoever finishes a task updates
 this page in the same commit. Keep it to one page.
 
 ## What this is
@@ -195,5 +195,6 @@ page on port 8080. On the Pi it runs as `hovernode-fleet.service`.
   Real plug-ins wait for the new cables (`tools/task06_replug.py` is ready).
 - **Part B:** the switch level and the brake channel are read and used. Each card shows its Pi port in Scott's
   terms (`config/ports.json`) and marks a chip in another wheel's port.
-- **Part C:** MCP face built and tested against the stand-ins and the real Pi. Registration with the desktop app:
-  see the report (needs Scott's yes and the app quit).
+- **Part C:** MCP face built, tested against the stand-ins and the real Pi, and registered with the desktop app
+  (21 Dec 09:22, backup kept). Chat sessions in the app now have fleet_status, node_events, transmitter,
+  pi_health and identify.
