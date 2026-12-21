@@ -339,3 +339,16 @@ def test_usb_ports_route(tmp_path):
     out = api.usb_ports(fleet, look=lambda names: view_21_dec_1146())
     assert out["ok"] and "THE HUB AND LINUX DISAGREE" in out["text"]
     assert api.usb_ports(Fleet([]))["ok"] is False
+
+
+def test_usb_ports_when_linux_is_failing_to_set_chips_up():
+    """21 Dec 12:54 to 13:36: the hub saw all four, Linux kept failing with protocol errors (-71)."""
+    kernel = dict(HUB)
+    hubs = {"1-1": {"ports": {1: dict(connect=True, enable=True, changed=False),
+                              **{n: dict(connect=True, enable=False, changed=False) for n in range(2, 6)}}}}
+    view = {"kernel": kernel, "hubs": hubs, "timeouts": {"count": 0, "last": None, "last_minute": 0},
+            "enum_errors": {"1-1.2": 40, "1-1.3": 12, "1-1.4": 9, "1-1.5": 11}}
+    text = report.usb_ports_text(view, [], PORTS, time.time())
+    assert "LF port (1-1.2): Linux: nothing · hub: connected, not enabled  <- Linux failing to set it up (40 errors" in text
+    assert "LINUX IS FAILING TO SET UP THE CHIPS on LF, RF, LR, RR (72 protocol errors in the last 2 min)" in text
+    assert "THE HUB AND LINUX DISAGREE" not in text

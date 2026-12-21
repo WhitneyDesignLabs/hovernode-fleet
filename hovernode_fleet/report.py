@@ -179,6 +179,10 @@ def pi_health_text(h: dict) -> str:
 
 # --------------------------------------------------------------------------------------------- USB, port by port
 WHEEL_ORDER = {"LF": 0, "RF": 1, "LR": 2, "RR": 3}
+FAILING_WORDS = ("LINUX IS FAILING TO SET UP THE CHIP{s} on {ports} ({n} protocol errors in the last 2 min). The hub "
+                 "sees {them}; Linux cannot talk to {them}: a bad connection, or the Pi's USB controller wedged (21 Dec "
+                 "12:54: one bouncy replug did this to all four ports, and a Pi restart cleared it). The fleet program "
+                 "cannot fix this. Tell Scott before he moves any cable.")
 STUCK_WORDS = ("THE HUB AND LINUX DISAGREE: Linux has stopped hearing the hub's changes (as on 21 Dec 11:39, when "
                "only a Pi restart cleared it). The fleet program cannot fix this, and replugging does not help "
                "while it lasts. Tell Scott before he moves any cable.")
@@ -197,12 +201,13 @@ def _program_words(n: dict | None) -> str:
 
 def usb_ports_text(view: dict, nodes: list[dict], port_names: dict, wall: float) -> str:
     kernel, hubs, to = view.get("kernel", {}), view.get("hubs", {}), view.get("timeouts", {})
+    errs = view.get("enum_errors", {})
     by_chip = {n["chip"].upper(): n for n in nodes}
     lines = ["USB on the Pi, port by port (Scott's layout: config/ports.json)"]
     hub_errors = {h: v["error"] for h, v in hubs.items() if "error" in v}
     for h, e in hub_errors.items():
         lines.append(f"  hub {h}: its own view is not available ({e})")
-    disagree = []
+    disagree, failing = [], []
     for port, name in sorted(port_names.items(), key=lambda kv: (WHEEL_ORDER.get(kv[1], 9), kv[0])):
         hub, _, num = port.rpartition(".")
         k = kernel.get(port)
@@ -222,7 +227,10 @@ def usb_ports_text(view: dict, nodes: list[dict], port_names: dict, wall: float)
                 hw += ", not enabled"
             if hs["changed"]:
                 hw += ", A CHANGE LINUX HAS NOT TAKEN"
-            if hs["connect"] != (k is not None) or hs["changed"]:
+            if errs.get(port):
+                failing.append((name, errs[port]))
+                hw += f"  <- Linux failing to set it up ({errs[port]} errors in 2 min)"
+            elif hs["connect"] != (k is not None) or hs["changed"]:
                 disagree.append(name)
                 hw += "  <- disagrees with Linux"
         parts = [lw] + ([hw] if hw else [])
@@ -244,6 +252,10 @@ def usb_ports_text(view: dict, nodes: list[dict], port_names: dict, wall: float)
         last = f", last at {clock(to['last'])}" if to.get("last") else ""
         lines.append(f"USB host controller: {to['count']} transfer timeouts since boot, {to['last_minute']} in the "
                      f"last minute{last}. A burst comes with any unplug; a steady trickle came with the 21 Dec stall.")
+    if failing:
+        n = sum(c for _, c in failing)
+        lines.append(FAILING_WORDS.format(s="S" if len(failing) > 1 else "", ports=", ".join(p for p, _ in failing),
+                                          n=n, them="them" if len(failing) > 1 else "it"))
     if disagree:
         lines.append(f"{STUCK_WORDS} Ports: {', '.join(disagree)}.")
     return "\n".join(lines)

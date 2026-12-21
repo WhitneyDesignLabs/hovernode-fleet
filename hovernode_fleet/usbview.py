@@ -121,6 +121,29 @@ def controller_timeouts() -> dict:
             "last_minute": sum(1 for t in times if now - t <= 60)}
 
 
+ENUM_ERRORS = ("error -71", "unable to enumerate", "not accepting address", "device descriptor read")
+
+
+def enum_errors(window_s: float = 120.0) -> dict:
+    """{port: count} of Linux's failures to set up a USB device in the last window_s (protocol errors -71 and
+    the like), from the kernel log. {} if none or the log cannot be read."""
+    try:
+        out = subprocess.run(["journalctl", "-k", "-b", "-o", "short-unix", "--no-pager", "-q",
+                              "--since", f"-{int(window_s)}s", "-g", "usb [0-9.-]+: "],
+                             capture_output=True, text=True, timeout=10)
+    except (OSError, subprocess.TimeoutExpired):
+        return {}
+    counts: dict = {}
+    for ln in out.stdout.splitlines():
+        if any(e in ln for e in ENUM_ERRORS):
+            try:
+                port = ln.split(" usb ", 1)[1].split(":", 1)[0]
+            except IndexError:
+                continue
+            counts[port] = counts.get(port, 0) + 1
+    return counts
+
+
 def look(port_names: dict, settle_s: float = 1.5, sleep=time.sleep) -> dict:
     """Everything usb_ports needs. A hub port whose change Linux has not taken is looked at again after
     settle_s: during an ordinary plug-in that lasts a moment; on 21 Dec it lasted until a restart."""
@@ -131,4 +154,4 @@ def look(port_names: dict, settle_s: float = 1.5, sleep=time.sleep) -> dict:
         sleep(settle_s)
         kernel = kernel_view()
         hv = {hub: hub_view(hub, kernel) for hub in hubs}
-    return {"kernel": kernel, "hubs": hv, "timeouts": controller_timeouts()}
+    return {"kernel": kernel, "hubs": hv, "timeouts": controller_timeouts(), "enum_errors": enum_errors()}
