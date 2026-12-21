@@ -1,6 +1,6 @@
 # hovernode-fleet: where we are (read this first)
 
-Last updated: 2026-12-21 08:30 Phoenix, by Code (end of Task 5). Whoever finishes a task updates
+Last updated: 2026-12-21 09:15 Phoenix, by Code (end of Task 6). Whoever finishes a task updates
 this page in the same commit. Keep it to one page.
 
 ## What this is
@@ -19,7 +19,7 @@ four-wheel skid-steer yard robot driven directly by a FlySky radio.
 1. Scott tells chat the goal. Chat writes `handoff/taskNN_to_code.md`.
 2. Scott tells Code "run task NN".
 3. Code writes `handoff/taskNN_from_code.md` and commits. Chat reads it from disk.
-Next task number: **6**. One active task at a time.
+Next task number: **7**. One active task at a time.
 
 ## Standing rules for Code (in every directive)
 - A chime from the PC whenever it starts waiting on Scott, with one line saying what it waits for. No timed waits.
@@ -53,7 +53,11 @@ Next task number: **6**. One active task at a time.
 
 ## Stack
 Chosen 17 Dec: our own Python core (`hovernode_fleet/`, pyserial), NiceGUI page (trial passed in Task 3: 134 s
-install, 75 MB, 18 % of one core with five nodes), MCP face later. Stand-ins in `hovernode_fleet/standin/`.
+install, 75 MB, 18 % of one core with five nodes). Stand-ins in `hovernode_fleet/standin/`.
+MCP face (Task 6): `faces/fleet_mcp.py`, stdio server `hovernode-fleet` on Scott's PC (C:\Python314, mcp 2.3),
+reading JSON routes `/api/fleet/*` on the service (`hovernode_fleet/api.py`). Tools: fleet_status, node_events,
+transmitter, pi_health, identify (gone with --read-only). No tool can move a wheel or takes a raw line.
+Register with `tools/REGISTER-FLEET-MCP.bat`, app fully quit.
 Start: `.venv/bin/python -m hovernode_fleet [--standins config/standins.json] [--read-only] [--event-log FILE]`,
 page on port 8080. On the Pi it runs as `hovernode-fleet.service`.
 
@@ -182,3 +186,14 @@ page on port 8080. On the Pi it runs as `hovernode-fleet.service`.
 - Cables: only "A" and "the long one" carry data. Scott is buying four.
 - Task 6 directive: `handoff/task06_to_code.md`. Echo fix measured over simulated plug-ins, two small page
   items, and the MCP face (reads and Identify only).
+
+## Task 6 done (Code, 21 Dec 09:15)
+- Report: `handoff/task06_from_code.md`. 248 tests. Power 0x0 throughout.
+- **Part A, echo on first open: not reproduced** over 36 simulated plug-ins (sysfs unbind/bind and
+  de-authorize, LF and RR): no `# ?`, no stop, `boot=` unchanged. ECHO is on when the port appears, so the window
+  exists; it seems to need a freshly powered chip. Stopped as directed: no udev rule, transport unchanged.
+  Real plug-ins wait for the new cables (`tools/task06_replug.py` is ready).
+- **Part B:** the switch level and the brake channel are read and used. Each card shows its Pi port in Scott's
+  terms (`config/ports.json`) and marks a chip in another wheel's port.
+- **Part C:** MCP face built and tested against the stand-ins and the real Pi. Registration with the desktop app:
+  see the report (needs Scott's yes and the app quit).
