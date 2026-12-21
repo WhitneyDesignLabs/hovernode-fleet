@@ -7,13 +7,19 @@ Pure functions over the fleet's snapshot dicts, so the page and the tests share 
 """
 from __future__ import annotations
 
-SW_ON_US = 1700          # ibus_sw_on_us default (contract section 4); the core does not read it (not on its list)
+SW_ON_US = 1700          # ibus_sw_on_us default (contract section 4), used until a node has said its own
 RANGE_LO_US, RANGE_HI_US = 1250, 1750   # src/ibus.h ibusRangePos: < 1250 low, <= 1750 middle, else high
 STICK_TOL_US = 25        # two nodes' C lines are up to 500 ms apart: a moving stick may differ by this much
 DISAGREE_HOLD_S = 2.0    # a difference must last this long before the page shows it
 
 ROLES = (("ibus_thr", "throttle"), ("ibus_steer", "steering"), ("ibus_enable", "enable"),
-         ("ibus_range", "speed range"), ("ibus_auto", "manual / brain"))
+         ("ibus_range", "speed range"), ("ibus_auto", "manual / brain"), ("ibus_brake", "brake"))
+
+
+def sw_on(n: dict) -> int:
+    """The level above which this node counts a switch as on: its own `ibus_sw_on_us`, else the default."""
+    v = n.get("cfg", {}).get("ibus_sw_on_us")
+    return v if isinstance(v, int) and 1100 <= v <= 1900 else SW_ON_US
 
 
 def label(n: dict) -> str:
@@ -38,9 +44,11 @@ def describe(role: str | None, us: int, n: dict) -> str:
         share = (us - 1500) / 500
         return f"{share:+.2f}"
     if role == "enable":
-        return "ON" if us > SW_ON_US else "off"
+        return "ON" if us > sw_on(n) else "off"
+    if role == "brake":
+        return "ON" if us > sw_on(n) else "off"
     if role == "manual / brain":
-        return "BRAIN (USB v)" if us > SW_ON_US else "manual (sticks)"
+        return "BRAIN (USB v)" if us > sw_on(n) else "manual (sticks)"
     if role == "speed range":
         cfg = n.get("cfg", {})
         if us < RANGE_LO_US:
@@ -67,7 +75,9 @@ def panel(nodes: list[dict]) -> dict:
     radio = [n for n in nodes if n.get("connected") and n.get("mode") == "ibus"]
     fresh = [n for n in radio if n.get("c_fresh") and n.get("ch")]
     out = {"sources": [label(n) for n in fresh], "silent": [label(n) for n in radio if n not in fresh],
-           "rx": {label(n): n.get("c_rx") for n in fresh}, "channels": [], "signal": "-", "disagree": []}
+           "rx": {label(n): n.get("c_rx") for n in fresh}, "channels": [], "signal": "-", "disagree": [],
+           "sw_on": {label(n): sw_on(n) for n in fresh},
+           "sw_on_read": all(isinstance(n.get("cfg", {}).get("ibus_sw_on_us"), int) for n in fresh)}
     if not fresh:
         return out
     ref = fresh[0]
@@ -94,6 +104,10 @@ def panel(nodes: list[dict]) -> dict:
             if abs(a - b) > STICK_TOL_US:
                 out["disagree"].append((f"ch{i + 1}:{n['chip']}",
                                         f"{label(n)} reads ch {i + 1} = {b} us, {label(ref)} reads {a} us"))
+        if sw_on(n) != sw_on(ref):
+            out["disagree"].append((f"swon:{n['chip']}",
+                                    f"{label(n)} counts a switch as on above {sw_on(n)} us, "
+                                    f"{label(ref)} above {sw_on(ref)} us"))
         if roles_of(n) != roles:
             out["disagree"].append((f"roles:{n['chip']}",
                                     f"{label(n)} has other channel settings than {label(ref)}: "

@@ -233,6 +233,7 @@ def attach(fleet):
     for sc in fleet.scanners:
         for f in sc():
             st = fleet.nodes.setdefault(f.chip, NodeState(chip=f.chip, standin=f.standin))
+            st.port = f.port
             link = NodeLink(f.make_transport(), st, clock=fleet.clock, on_event=fleet.event,
                             configure=not fleet.read_only)
             link.open()
@@ -313,3 +314,62 @@ def test_identity_and_first_status_are_events_after_attach_and_restart():
     run(clk, link, 5)
     assert len([e for e in events if e.startswith("identity: ")]) == 2
     assert [e for e in events if e.startswith("status: ")][-1].startswith("status: boot=2 rst=SW")
+
+
+# ------------------------------------------------------------------------------------------------ Task 6 Part B
+def test_switch_level_and_brake_channel_are_read_and_used(tmp_path):
+    from hovernode_fleet.protocol import READ_LINES
+    assert "cfg get ibus_sw_on_us" in READ_LINES and "cfg get ibus_brake" in READ_LINES
+    clk, sds, fleet = standin_fleet(tmp_path)
+    attach(fleet)
+    step_fleet(clk, fleet, 7)
+    nodes = fleet.snapshot()
+    assert all(n["cfg"]["ibus_sw_on_us"] == 1700 and n["cfg"]["ibus_brake"] == 0 for n in nodes)
+    p = transmitter.panel(nodes)
+    assert p["sw_on_read"] and set(p["sw_on"].values()) == {1700}
+    assert "brake" not in [c["role"] for c in p["channels"]]        # brake channel 0: none
+    # a node whose switches go on above 1600 and with a brake on channel 7
+    lf = next(n for n in nodes if n["position"] == "LF")
+    lf2 = dict(lf, cfg=dict(lf["cfg"], ibus_sw_on_us=1600, ibus_brake=7), ch=list(lf["ch"]))
+    lf2["ch"][6] = 1650
+    others = [n for n in nodes if n["position"] != "LF"]
+    p1 = transmitter.panel([lf2])
+    roles = {c["ch"]: (c["role"], c["text"]) for c in p1["channels"]}
+    assert roles[7] == ("brake", "ON")                              # 1650 > 1600: on for this node
+    assert transmitter.describe("brake", 1650, others[0]) == "off"  # 1650 < 1700: off for the others
+    p2 = transmitter.panel([lf2] + others)
+    texts = [t for _, t in p2["disagree"]]
+    assert any("counts a switch as on above 1700 us, LF above 1600 us" in t for t in texts)
+    assert any("other channel settings" in t for t in texts)
+
+
+def test_card_port_in_scott_s_terms_and_a_mark_when_in_another_wheel_s_port(tmp_path):
+    clk = Clock()
+    sds = [StandIn(c, machine="skid4", position=pos, script="idle", clock=clk)
+           for c, pos in [("FF:FF:00:00:00:01", "LF"), ("FF:FF:00:00:00:04", "RR")]]
+    ports = {"FF:FF:00:00:00:01": "1-1.2", "FF:FF:00:00:00:04": "1-1.3"}     # RR's chip in the LR port
+    found = [Found(s.chip, (lambda s=s: InProcessTransport(s, clock=clk, wait_s=0)), standin=True,
+                   port=ports[s.chip]) for s in sds]
+    fleet = Fleet([lambda: found], clock=clk, port_names={"1-1.2": "LF", "1-1.3": "LR", "1-1.4": "RF",
+                                                          "1-1.5": "RR"})
+    attach(fleet)
+    step_fleet(clk, fleet, 4)
+    by = {n["position"]: n for n in fleet.snapshot()}
+    assert (by["LF"]["port"], by["LF"]["port_name"], by["LF"]["port_mismatch"]) == ("1-1.2", "LF", False)
+    assert (by["RR"]["port"], by["RR"]["port_name"], by["RR"]["port_mismatch"]) == ("1-1.3", "LR", True)
+    from hovernode_fleet.page import port_html
+    assert port_html(by["LF"]) == "LF port <small>1-1.2</small>"
+    assert port_html({"port": "1-1.9", "port_name": None}) == "port <small>1-1.9</small>"
+    assert port_html({"port": None}) == ""
+
+
+def test_usb_scan_takes_the_port_from_the_location(monkeypatch):
+    from serial.tools import list_ports
+    from hovernode_fleet import fleet as fleet_mod
+
+    class P:
+        vid, pid, serial_number, device, location = 0x303A, 0x1001, "d4:05:92:48:bd:30", "/dev/ttyACM0", "1-1.2:1.0"
+    monkeypatch.setattr(list_ports, "comports", lambda: [P()])
+    monkeypatch.setattr(fleet_mod, "by_id_path", lambda dev: dev)
+    f = fleet_mod.scan_usb()
+    assert [(x.chip, x.port) for x in f] == [("D4:05:92:48:BD:30", "1-1.2")]

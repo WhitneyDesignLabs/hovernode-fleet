@@ -18,7 +18,8 @@ SUPPORTED_IFACE = 5      # the interface version this core speaks; a node report
 #
 # Reads: identity, and the settings the page needs to place a node and to label the transmitter. Never wifi_pass.
 CFG_READ_KEYS = ("cpr", "name", "machine", "position", "side", "fwd_dir", "mode", "speed_max", "unlock",
-                 "ibus_thr", "ibus_steer", "ibus_enable", "ibus_range", "ibus_auto", "range_lo", "range_mid")
+                 "ibus_thr", "ibus_steer", "ibus_enable", "ibus_range", "ibus_auto", "range_lo", "range_mid",
+                 "ibus_brake", "ibus_sw_on_us")
 READ_LINES = frozenset({"id"} | {f"cfg get {k}" for k in CFG_READ_KEYS})
 ALLOWED_LINES = READ_LINES        # the reads; what a --read-only program can send
 

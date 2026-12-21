@@ -1,0 +1,4 @@
+{
+  "_note": "Which Pi USB port is for which wheel: Scott's layout (Pi on end, network socket on his left), chassis/chassis-01-skid4-crate/README.md. Linux names the ports 1-1.2 to 1-1.5. The page shows a node's port and marks a node that is in another wheel's port; it places every node by its own saved position, never by port.",
+  "ports": {"1-1.2": "LF", "1-1.3": "LR", "1-1.4": "RF", "1-1.5": "RR"}
+}

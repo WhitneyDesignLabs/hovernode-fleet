@@ -67,6 +67,10 @@ waits for the node session's resistor value. Antenna at least 1 cm from metal, u
 - Where the Pi, the receiver and its antenna go; cable runs clear of the wheels.
 - Protection from rain, grass and dust for electronics that are not weatherproof.
 - A master disconnect a person can reach.
+- USB between the Pi and the nodes (from fleet Task 5, 21 Dec): one over-current on one Pi port dipped the
+  Pi's 5 V for 6 s and hung all four ports until a power cycle; and a Pi restart power-cycles any chip fed
+  from its USB. On the robot the nodes should take their 5 V from their own boards, and a powered hub is worth
+  weighing. Recheck both when boards exist.
 
 ## Measured (Scott, 20 Dec, tape and calipers; the crate is bent, so all nominal)
 - Crate: about 330 x 330 mm, 280 mm high. A steel-wire dairy crate with sheet-metal corner posts.

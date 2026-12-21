@@ -33,7 +33,8 @@ ATTACH_READS = ("id",) + tuple(f"cfg get {k}" for k in protocol.CFG_READ_KEYS)
 
 def _cfg_value(key: str, v: str):
     """A read setting as a Python value, or the text if it is not what the key should hold."""
-    if key in ("cpr", "ibus_thr", "ibus_steer", "ibus_enable", "ibus_range", "ibus_auto"):
+    if key in ("cpr", "ibus_thr", "ibus_steer", "ibus_enable", "ibus_range", "ibus_auto", "ibus_brake",
+               "ibus_sw_on_us"):
         try:
             f = float(v)
             return int(f) if f == int(f) else v
@@ -53,6 +54,7 @@ def _cfg_value(key: str, v: str):
 class NodeState:
     chip: str                                 # the key: the port's USB serial number (the chip's MAC)
     source: str = ""                          # where it is attached, e.g. "serial /dev/serial/by-id/..."
+    port: str | None = None                   # the USB port it was last attached on, e.g. "1-1.2" (None: not USB)
     standin: bool = False                     # a stand-in, not a real node
     connected: bool = False
 

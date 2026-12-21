@@ -66,7 +66,7 @@ class StandIn:
         self.cfg = {"name": name, "machine": machine, "position": position, "side": side, "fwd_dir": fwd_dir,
                     "cpr": str(cpr), "mode": mode, "speed_max": "1", "unlock": "false", "ibus_thr": "2",
                     "ibus_steer": "1", "ibus_enable": "5", "ibus_range": "0", "ibus_auto": "0",
-                    "range_lo": "0.33", "range_mid": "0.66"}
+                    "range_lo": "0.33", "range_mid": "0.66", "ibus_brake": "0", "ibus_sw_on_us": "1700"}
         self.saved = dict(self.cfg)   # what a restart loads
         self.save_no = 26
         self.identify_until = -1

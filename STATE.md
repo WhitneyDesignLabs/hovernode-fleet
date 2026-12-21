@@ -168,3 +168,17 @@ page on port 8080. On the Pi it runs as `hovernode-fleet.service`.
   frames to show a driven machine. The 19 Dec version is in `handoff/withdrawn/`.
 - Power on the robot (a buck for the Pi) is not needed until boards and packs are on it; the Pi stays on its
   wall supply and Ethernet for this task.
+
+## Task 5 read, Task 6 written (chat, 21 Dec 08:45)
+- Task 5 accepted. The fleet program speaks interface 5 (232 tests); the page shows radio link, who commands,
+  a transmitter panel named from the nodes' own channel settings, an event record, Identify and guarded
+  configure; the service starts at boot. All four skid4 chips checked by `id` and by Scott's eye on Identify.
+  Self-fed radio frames on LF and RR showed forward, a right turn and a right spin on the page.
+- **Found:** restarting the Pi power-cycles chips that are fed from its USB (`boot=1 rst=POWERON`); to be
+  rechecked when nodes have their own supply. One over-current on one Pi port took the Pi's 5 V down for 6 s
+  and hung its USB hub: a powered hub or the boards' own supply is a chassis open point now.
+- **Open: echo on first open** (Linux sends the node's own text back to it for an instant). Request
+  `005-ignore-own-output-as-input.md` written for the node side; Task 6 Part A closes it from our side.
+- Cables: only "A" and "the long one" carry data. Scott is buying four.
+- Task 6 directive: `handoff/task06_to_code.md`. Echo fix measured over simulated plug-ins, two small page
+  items, and the MCP face (reads and Identify only).

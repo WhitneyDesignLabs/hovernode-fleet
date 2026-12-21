@@ -74,7 +74,8 @@ def test_allowed_lines_end_in_one_lf(cmd):
 def test_the_reads_are_exactly_the_directive_s_list():
     assert ALLOWED_LINES == {"id"} | {f"cfg get {k}" for k in (
         "cpr", "name", "machine", "position", "side", "fwd_dir", "mode", "speed_max", "unlock", "ibus_thr",
-        "ibus_steer", "ibus_enable", "ibus_range", "ibus_auto", "range_lo", "range_mid")}
+        "ibus_steer", "ibus_enable", "ibus_range", "ibus_auto", "range_lo", "range_mid",
+        "ibus_brake", "ibus_sw_on_us")}                      # the last two: Task 6 Part B
     assert "cfg get wifi_pass" not in ALLOWED_LINES
 
 

@@ -1,0 +1,104 @@
+"""A node's facts in the page's words, from one snapshot dict (Fleet.snapshot). Shared by the page and the MCP face,
+so both say the same thing. No UI here, and never a raw node line (the `#` line shown is the filtered one)."""
+from __future__ import annotations
+
+import time
+
+from .protocol import PH_TEXT, RX_BAD, fault_words, rx_text, stop_words
+
+
+def fmt(v, nd=2, sign=True):
+    if v is None:
+        return "-"
+    if abs(v) < 0.5 * 10 ** -nd:
+        v = 0.0                    # never "-0.00"
+    return f"{v:+.{nd}f}" if sign else f"{v:.{nd}f}"
+
+
+def ago(seconds: float | None) -> str:
+    if seconds is None:
+        return "-"
+    s = max(0, int(seconds))
+    if s < 90:
+        return f"{s} s ago"
+    if s < 90 * 60:
+        return f"{s // 60} min ago"
+    return f"{s / 3600:.1f} h ago"
+
+
+def clock(t: float) -> str:
+    return time.strftime("%H:%M:%S", time.localtime(t))
+
+
+def label(n: dict) -> str:
+    return n.get("position") or n.get("name") or n["chip"].replace(":", "")[-4:]
+
+
+def port_text(n: dict) -> str:
+    port = n.get("port")
+    if not port:
+        return "-"
+    name = n.get("port_name")
+    out = f"{name} port ({port})" if name else f"port {port}"
+    if n.get("port_mismatch"):
+        out += f" - IN THE {name} PORT, not its own"
+    return out
+
+
+def facts(n: dict, wall: float) -> dict[str, tuple[str, bool]]:
+    """{fact: (text, bad)} in the card's order. `bad` marks what the page shows in red."""
+    out: dict[str, tuple[str, bool]] = {}
+    mode = n.get("mode")
+    out["mode"] = ({"ibus": "radio (ibus)", None: "-"}.get(mode, mode), False)
+    out["commanding"] = (n.get("commander") or "-", False)
+    if mode == "ibus":
+        out["radio"] = (rx_text(n.get("rx"), n.get("rxsame")), n.get("rx") in RX_BAD)
+    else:
+        out["radio"] = ("not in radio mode", False)
+    if mode in ("ibus", "pot"):
+        drive = (f"enable {'ON' if n.get('en') else 'off'} · {'armed' if n.get('arm') else 'not armed'} · "
+                 f"{PH_TEXT.get(n.get('ph'), n.get('ph') or '-')}")
+    else:
+        drive = "serial: no enable, no arming"
+    out["drive"] = (drive, False)
+    out["duty"] = (f"{fmt(n.get('duty'), 1, False)} %  (cap {fmt(n.get('cap'), 0, False)})", False)
+    brake = n.get("brake")
+    out["brake"] = ("-" if brake is None else ("ON" if brake else "off"), False)
+    out["fault"] = (fault_words(n.get("flt")), bool(n.get("flt")))
+    stops = n.get("stops")
+    if stops is None:
+        ls = "-"
+    elif stops == 0:
+        ls = "no stop since boot"
+    else:
+        when = ago(wall - n["stop_at"]) if n.get("stop_at") else "before this program attached"
+        ls = f"{stop_words(n.get('stop'))}, {when}  ({stops} since boot)"
+    out["last stop"] = (ls, False)
+    boot = n.get("boot")
+    out["boot"] = (f"{boot if boot is not None else '-'}  rst {n.get('rst') or '-'}  "
+                   f"up {fmt((n.get('ms') or 0) / 1000, 0, False)} s", False)
+    unl = n.get("unlock")
+    sm = (n.get("cfg") or {}).get("speed_max")
+    out["speed limit"] = (("-" if unl is None else ("UNLOCKED" if unl else "locked")) +
+                          (f", top speed {sm:g} turns/s" if isinstance(sm, (int, float)) else ""), False)
+    return out
+
+
+def counters(n: dict) -> str:
+    age = n.get("age")
+    if age is None:
+        return "no line yet"
+    return (f"last line {age:.1f} s ago · lines {n.get('lines', 0)} · dropped {n.get('dropped', 0)} · "
+            f"other {n.get('unknown', 0)}"
+            + (f" · withheld {n['secret']}" if n.get("secret") else "")
+            + (f" · unsupported {n['unsupported']}" if n.get("unsupported") else "")
+            + f" · fw {n.get('fw') or '-'} iface {n.get('iface') or '-'}")
+
+
+def state_word(n: dict) -> str:
+    """attached and fresh, stale, or disconnected: the first thing to know about a node."""
+    if not n.get("connected"):
+        return "DISCONNECTED"
+    if n.get("stale"):
+        return f"STALE (last line {n['age']:.0f} s ago)" if n.get("age") is not None else "STALE (no line yet)"
+    return "live"

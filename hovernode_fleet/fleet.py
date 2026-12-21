@@ -22,6 +22,7 @@ class Found:
     chip: str
     make_transport: Callable[[], Transport]
     standin: bool = False
+    port: str | None = None          # USB port, as Linux names it ("1-1.2"); None for stand-ins and unknown
 
 
 def scan_usb() -> list[Found]:
@@ -32,7 +33,8 @@ def scan_usb() -> list[Found]:
         if p.vid == NODE_VID and p.pid == NODE_PID and p.serial_number:
             chip = p.serial_number.upper()
             path = by_id_path(p.device)
-            out.append(Found(chip, (lambda path=path: SerialTransport(path))))
+            port = (p.location or "").split(":")[0] or None     # "1-1.2:1.0" -> "1-1.2" (Linux)
+            out.append(Found(chip, (lambda path=path: SerialTransport(path)), port=port))
     return out
 
 
@@ -60,12 +62,13 @@ class Fleet:
     event_log: a file that gets every event as one JSON line (the page keeps the last 50 per node)."""
 
     def __init__(self, scanners: list[Callable[[], list[Found]]], clock=time.monotonic, scan_every=1.0,
-                 read_only: bool = False, event_log: str | Path | None = None):
+                 read_only: bool = False, event_log: str | Path | None = None, port_names: dict | None = None):
         self.scanners = scanners
         self.clock = clock
         self.scan_every = scan_every
         self.read_only = read_only
         self.event_log = Path(event_log) if event_log else None
+        self.port_names = dict(port_names or {})   # USB port -> the wheel it is for, by Scott's layout
         self.nodes: dict[str, NodeState] = {}
         self.links: dict[str, NodeLink] = {}
         self.events: list[tuple[float, str, str]] = []   # (wall time, chip, text); never raw node lines
@@ -131,6 +134,7 @@ class Fleet:
                 st = self.nodes.get(chip)
                 if st is None:
                     st = self.nodes[chip] = NodeState(chip=chip, standin=f.standin)
+                st.port = f.port
             link = NodeLink(f.make_transport(), st, clock=self.clock, on_event=self.event,
                             configure=not self.read_only)
             try:
@@ -162,6 +166,13 @@ class Fleet:
         for link in list(self.links.values()):
             link.stop()
 
+    def port_facts(self, st: NodeState) -> dict:
+        """The node's port in Scott's terms, and whether it sits in another wheel's port (a mark only: the page
+        still places a node by its own saved position)."""
+        name = self.port_names.get(st.port) if st.port else None
+        return {"port": st.port, "port_name": name,
+                "port_mismatch": bool(name and st.position and name != st.position)}
+
     def snapshot(self) -> list[dict]:
         """A copy of every node's state, for the page. Taken under each link's lock."""
         now = self.clock()
@@ -185,5 +196,6 @@ class Fleet:
                 d["age"] = st.age(now)
                 d["stale"] = st.stale(now) or not st.connected
                 d["restarted_recently"] = st.restarted_recently(now)
+                d.update(self.port_facts(st))
             out.append(d)
         return out

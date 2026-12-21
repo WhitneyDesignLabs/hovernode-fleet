@@ -16,7 +16,8 @@ from nicegui import Client, ui
 from . import transmitter
 from .fleet import Fleet
 from .layout import Layout, place
-from .protocol import PH_TEXT, RX_BAD, SUPPORTED_IFACE, RefusedLine, fault_words, rx_text, stop_words, text_problem
+from .protocol import SUPPORTED_IFACE, RefusedLine, text_problem
+from .words import ago, clock, counters, facts, fmt
 
 log = logging.getLogger("hovernode_fleet")
 
@@ -36,9 +37,10 @@ body { background:#f4f4f2; }
 .hn-name { font-size:1.15rem; font-weight:700; }
 .hn-pos { font-size:1.3rem; font-weight:800; }
 .hn-chip { font-family:monospace; color:#555; }
+.hn-port { font-size:.8rem; color:#555; } .hn-port small { font-family:monospace; color:#888; }
 .hn-badge { font-size:.75rem; font-weight:700; padding:1px 6px; border-radius:4px; color:#fff; }
 .b-stale { background:#c62828; } .b-restart { background:#ef6c00; } .b-sim { background:#6a1b9a; }
-.b-standin { background:#455a64; } .b-setup { background:#ad1457; } .b-mismatch { background:#000; }
+.b-standin { background:#455a64; } .b-setup { background:#ad1457; } .b-mismatch { background:#000; } .b-port { background:#6d4c41; }
 .b-unsaved { background:#f9a825; color:#000; } .b-unlocked { background:#b71c1c; } .b-iface { background:#000; }
 .hn-body { display:flex; gap:12px; align-items:center; margin-top:6px; }
 .hn-tread { width:44px; height:110px; border:3px solid #222; border-radius:8px; flex:none;
@@ -66,29 +68,6 @@ body { background:#f4f4f2; }
 """
 
 
-def fmt(v, nd=2, sign=True):
-    if v is None:
-        return "-"
-    if abs(v) < 0.5 * 10 ** -nd:
-        v = 0.0                    # never "-0.00"
-    return f"{v:+.{nd}f}" if sign else f"{v:.{nd}f}"
-
-
-def ago(seconds: float | None) -> str:
-    if seconds is None:
-        return "-"
-    s = max(0, int(seconds))
-    if s < 90:
-        return f"{s} s ago"
-    if s < 90 * 60:
-        return f"{s // 60} min ago"
-    return f"{s / 3600:.1f} h ago"
-
-
-def clock(t: float) -> str:
-    return time.strftime("%H:%M:%S", time.localtime(t))
-
-
 class NodeCard:
     FACTS = ("mode", "commanding", "radio", "drive", "duty", "brake", "fault", "last stop", "boot", "speed limit")
 
@@ -103,6 +82,7 @@ class NodeCard:
                 self.pos = ui.label("").classes("hn-pos")
                 self.name = ui.label("").classes("hn-name")
                 self.chiplabel = ui.label("").classes("hn-chip")
+                self.portlabel = ui.html("", sanitize=False).classes("hn-port")
                 self.badges = ui.element("div").classes("hn-head")
             with ui.element("div").classes("hn-body"):
                 self.tread = ui.element("div").classes("hn-tread")
@@ -209,6 +189,7 @@ class NodeCard:
         self._set("pos", self.pos, n.get("position") or "")
         self._set("name", self.name, n.get("name") or "(no id yet)")
         self._set("chip", self.chiplabel, n["chip"].replace(":", "")[-4:])
+        self._set("port", self.portlabel, port_html(n))
 
         badges = []
         if not n["connected"]:
@@ -229,6 +210,8 @@ class NodeCard:
             badges.append(("CHIP ID MISMATCH", "b-mismatch"))
         if n["unsaved"]:
             badges.append(("CHANGED, NOT SAVED", "b-unsaved"))
+        if n.get("port_mismatch"):
+            badges.append((f"IN THE {n['port_name']} PORT", "b-port"))
         if n.get("unlock"):
             badges.append(("SPEED UNLOCKED", "b-unlocked"))
         key = tuple(badges)
@@ -258,43 +241,12 @@ class NodeCard:
         tm = sp["target_machine"]
         self._set("target", self.target, f"target {fmt(tm)}" if tm is not None else "target -")
 
-        f = self.facts
-        mode = n.get("mode")
-        self._set("mode", f["mode"], {"ibus": "radio (ibus)", None: "-"}.get(mode, mode))
-        self._set("commanding", f["commanding"], n["commander"])
-        self._cls("commanding", f["commanding"], "hn-v who")
-        if mode == "ibus":
-            rx = rx_text(n.get("rx"), n.get("rxsame"))
-            bad = n.get("rx") in RX_BAD
-        else:
-            rx, bad = "not in radio mode", False
-        self._set("radio", f["radio"], rx)
-        self._cls("radio", f["radio"], "hn-v" + (" bad" if bad else ""))
-        if mode in ("ibus", "pot"):
-            drive = (f"enable {'ON' if n.get('en') else 'off'} · {'armed' if n.get('arm') else 'not armed'} · "
-                     f"{PH_TEXT.get(n.get('ph'), n.get('ph') or '-')}")
-        else:
-            drive = "serial: no enable, no arming"
-        self._set("drive", f["drive"], drive)
-        self._set("duty", f["duty"], f"{fmt(n['duty'], 1, False)} %  (cap {fmt(n['cap'], 0, False)})")
-        self._set("brake", f["brake"], "-" if n["brake"] is None else ("ON" if n["brake"] else "off"))
-        self._set("fault", f["fault"], fault_words(n["flt"]))
-        self._cls("fault", f["fault"], "hn-v" + (" bad" if n["flt"] else ""))
-        if n["stops"] is None:
-            ls = "-"
-        elif n["stops"] == 0:
-            ls = "no stop since boot"
-        else:
-            when = ago(wall - n["stop_at"]) if n.get("stop_at") else "before this program attached"
-            ls = f"{stop_words(n['stop'])}, {when}  ({n['stops']} since boot)"
-        self._set("last stop", f["last stop"], ls)
-        self._set("boot", f["boot"], f"{n['boot'] if n['boot'] is not None else '-'}  rst {n.get('rst') or '-'}  "
-                                     f"up {fmt((n['ms'] or 0) / 1000, 0, False)} s")
-        unl = n.get("unlock")
-        sm = n.get("cfg", {}).get("speed_max")
-        self._set("speed limit", f["speed limit"],
-                  ("-" if unl is None else ("UNLOCKED" if unl else "locked")) +
-                  (f", top speed {sm:g} turns/s" if isinstance(sm, (int, float)) else ""))
+        for k, (text, bad) in facts(n, wall).items():
+            self._set(k, self.facts[k], text)
+            if k in ("radio", "fault"):
+                self._cls(k, self.facts[k], "hn-v" + (" bad" if bad else ""))
+            elif k == "commanding":
+                self._cls(k, self.facts[k], "hn-v who")
         lp = n.get("last_plain")
         self._set("hash", self.hashline, f"{lp[1]}   ({ago(wall - lp[0])})" if lp else "(no # line yet)")
         lr = n.get("last_reply")
@@ -306,13 +258,7 @@ class NodeCard:
             rows = [f"<div>{clock(t)} {html.escape(text)}</div>" for t, text in reversed(evs)]
             self.events.set_content("".join(rows[:EVENTS_ON_CARD]) or "<div>(no events yet)</div>")
             self.allevents.set_content("".join(rows) or "<div>(none)</div>")
-        age = n["age"]
-        self._set("small", self.small,
-                  f"last line {age:.1f} s ago · lines {n['lines']} · dropped {n['dropped']} · other {n['unknown']}"
-                  + (f" · withheld {n['secret']}" if n["secret"] else "")
-                  + (f" · unsupported {n['unsupported']}" if n["unsupported"] else "")
-                  + f" · fw {n.get('fw') or '-'} iface {n.get('iface') or '-'}"
-                  if age is not None else "no line yet")
+        self._set("small", self.small, counters(n))
 
 
 class TxPanel:
@@ -345,12 +291,25 @@ class TxPanel:
             if disagree:
                 body += "".join(f"<div class='bad'>NODES DISAGREE: {e(t)}</div>" for t in disagree)
             body += f"<div class='tiles'>{tiles}</div><div>other channels (us): {e(rest)}</div>"
-            body += ("<div class='dim'>Names from each node's channel settings. A switch counts as on above 1700 us "
-                     "(the node's default; its own setting is not read). Signal: channel 14 on the FS-A8S. "
+            levels = sorted(set(p["sw_on"].values()))
+            lvl = " or ".join(str(v) for v in levels)
+            lvl_src = "each node's own setting" if p["sw_on_read"] else "the node's default; not yet read from every node"
+            body += (f"<div class='dim'>Names from each node's channel settings. A switch counts as on above {lvl} us "
+                     f"({lvl_src}). Signal: channel 14 on the FS-A8S. "
                      "Link ok means frames are changing, not that someone is driving.</div>")
         if body != self.last:
             self.last = body
             self.el.set_content(body)
+
+
+def port_html(n: dict) -> str:
+    """The card's port line: Scott's name for the port, Linux's name small. Empty when not on USB."""
+    port = n.get("port")
+    if not port:
+        return ""
+    name = n.get("port_name")
+    e = html.escape
+    return f"{e(name)} port <small>{e(port)}</small>" if name else f"port <small>{e(port)}</small>"
 
 
 def build(fleet: Fleet, layouts: list[Layout]):

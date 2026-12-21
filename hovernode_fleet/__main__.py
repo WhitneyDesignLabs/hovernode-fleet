@@ -6,8 +6,10 @@ unless --read-only, the page can Identify a node, set its name, machine and posi
 from __future__ import annotations
 
 import argparse
+import json
 import logging
 import sys
+from pathlib import Path
 
 from . import layout
 from .fleet import Fleet, Found, load_standins, scan_standins_pty, scan_usb
@@ -30,6 +32,8 @@ def main(argv=None):
     ap.add_argument("--event-log", metavar="FILE",
                     help="append every event (attached, restarted, stop, fault, mode, brake, commander, dropped line, "
                          "configure commands and replies) as one JSON line")
+    ap.add_argument("--ports", metavar="FILE", default="config/ports.json",
+                    help="which USB port is for which wheel (Scott's layout); shown on the cards, used for nothing else")
     ap.add_argument("--read-only", action="store_true",
                     help="send only the reads: no Identify, no cfg set, no cfg save (the buttons are not shown)")
     a = ap.parse_args(argv)
@@ -48,7 +52,11 @@ def main(argv=None):
             found = [Found(sd.chip, (lambda sd=sd: InProcessTransport(sd)), standin=True) for sd in sds]
             scanners.append(lambda: found)
 
-    fleet = Fleet(scanners, read_only=a.read_only, event_log=a.event_log)
+    port_names = {}
+    if a.ports and Path(a.ports).exists():
+        with open(a.ports, encoding="utf-8") as f:
+            port_names = json.load(f).get("ports", {})
+    fleet = Fleet(scanners, read_only=a.read_only, event_log=a.event_log, port_names=port_names)
     fleet.start()
     if a.stats_log:
         from .stats import StatsLogger
@@ -58,6 +66,8 @@ def main(argv=None):
     from nicegui import app, ui
     from .page import build
     build(fleet, layout.load_all(a.machines))
+    from .api import register
+    register(app, fleet)            # JSON for the MCP face (faces/fleet_mcp.py): reads and Identify
     app.on_shutdown(fleet.stop)
     ui.run(host=a.host, port=a.port, title="hovernode-fleet", reload=False, show=False,
            show_welcome_message=True)
