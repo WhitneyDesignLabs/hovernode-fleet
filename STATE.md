@@ -207,3 +207,17 @@ page on port 8080. On the Pi it runs as `hovernode-fleet.service`.
   The echo reproduced on real plug-ins (RF, LF). Chat could not see the Pi's USB from the MCP tools.
 - Task 7 directive: `handoff/task07_to_code.md`. Look first, fix attach robustness, add a `usb_ports` tool,
   install and measure the echo fix on real plug-ins, prove all four.
+
+## The Pi 3B's USB wedges; Task 8 written (chat, 21 Dec 14:00)
+- Code's Task 7 (so far): attach handling fixed (a silent link is dropped after 10 s, a chip seen but not
+  attached is shown, permission errors retried), echo fix installed from our side, `usb_ports` tool added.
+  266 tests. All four chips live after a restart.
+- **The problem:** three times on 21 Dec the Pi's USB went bad after the LF chip dropped off the bus, twice
+  with nobody touching it: once Linux stopped hearing the hub, once USB and Ethernet both died, once every
+  chip port failed to enumerate for 40 minutes. Evidence: `handoff/task07_usb_problem.md`. It is the Pi 1-3
+  `dwc_otg` driver's split-transaction path, a known weakness, not the fleet program.
+- Chat's order: (1) `dwc_otg.speed=1`, which removes split transactions altogether, free; (2) find whether the
+  dropper is the LF chip, the black cable or the Pi's port 2 (the 20 Dec over-current was on that port too);
+  (3) only then spend money: a Pi 4 or 5 is the real cure, a powered hub is not (it does not remove the split
+  path). CAN in phase 2 takes the wheels off USB altogether.
+- Task 8 directive: `handoff/task08_to_code.md`.
