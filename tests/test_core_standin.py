@@ -106,7 +106,7 @@ def test_link_cannot_send_a_motion_command():
 def test_identity_and_cpr_at_attach():
     clk = Clock()
     sd, st, link, _ = make(clk)
-    run(clk, link, 1.0)
+    run(clk, link, 2.0)                  # Task 7: nothing is sent until a whole known line has come
     from hovernode_fleet.node import ATTACH_READS
     assert [t for _, t in link.sent] == list(ATTACH_READS)     # one at a time, id first, then the settings
     assert st.id_chip == "FF:FF:00:00:00:01" and st.fw == "v2.12b-t91" and st.iface == 5 and st.iface_ok
@@ -205,7 +205,7 @@ def test_stale_after_five_seconds_of_silence():
     sd, st, link, _ = make(clk)
     run(clk, link, 4)
     assert not st.stale(clk.t)
-    sd.go_silent(10)
+    sd.go_silent(8)                # under the 10 s dead-link rule (tests/test_task07.py)
     run(clk, link, 4.5)            # an idle R line can come one 2 s period late: 4 s gaps are normal
     assert not st.stale(clk.t)
     run(clk, link, 1.0)
@@ -284,6 +284,7 @@ def test_nodes_found_by_chip_attached_and_dropped():
     fleet = Fleet([scanner])
     try:
         fleet.scan_once()
+        time.sleep(0.2)                   # Task 7: each port is opened in its own link's thread
         assert set(fleet.nodes) == set(standins) and all(n.connected for n in fleet.nodes.values())
         # unplug one
         present.discard("FF:FF:00:00:00:02")
@@ -322,9 +323,11 @@ def test_serial_open_rule_per_os(monkeypatch):
             calls.append(("open",))
 
     monkeypatch.setattr(serial, "Serial", FakeSerial)
+    # Linux no longer goes through pyserial at all (Task 7: raw before the first read); tests/test_task07.py
+    # checks that open on a real pty, with no DTR or RTS write.
+    monkeypatch.setattr(SerialTransport, "_open_posix", lambda self: calls.append(("posix",)))
     SerialTransport("/dev/x", platform="linux").open()
-    assert not any(c[0] == "set" and c[1] in ("dtr", "rts") for c in calls), "Linux: never write DTR or RTS"
-    assert calls[0][0] == "init" and calls[0][1] == ("/dev/x", 115200)
+    assert calls == [("posix",)]
     calls.clear()
     SerialTransport("COM12", platform="win32").open()
     order = [c for c in calls if c[0] in ("set", "open")]

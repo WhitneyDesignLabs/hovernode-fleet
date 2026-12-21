@@ -92,12 +92,15 @@ def counters(n: dict) -> str:
             f"other {n.get('unknown', 0)}"
             + (f" · withheld {n['secret']}" if n.get("secret") else "")
             + (f" · unsupported {n['unsupported']}" if n.get("unsupported") else "")
+            + (f" · got input not sent {n['echoes']}" if n.get("echoes") else "")
             + f" · fw {n.get('fw') or '-'} iface {n.get('iface') or '-'}")
 
 
 def state_word(n: dict) -> str:
-    """attached and fresh, stale, or disconnected: the first thing to know about a node."""
+    """attached and fresh, stale, not attached (seen on USB, with the reason), or disconnected."""
     if not n.get("connected"):
+        if n.get("attach_error"):
+            return f"NOT ATTACHED: {n['attach_error']} (try {n.get('attach_tries', 0)})"
         return "DISCONNECTED"
     if n.get("stale"):
         return f"STALE (last line {n['age']:.0f} s ago)" if n.get("age") is not None else "STALE (no line yet)"

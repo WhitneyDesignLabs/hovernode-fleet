@@ -15,6 +15,7 @@ from .transport import SerialTransport, Transport, by_id_path
 log = logging.getLogger("hovernode_fleet")
 
 NODE_VID, NODE_PID = 0x303A, 0x1001   # Espressif's own USB serial; the same on every node
+RETRY_MAX_S = 30.0                     # a chip that keeps failing to attach is tried at least this often
 
 
 @dataclass(frozen=True)
@@ -62,13 +63,17 @@ class Fleet:
     event_log: a file that gets every event as one JSON line (the page keeps the last 50 per node)."""
 
     def __init__(self, scanners: list[Callable[[], list[Found]]], clock=time.monotonic, scan_every=1.0,
-                 read_only: bool = False, event_log: str | Path | None = None, port_names: dict | None = None):
+                 read_only: bool = False, event_log: str | Path | None = None, port_names: dict | None = None,
+                 dead_s: float | None = None):
         self.scanners = scanners
         self.clock = clock
         self.scan_every = scan_every
         self.read_only = read_only
         self.event_log = Path(event_log) if event_log else None
         self.port_names = dict(port_names or {})   # USB port -> the wheel it is for, by Scott's layout
+        self.dead_s = dead_s                       # None: node.DEAD_S
+        self.retry_at: dict[str, float] = {}       # chip -> when a chip that failed to attach is tried again
+        self.last_error: dict[str, str] = {}       # chip -> the last attach error written as an event
         self.nodes: dict[str, NodeState] = {}
         self.links: dict[str, NodeLink] = {}
         self.events: list[tuple[float, str, str]] = []   # (wall time, chip, text); never raw node lines
@@ -116,6 +121,8 @@ class Fleet:
         self._link(chip).save()
 
     def scan_once(self):
+        """One pass: find every node, attach the new ones, drop the gone ones. An error on one chip's port never
+        stops the others: each open runs in that chip's own thread, and each chip's handling is fenced."""
         found = {}
         for sc in self.scanners:
             try:
@@ -123,32 +130,76 @@ class Fleet:
                     found.setdefault(f.chip, f)
             except Exception as e:  # a scanner failing must not take the others down
                 log.warning("scan failed: %s", e)
-        # drop links whose thread has ended (port gone or read error)
+        now = self.clock()
         for chip, link in list(self.links.items()):
             if not link.alive:
                 del self.links[chip]
+                try:
+                    self._ended(chip, link, now)
+                except Exception as e:  # noqa: BLE001
+                    log.warning("%s: %s", chip, e)
         for chip, f in found.items():
-            if chip in self.links:
+            if chip in self.links or now < self.retry_at.get(chip, 0.0):
                 continue
-            with self.lock:
-                st = self.nodes.get(chip)
-                if st is None:
-                    st = self.nodes[chip] = NodeState(chip=chip, standin=f.standin)
-                st.port = f.port
-            link = NodeLink(f.make_transport(), st, clock=self.clock, on_event=self.event,
-                            configure=not self.read_only)
             try:
-                link.open()
-            except Exception as e:
-                self.event(chip, f"could not open: {e}")
-                continue
-            self.links[chip] = link
-            link.start()
+                self._attach(chip, f)
+            except Exception as e:  # noqa: BLE001  (making the transport failed, or anything else)
+                self._failed(chip, f"could not attach: {type(e).__name__}: {e}", now)
         # a node whose port has gone is kept on the page as disconnected; its link has already closed
         for chip, link in list(self.links.items()):
             if chip not in found:
                 link.stop()
                 del self.links[chip]
+        for chip in list(self.retry_at):
+            if chip not in found:                      # gone from USB: nothing to retry, nothing to explain
+                self.retry_at.pop(chip, None)
+                self.last_error.pop(chip, None)
+                st = self.nodes.get(chip)
+                if st is not None:
+                    with self.lock:
+                        st.attach_error, st.attach_tries = None, 0
+
+    def _attach(self, chip: str, f: Found):
+        with self.lock:
+            st = self.nodes.get(chip)
+            if st is None:
+                st = self.nodes[chip] = NodeState(chip=chip, standin=f.standin)
+            st.port = f.port
+        kw = {} if self.dead_s is None else {"dead_s": self.dead_s}
+        link = NodeLink(f.make_transport(), st, clock=self.clock, on_event=self.event,
+                        configure=not self.read_only, **kw)
+        self.links[chip] = link
+        link.start(open_first=True)
+
+    def _ended(self, chip: str, link: NodeLink, now: float):
+        """A link's thread has ended: a failed open, no whole line from the node, or a link that worked and was
+        lost (that one is tried again at once)."""
+        if link.open_error is not None:
+            e = link.open_error
+            why = f"could not open: {e.strerror if isinstance(e, OSError) and e.strerror else e}"
+            if isinstance(e, PermissionError):
+                why += " (the port is new: Linux may not have set its group yet)"
+            self._failed(chip, why, now)
+        elif not link.got_line:
+            self._failed(chip, "opened, but no whole line came from the node", now)
+        else:
+            self.retry_at.pop(chip, None)
+            self.last_error.pop(chip, None)
+
+    def _failed(self, chip: str, why: str, now: float):
+        st = self.nodes.get(chip)
+        tries = 1
+        if st is not None:
+            with self.lock:
+                st.attach_tries += 1
+                st.attach_error = why
+                st.attach_error_at = time.time()
+                tries = st.attach_tries
+        self.retry_at[chip] = now + min(RETRY_MAX_S, 2.0 ** (tries - 1))
+        # one event per new reason, and a reminder on try 10 and every 50th: never one a second
+        if self.last_error.get(chip) != why or tries in (10,) or tries % 50 == 0:
+            self.last_error[chip] = why
+            self.event(chip, f"not attached: {why}; will try again (try {tries})")
 
     def start(self):
         self.thread = threading.Thread(target=self._run, name="fleet-scan", daemon=True)

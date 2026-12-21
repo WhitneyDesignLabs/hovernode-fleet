@@ -1,0 +1,5 @@
+# hovernode-fleet, Task 7 (request 005): a node's USB serial port is set raw with echo off the moment Linux makes it,
+# so no program that opens it later can have Linux send the node's own text back to it as a command.
+# ESP32-S3 USB serial (303a:1001). stty opens the port once, sets it, closes it; Linux keeps the setting until
+# the chip is unplugged. Install: sudo cp deploy/60-hovernode-serial.rules /etc/udev/rules.d/ && sudo udevadm control --reload
+SUBSYSTEM=="tty", KERNEL=="ttyACM[0-9]*", ATTRS{idVendor}=="303a", ATTRS{idProduct}=="1001", RUN+="/usr/bin/stty -F /dev/%k raw -echo -echoe -echok -echoctl -echoke"

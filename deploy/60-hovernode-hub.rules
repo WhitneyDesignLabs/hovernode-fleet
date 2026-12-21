@@ -1,0 +1,5 @@
+# hovernode-fleet, Task 7: lets the fleet program (group dialout) ask the Pi 3B's onboard USB hub (LAN9514,
+# 0424:9514) for each port's status, the request `lsusb -v` makes, for the usb_ports tool. On 21 Dec the hub
+# had chips connected that Linux never heard of; only the hub could say so. The program only reads port status.
+# Install: sudo cp deploy/60-hovernode-hub.rules /etc/udev/rules.d/ && sudo udevadm control --reload && sudo udevadm trigger -s usb
+SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{idVendor}=="0424", ATTR{idProduct}=="9514", MODE="0664", GROUP="dialout"

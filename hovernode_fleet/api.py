@@ -9,6 +9,7 @@ raw node line. Reads, plus Identify. Nothing here can move a wheel: the only thi
   GET  /api/fleet/events?node=LF&n=20
   GET  /api/fleet/transmitter
   GET  /api/fleet/pi_health
+  GET  /api/fleet/usb_ports
   POST /api/fleet/identify?node=LF         (refused with --read-only)
 """
 from __future__ import annotations
@@ -16,7 +17,7 @@ from __future__ import annotations
 import subprocess
 import time
 
-from . import report
+from . import report, usbview
 from .fleet import Fleet
 from .protocol import SUPPORTED_IFACE
 
@@ -90,6 +91,13 @@ def pi_health(fleet: Fleet) -> dict:
     return {"ok": True, "text": report.pi_health_text(read_health())}
 
 
+def usb_ports(fleet: Fleet, look=usbview.look) -> dict:
+    if not fleet.port_names:
+        return {"ok": False, "text": "no port layout loaded (config/ports.json)"}
+    return {"ok": True, "text": report.usb_ports_text(look(fleet.port_names), fleet.snapshot(), fleet.port_names,
+                                                      time.time())}
+
+
 def identify(fleet: Fleet, node: str, wait_s: float = IDENTIFY_WAIT_S, sleep=time.sleep) -> dict:
     if fleet.read_only:
         return {"ok": False, "text": "refused: the fleet program was started with --read-only (no Identify)"}
@@ -146,6 +154,10 @@ def register(app, fleet: Fleet) -> None:
     @app.get("/api/fleet/pi_health")
     def _pi_health():
         return answer(pi_health(fleet))
+
+    @app.get("/api/fleet/usb_ports")
+    def _usb_ports():
+        return answer(usb_ports(fleet))
 
     if not fleet.read_only:
         @app.post("/api/fleet/identify")

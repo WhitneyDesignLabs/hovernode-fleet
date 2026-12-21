@@ -25,6 +25,9 @@ READ_RETRY_S = 3.0       # ask again for what has not been answered
 SEND_GAP_S = 0.03        # at most one queued line this often (the node took bursts of 7 well; we do not need more)
 REPLY_WAIT_S = 3.0       # a reply to a configure command is matched to it this long
 SYNC_QUIET_S = 0.3       # after an open, this long with no byte means the next byte starts a line
+DEAD_S = 10.0            # attached but no byte for this long: a dead link (Task 7: a port Linux still lists can
+#                          stop delivering anything without an error). Closed, an event written, picked up again.
+NOT_MATCHED = ("other", "torn", "unsupported")   # kinds that do not prove the reader is in step with the node
 EVENTS_KEPT = 50
 
 # What the core reads at attach and after every restart: identity, then the settings for placing and labelling.
@@ -133,6 +136,11 @@ class NodeState:
     events: deque = field(default_factory=lambda: deque(maxlen=EVENTS_KEPT))   # (wall time, text), oldest first
     report_id: bool = True                    # put the next id reply in the events (after attach, restart, change)
     report_r: bool = True                     # put the next R line's boot facts in the events
+    attach_error: str | None = None           # why the last try to attach failed (cleared by the first good line)
+    attach_tries: int = 0                     # failed tries since the last good line
+    attach_error_at: float | None = None      # wall time of the last failed try
+    echo_open: bool | None = None             # was Linux's echo on when the port was opened (None: not known)
+    echoes: int = 0                           # lines the node answered with "# ?" that this program never sent
 
     # ------------------------------------------------------------------ derived values
     _last_ident: str = ""
@@ -335,8 +343,12 @@ class NodeLink:
     """
 
     def __init__(self, transport: Transport, state: NodeState, clock=time.monotonic, on_event=None,
-                 configure: bool = False):
+                 configure: bool = False, dead_s: float = DEAD_S):
         self.t = transport
+        self.dead_s = dead_s
+        self.matched = False            # a whole known line has arrived since the open: only then is anything sent
+        self.open_error: Exception | None = None   # set when the thread's own open failed
+        self.got_line = False           # at least one whole known line since the open
         self.state = state
         self.clock = clock
         self.lock = threading.Lock()
@@ -380,13 +392,17 @@ class NodeLink:
     def open(self):
         self.t.open()
         self.splitter.reset()
+        self.matched = self.got_line = False
         self.opened_at = self.last_data_at = self.clock()
+        echo = getattr(self.t, "echo_at_open", None)
         with self.lock:
             self.state.connected = True
             self.state.attached_at = self.clock()
             self.state.report_id = self.state.report_r = True
             self.state.source = self.t.describe
-        self.on_event(self.state.chip, f"attached ({self.t.describe})")
+            self.state.echo_open = echo
+        how = "" if echo is None else ("; echo was ON at the open, set off" if echo else "; echo already off")
+        self.on_event(self.state.chip, f"attached ({self.t.describe}{how})")
 
     def close(self):
         try:
@@ -405,6 +421,18 @@ class NodeLink:
         if line.text not in protocol.READ_LINES:
             self.pending = {"cmd": line.text, "at": now}
             self.on_event(self.state.chip, f"sent: {line.text}")
+
+    def _unasked(self, what: str, p: protocol.Parsed, now: float):
+        """The node said `# ? <line>`: it got a line it does not know. If this program never sent that line, it
+        came from somewhere else: Linux echoing the node's own text back to it (request 005)."""
+        if any(t == what and now - at <= 10.0 for at, t in self.sent[-20:]):
+            return
+        with self.lock:
+            self.state.echoes += 1
+            n = self.state.echoes
+        shown = what if p.plain is not None else "(text withheld)"
+        self.on_event(self.state.chip, f"the node got input this program never sent: {shown[:80]!r} "
+                                       f"({n} since this program started)")
 
     def _reply(self, p: protocol.Parsed, now: float):
         """Match a reply to the configure command waiting for one (replies have no id: by text and time)."""
@@ -426,11 +454,19 @@ class NodeLink:
         now = self.clock()
         if data:
             self.last_data_at = now
+        elif now - self.last_data_at >= self.dead_s:
+            raise TransportClosed(f"dead link: attached, but nothing from the node for {self.dead_s:g} s")
         elif not self.splitter.synced and now - max(self.opened_at, self.last_data_at) >= SYNC_QUIET_S:
             self.splitter.sync_on_silence()
         if data:
             for text in self.splitter.feed(data):
                 p = self.parser.parse(text)
+                if p.kind not in NOT_MATCHED and not self.matched:
+                    self.matched = self.got_line = True
+                    with self.lock:
+                        self.state.attach_error, self.state.attach_tries = None, 0
+                if p.kind == "other" and text.startswith("# ? "):
+                    self._unasked(text[4:], p, now)
                 with self.lock:
                     restarted, evs = self.state.apply(p, now)
                     if p.kind == "id":
@@ -452,8 +488,9 @@ class NodeLink:
         if self.pending is not None and now - self.pending["at"] > REPLY_WAIT_S:
             self.on_event(self.state.chip, f"no reply to: {self.pending['cmd']}")
             self.pending = None
-        # Ask only once the reader is at a line start, or the reply could be thrown away as a partial first line.
-        if not self.splitter.synced:
+        # Ask only once the reader is at a line start, or the reply could be thrown away as a partial first line,
+        # and only once one whole known line has arrived (Task 7: nothing is sent into the echo window).
+        if not self.splitter.synced or not self.matched:
             return
         if self.need_reads and (self.asked_at is None or now - self.asked_at >= READ_RETRY_S):
             self.asked_at = now
@@ -472,11 +509,20 @@ class NodeLink:
                 self.send(cmd)
 
     # -------------------------------------------------------------- thread
-    def start(self):
-        self.thread = threading.Thread(target=self._run, name=f"node-{self.state.chip}", daemon=True)
+    def start(self, open_first: bool = False):
+        """Run the link in its own thread. open_first: open the port in that thread too, so a slow or stuck port
+        never holds up the scan (a failed open ends the thread with `open_error` set)."""
+        self.thread = threading.Thread(target=self._run, args=(open_first,), name=f"node-{self.state.chip}",
+                                       daemon=True)
         self.thread.start()
 
-    def _run(self):
+    def _run(self, open_first: bool = False):
+        if open_first:
+            try:
+                self.open()
+            except Exception as e:  # noqa: BLE001
+                self.open_error = e
+                return
         try:
             while not self._stop.is_set():
                 self.service()

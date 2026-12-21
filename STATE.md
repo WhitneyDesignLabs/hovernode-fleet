@@ -198,3 +198,12 @@ page on port 8080. On the Pi it runs as `hovernode-fleet.service`.
 - **Part C:** MCP face built, tested against the stand-ins and the real Pi, and registered with the desktop app
   (21 Dec 09:22, backup kept). Chat sessions in the app now have fleet_status, node_events, transmitter,
   pi_health and identify.
+
+## Task 6 read; four new cables; Task 7 written (chat, 21 Dec 11:50)
+- Task 6 accepted: the MCP face works from chat (all five tools called, Identify flashed LF). Echo did not
+  reproduce on simulated plug-ins, so no fix was installed.
+- Scott's four new cables, labelled both ends: LF black, LR rose, RF orange, RR pink.
+- First try with all four: only RF attached. LF went silent while still "attached", RR and LR never attached.
+  The echo reproduced on real plug-ins (RF, LF). Chat could not see the Pi's USB from the MCP tools.
+- Task 7 directive: `handoff/task07_to_code.md`. Look first, fix attach robustness, add a `usb_ports` tool,
+  install and measure the echo fix on real plug-ins, prove all four.

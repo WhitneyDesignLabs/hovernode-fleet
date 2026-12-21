@@ -89,33 +89,54 @@ class LineSplitter:
 class SerialTransport(Transport):
     """A node's own USB port (ESP32-S3 USB serial, 303A:1001), opened by the rule for this operating system.
 
-    - Linux: a plain open; DTR and RTS are left as Linux sets them and never written while the port is open.
-      Lowering them after the open restarts the chip (Task 2: 12 of 12); the plain open did not (Tasks 2 and 3).
-    - Windows: the contract's rule (NODE-INTERFACE.md section 8): DTR and RTS set low before the open.
+    - Linux (Task 7): the port is opened directly and set raw, echo off, before anything is read, so Linux has
+      the shortest possible time to send the node's own text back to it. DTR and RTS are left as Linux sets them
+      and never written (lowering them after the open restarts the chip, Task 2: 12 of 12). Whether echo was
+      already off at the open (the udev rule deploy/60-hovernode-serial.rules sets it when the port appears) is
+      kept in `echo_at_open`.
+    - Windows: the contract's rule (NODE-INTERFACE.md section 8): DTR and RTS set low before the open (pyserial).
     """
 
     def __init__(self, path: str, platform: str | None = None):
         self.path = path
         self.platform = platform or sys.platform
         self.s = None
+        self.fd = None
+        self.echo_at_open: bool | None = None
 
     @property
     def describe(self) -> str:
         return f"serial {self.path}"
 
     def open(self) -> None:
+        if not self.platform.startswith("win"):
+            self._open_posix()
+            return
         import serial  # pyserial
-        if self.platform.startswith("win"):
-            s = serial.Serial()
-            s.port, s.baudrate, s.timeout = self.path, 115200, 0.05
-            s.dtr = False
-            s.rts = False
-            s.open()
-        else:
-            s = serial.Serial(self.path, 115200, timeout=0.05)
+        s = serial.Serial()
+        s.port, s.baudrate, s.timeout = self.path, 115200, 0.05
+        s.dtr = False
+        s.rts = False
+        s.open()
         self.s = s
 
+    def _open_posix(self) -> None:
+        import termios
+        fd = os.open(self.path, os.O_RDWR | os.O_NOCTTY | os.O_NONBLOCK)
+        try:
+            a = termios.tcgetattr(fd)
+            self.echo_at_open = bool(a[3] & termios.ECHO)
+            set_raw(a)
+            termios.tcsetattr(fd, termios.TCSANOW, a)
+        except BaseException:
+            os.close(fd)
+            raise
+        self.fd = fd
+
     def close(self) -> None:
+        if self.fd is not None:
+            fd, self.fd = self.fd, None
+            os.close(fd)
         if self.s is not None:
             try:
                 self.s.close()
@@ -123,6 +144,20 @@ class SerialTransport(Transport):
                 self.s = None
 
     def read(self) -> bytes:
+        if self.fd is not None:
+            import select
+            try:
+                r, _, _ = select.select([self.fd], [], [], 0.05)
+                if not r:
+                    return b""
+                data = os.read(self.fd, 4096)
+            except BlockingIOError:
+                return b""
+            except OSError as e:
+                raise TransportClosed(str(e)) from e
+            if not data:     # readable but empty: the device has gone (or a hangup)
+                raise TransportClosed("device reports readiness to read but returned no data")
+            return data
         import serial
         if self.s is None:
             raise TransportClosed("not open")
@@ -137,12 +172,38 @@ class SerialTransport(Transport):
     def write(self, line: OutLine) -> None:
         import serial
         data = check_outline(line)
+        if self.fd is not None:
+            try:
+                n = os.write(self.fd, data)
+            except BlockingIOError:
+                n = 0
+            except OSError as e:
+                raise TransportClosed(str(e)) from e
+            if n != len(data):     # a line is never sent in part: the node would act on the rest as a new line
+                raise TransportClosed(f"write took {n} of {len(data)} bytes (output stuck)")
+            return
         if self.s is None:
             raise TransportClosed("not open")
         try:
             self.s.write(data)
         except (serial.SerialException, OSError) as e:
             raise TransportClosed(str(e)) from e
+
+
+def set_raw(a: list) -> None:
+    """cfmakeraw plus 115200 8N1, no flow control, reads that never block: on a termios attribute list."""
+    import termios
+    a[0] &= ~(termios.IGNBRK | termios.BRKINT | termios.PARMRK | termios.ISTRIP | termios.INLCR | termios.IGNCR |
+              termios.ICRNL | termios.IXON | termios.IXOFF | termios.IXANY)
+    a[1] &= ~termios.OPOST
+    a[2] &= ~(termios.CSIZE | termios.PARENB | termios.CSTOPB | getattr(termios, "CRTSCTS", 0))
+    a[2] |= termios.CS8 | termios.CREAD | termios.CLOCAL
+    a[3] &= ~(termios.ECHO | termios.ECHOE | termios.ECHOK | termios.ECHONL | termios.ICANON | termios.ISIG |
+              termios.IEXTEN | getattr(termios, "ECHOCTL", 0) | getattr(termios, "ECHOKE", 0))
+    a[4] = a[5] = termios.B115200
+    a[6] = list(a[6])
+    a[6][termios.VMIN] = 0
+    a[6][termios.VTIME] = 0
 
 
 def by_id_path(device: str) -> str:

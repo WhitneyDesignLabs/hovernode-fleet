@@ -192,7 +192,9 @@ class NodeCard:
         self._set("port", self.portlabel, port_html(n))
 
         badges = []
-        if not n["connected"]:
+        if not n["connected"] and n.get("attach_error"):
+            badges.append((f"NOT ATTACHED: {n['attach_error']} (try {n.get('attach_tries', 0)})", "b-stale"))
+        elif not n["connected"]:
             badges.append(("DISCONNECTED", "b-stale"))
         elif n["stale"]:
             badges.append((f"STALE {n['age']:.0f} s" if n["age"] is not None else "STALE", "b-stale"))

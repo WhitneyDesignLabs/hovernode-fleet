@@ -56,6 +56,8 @@ def marks(n: dict) -> list[str]:
         out.append("CHANGED, NOT SAVED")
     if n.get("unlock"):
         out.append("SPEED UNLOCKED")
+    if n.get("echoes"):
+        out.append(f"GOT INPUT THIS PROGRAM NEVER SENT ({n['echoes']}; see node_events)")
     if n.get("port_mismatch"):
         out.append(f"IN THE {n.get('port_name')} PORT")
     return out
@@ -172,4 +174,76 @@ def pi_health_text(h: dict) -> str:
     load = h.get("load")
     if load:
         lines.append(f"load (1/5/15 min): {load}")
+    return "\n".join(lines)
+
+
+# --------------------------------------------------------------------------------------------- USB, port by port
+WHEEL_ORDER = {"LF": 0, "RF": 1, "LR": 2, "RR": 3}
+STUCK_WORDS = ("THE HUB AND LINUX DISAGREE: Linux has stopped hearing the hub's changes (as on 21 Dec 11:39, when "
+               "only a Pi restart cleared it). The fleet program cannot fix this, and replugging does not help "
+               "while it lasts. Tell Scott before he moves any cable.")
+
+
+def _program_words(n: dict | None) -> str:
+    if n is None:
+        return "program: never seen this chip"
+    who = label(n)
+    if n.get("connected"):
+        return f"program: attached as {who}, {state_word(n)}"
+    if n.get("attach_error"):
+        return f"program: {who} {state_word(n)}"
+    return f"program: {who} not attached"
+
+
+def usb_ports_text(view: dict, nodes: list[dict], port_names: dict, wall: float) -> str:
+    kernel, hubs, to = view.get("kernel", {}), view.get("hubs", {}), view.get("timeouts", {})
+    by_chip = {n["chip"].upper(): n for n in nodes}
+    lines = ["USB on the Pi, port by port (Scott's layout: config/ports.json)"]
+    hub_errors = {h: v["error"] for h, v in hubs.items() if "error" in v}
+    for h, e in hub_errors.items():
+        lines.append(f"  hub {h}: its own view is not available ({e})")
+    disagree = []
+    for port, name in sorted(port_names.items(), key=lambda kv: (WHEEL_ORDER.get(kv[1], 9), kv[0])):
+        hub, _, num = port.rpartition(".")
+        k = kernel.get(port)
+        if k is None:
+            lw = "Linux: nothing"
+        elif k.get("vid") == "303a":
+            lw = f"Linux: Espressif chip {(k.get('serial') or '?').upper()}" + (f" ({k['tty']})" if k.get("tty") else
+                                                                                  " (NO SERIAL PORT MADE)")
+        else:
+            lw = f"Linux: something else: {k.get('maker') or ''} {k.get('product') or ''} ({k['vid']}:{k['pid']})"
+        hs = hubs.get(hub, {}).get("ports", {}).get(int(num)) if num.isdigit() else None
+        if hs is None:
+            hw = ""
+        else:
+            hw = "hub: " + ("connected" if hs["connect"] else "nothing connected")
+            if hs["connect"] and not hs["enable"]:
+                hw += ", not enabled"
+            if hs["changed"]:
+                hw += ", A CHANGE LINUX HAS NOT TAKEN"
+            if hs["connect"] != (k is not None) or hs["changed"]:
+                disagree.append(name)
+                hw += "  <- disagrees with Linux"
+        parts = [lw] + ([hw] if hw else [])
+        if k is not None and k.get("vid") == "303a":
+            parts.append(_program_words(by_chip.get((k.get("serial") or "").upper())))
+        lines.append(f"{name} port ({port}): " + " · ".join(parts))
+    for port, k in sorted(kernel.items()):
+        if k.get("vid") == "303a" and port not in port_names:
+            lines.append(f"also: Espressif chip {(k.get('serial') or '?').upper()} in port {port}, not one of "
+                         f"the four · " + _program_words(by_chip.get((k.get("serial") or "").upper())))
+    seen = {(k.get("serial") or "").upper() for k in kernel.values() if k.get("vid") == "303a"}
+    for n in nodes:
+        if n["chip"].upper() not in seen and not n.get("standin"):
+            lines.append(f"not on USB now: {label(n)} ({n['chip']}), last in "
+                         f"{port_text(n)} · {state_word(n)}")
+    if "error" in to:
+        lines.append(f"USB host controller log: not readable ({to['error']})")
+    else:
+        last = f", last at {clock(to['last'])}" if to.get("last") else ""
+        lines.append(f"USB host controller: {to['count']} transfer timeouts since boot, {to['last_minute']} in the "
+                     f"last minute{last}. A burst comes with any unplug; a steady trickle came with the 21 Dec stall.")
+    if disagree:
+        lines.append(f"{STUCK_WORDS} Ports: {', '.join(disagree)}.")
     return "\n".join(lines)

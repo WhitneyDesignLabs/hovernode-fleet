@@ -48,7 +48,8 @@ INSTRUCTIONS = (
     "HoverNode fleet (skid4 robot, Scott's wheel nodes on the Pi 'fleet-brain'). Read-only views of the fleet program "
     "that runs on the Pi, in the same words as its web page (http://192.168.1.14:8080): fleet_status for every node, "
     "node_events for one node's recent events, transmitter for the radio as the nodes see it, pi_health for the Pi's "
-    "power and the program's memory. identify flashes one node's LED white for 10 s so Scott can see which board it "
+    "power and the program's memory, usb_ports for what the Pi's USB sees in each wheel's port (use it when a chip "
+    "is plugged in but not on the page). identify flashes one node's LED white for 10 s so Scott can see which board it "
     "is. NO TOOL HERE CAN MOVE A WHEEL, change a setting or send a raw line. Names, machine, position and saving stay "
     "on the page. Speeds use the machine sign (+ is forward for the machine). 'link ok' means radio frames are "
     "changing, not that someone is driving. If pi_health shows under-voltage, tell Scott plainly.")
@@ -150,6 +151,17 @@ def pi_health() -> str:
     temperature, free memory, uptime, and the fleet program's uptime and memory. Cannot move a wheel or change
     anything."""
     return _text(fetch("/api/fleet/pi_health"))
+
+
+@server.tool()
+@logged
+def usb_ports() -> str:
+    """Read-only. For each of Scott's four Pi USB ports (LF, LR, RF, RR): what Linux sees there (nothing, an
+    Espressif chip with its id and serial port, something else), what the USB hub itself reports (connected, and
+    any change Linux has not taken), and whether the fleet program has the chip attached, with the last attach
+    error. Also any Espressif chip outside the four ports, and the USB host controller's timeouts since boot.
+    Use it when a chip is plugged in but not on the page. Cannot move a wheel or change anything."""
+    return _text(fetch("/api/fleet/usb_ports"))
 
 
 @logged

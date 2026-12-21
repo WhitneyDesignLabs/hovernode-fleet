@@ -37,6 +37,9 @@ def load_face(monkeypatch, fleet, clk, argv=()):
             return api.transmitter(fleet)
         if path == "/api/fleet/pi_health":
             return api.pi_health(fleet)
+        if path == "/api/fleet/usb_ports":
+            from test_task07 import view_21_dec_1146
+            return api.usb_ports(fleet, look=lambda names: view_21_dec_1146())
         if path == "/api/fleet/info":
             return api.info(fleet)
         if path == "/api/fleet/identify" and method == "POST":
@@ -155,9 +158,10 @@ def test_read_only_removes_identify(tmp_path, monkeypatch):
 def test_tools_say_plainly_they_cannot_move_a_wheel(monkeypatch, tmp_path):
     clk, sds, fleet = standin_fleet(tmp_path)
     face = load_face(monkeypatch, fleet, clk)
-    for fn in (face.fleet_status, face.node_events, face.transmitter, face.pi_health, face.identify):
+    for fn in (face.fleet_status, face.node_events, face.transmitter, face.pi_health, face.usb_ports,
+               face.identify):
         assert "cannot move a wheel" in fn.__doc__.lower().replace("\n", " ").replace("    ", " "), fn.__name__
-    for name in ("fleet_status", "node_events", "transmitter", "pi_health", "identify"):
+    for name in ("fleet_status", "node_events", "transmitter", "pi_health", "usb_ports", "identify"):
         assert all(p in ("node", "n") for p in __import__("inspect").signature(getattr(face, name)).parameters)
 
 
@@ -186,3 +190,10 @@ def test_unreachable_service_is_said_plainly(monkeypatch):
     monkeypatch.setattr(face, "LOGFILE", ROOT / "faces" / "logs-test" / "fleet_mcp.log")
     out = face.fleet_status()
     assert out.startswith("NOT DONE: cannot reach the fleet program at http://127.0.0.1:9")
+
+
+def test_usb_ports_tool(driving, monkeypatch):
+    clk, sds, fleet = driving
+    face = load_face(monkeypatch, fleet, clk)
+    out = face.usb_ports()
+    assert out.startswith("USB on the Pi, port by port") and "THE HUB AND LINUX DISAGREE" in out
