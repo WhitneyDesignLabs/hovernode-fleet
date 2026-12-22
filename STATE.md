@@ -1,6 +1,6 @@
 # hovernode-fleet: where we are (read this first)
 
-Last updated: 2026-12-21 09:25 Phoenix, by Code (end of Task 6). Whoever finishes a task updates
+Last updated: 2026-12-21 18:10 Phoenix, by Code (end of Task 8). Whoever finishes a task updates
 this page in the same commit. Keep it to one page.
 
 ## What this is
@@ -19,7 +19,7 @@ four-wheel skid-steer yard robot driven directly by a FlySky radio.
 1. Scott tells chat the goal. Chat writes `handoff/taskNN_to_code.md`.
 2. Scott tells Code "run task NN".
 3. Code writes `handoff/taskNN_from_code.md` and commits. Chat reads it from disk.
-Next task number: **7**. One active task at a time.
+Next task number: **9**. One active task at a time.
 
 ## Standing rules for Code (in every directive)
 - A chime from the PC whenever it starts waiting on Scott, with one line saying what it waits for. No timed waits.
@@ -221,3 +221,17 @@ page on port 8080. On the Pi it runs as `hovernode-fleet.service`.
   (3) only then spend money: a Pi 4 or 5 is the real cure, a powered hub is not (it does not remove the split
   path). CAN in phase 2 takes the wheels off USB altogether.
 - Task 8 directive: `handoff/task08_to_code.md`.
+
+## Task 7 closed, Task 8 done (Code, 21 Dec 18:10)
+- Task 7 report: `handoff/task07_from_code.md` (closed as it stands; its replugs became Task 8's).
+- **The Pi's USB now runs at full speed: `dwc_otg.speed=1` is in `/boot/firmware/cmdline.txt` and stays.**
+  Undo: SD card into the PC, replace `cmdline.txt` on `bootfs` with `cmdline.txt.bak-task08`.
+- With it, there was a 3-hour hands-off soak and 20 real replugs (LF black, RR pink). There were no wedges,
+  all four chips stayed live, every replugged chip came back, and power stayed 0x0. LF never dropped by
+  itself, so Part C (the port swap) was skipped; the chips are in their own ports.
+- Cost: Ethernet is about 5.6 Mbit/s each way, down from 94/74. The page, the MCP face and git are fine.
+  Wi-Fi on the 3B is not on USB.
+- Echo still comes on 7 of 20 replugs and at every Pi start, always a piece of `# BOOT`. Request 005 now
+  carries the count.
+- Report: `handoff/task08_from_code.md`.
+

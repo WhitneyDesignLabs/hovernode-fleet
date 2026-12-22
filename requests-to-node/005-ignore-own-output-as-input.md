@@ -41,3 +41,13 @@ next release. It becomes worth a point release if the fleet-side fix below prove
 Fleet Task 6 closes the window from our side: the port's settings are made raw with echo off at plug time,
 before the fleet program opens it, and the program sends nothing until the node's first whole line has arrived.
 It is measured over many simulated plug-ins. We will report the count here.
+
+## Counts (fleet side)
+- 2026-12-21, fleet Task 8, with the fleet-side fix in place (udev `stty raw -echo` at plug time, the program's
+  own raw open, nothing sent before the first whole line), on real hardware with the Pi's USB at full speed:
+  - **7 of 20 real replugs** (LF 4 of 10, RR 3 of 10);
+  - **every Pi start**: 4, 2, 4 and 4 of 4 chips over four starts.
+  - Every echoed piece was a garbled fragment of the node's own `# BOOT node-fw-v...` line, at most one USB
+    packet. The node answered each with `# ?` and nothing else happened.
+  - The fleet-side fix moves the window but does not close it. Item 1 (ignore input starting `# `) would have
+    caught all of them. Details: fleet `handoff/task08_from_code.md`.
