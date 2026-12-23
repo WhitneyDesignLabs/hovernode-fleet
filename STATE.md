@@ -1,6 +1,6 @@
 # hovernode-fleet: where we are (read this first)
 
-Last updated: 2026-12-22 evening Phoenix, by Code (Task 9 built, bench not done). Whoever finishes a task updates
+Last updated: 2026-12-22 evening Phoenix, by Code (Task 9 deployed with the drive off, bench not done). Whoever finishes a task updates
 this page in the same commit. Keep it to one page.
 
 ## What this is
@@ -286,10 +286,11 @@ page on port 8080. On the Pi it runs as `hovernode-fleet.service`.
   through the handover switch, limit 0.50 turns/s, bench only. Part B: housekeeping, shut-down button, mode
   control. Before it runs: Scott sets EFFC's handover channel on the node's own page if it is 0.
 
-## Task 9 built, bench waiting for Scott (Code, 22 Dec evening)
-- Parts A and B are built, tested (428 on the PC, 430 on the Pi in a separate copy) and pushed. **Not deployed:** the
-  live service still runs the Task 7 code, without `--drive`. Interim report: `handoff/task09_from_code.md`.
-- Next, with Scott: battery out and handover switch off, deploy (new service file too), A7 on the bench. First Scott
-  sets EFFC's handover channel (6) on the node's own page: it looks unset.
+## Task 9 deployed (drive off), bench waiting for Scott (Code, 22 Dec evening)
+- Parts A and B are built, tested (428 on the PC, 430 on the Pi in a separate copy), pushed, and **deployed 22 Dec
+  18:43 with the drive OFF** (Scott: "Battery is out"). New service file installed. EFFC, LF, RF, RR live, none reset;
+  LR's bench chip is unplugged, so it is not listed. No wheel has been commanded.
+- Next, with Scott: EFFC's handover channel set to 6 on the node's own setup page (it looks unset); battery out and
+  handover switch off; `sh deploy/drive-session.sh on`; then A7 on the bench. `handoff/task09_from_code.md`.
 - S3-02 (EFFC) is on the Pi's LR port now, on the left-rear wheel (the hardware table's row is from Task 5).
 - For chat: the harness feeds the Pi from battery 1, which cannot fit "batteries in last" (report, "To question" 7).

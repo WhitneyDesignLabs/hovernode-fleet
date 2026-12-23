@@ -1,13 +1,20 @@
-# Task 9 from Code: INTERIM. Built and tested; NOT deployed; the bench (A7) is not done
+# Task 9 from Code: INTERIM. Built, tested and deployed with the drive OFF; the bench (A7) is not done
 
 22 Dec 2026, evening. Scott went to bed after Part A was built ("Do what you can in my absence. We will resume in the
-morning."). Deploying restarts the service, and that needs Scott's "the battery is out", so nothing was deployed.
+morning."), then confirmed "Battery is out. Do what you can do." So both parts were deployed at 18:43, but WITHOUT
+`--drive`: nobody was at the bench, and the drive is for a session with Scott there.
 
-**How the service was left:** untouched. Running since 21 Dec 13:59 on the old code (`b384656`), without `--drive`.
-No line was sent to any node by this task. Power 0x0 at the start and at the end of the evening.
+**How the service was left:** running commit `f3767b7` since 22 Dec 18:43, **without `--drive`**, with the new service
+file installed (the old one is kept as `/home/pi/fleet-data/hovernode-fleet.service.before-task9`). No restarts since.
+No `v` or `x` was sent to any node. Power 0x0 before and after.
+
+**After the deploy:** EFFC, LF, RF and RR live; none of them reset (boot counts unchanged). EFFC in mode ibus, enable
+off, transmitter off. LR is no longer listed: its bench chip is unplugged, and a freshly started program lists only
+chips it has seen. It was the fifth node, shown as DISCONNECTED, before the restart. The page answers, shows "Mode...",
+the "frozen stop" line and the Pi's two power buttons (not pressed), and no drive panel, as it should without `--drive`.
 
 ## Before the bench: one thing only Scott can do
-EFFC's handover channel looks unset: the node's channel 6 has no "manual / brain" name in the transmitter panel, which
+EFFC's handover channel looks unset, before and after the deploy: the node's channel 6 has no "manual / brain" name in the transmitter panel, which
 is how the page shows `ibus_auto` = 0. Scott sets it to 6 on the node's own setup page and saves. Step 1 of A7 reads the
 value itself.
 
@@ -79,5 +86,6 @@ Steps 1 to 8 and the four "radio wins" results go here.
    does not fit a mode change.
 
 ## In the morning
-1. "Is the battery out?" and the handover switch off. Then deploy both parts at once and start with `--drive`.
-2. Confirm five nodes as before (LR's bench chip shows as disconnected: it is unplugged). Read `ibus_auto`. Then A7.
+1. Scott sets EFFC's handover channel to 6 on the node's own setup page and saves.
+2. "Is the battery out?", asked again, and the handover switch off. Then `sh deploy/drive-session.sh on` (it restarts
+   the service). Confirm four nodes live, read `ibus_auto`, then A7 from step 2.
