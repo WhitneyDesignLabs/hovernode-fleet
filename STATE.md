@@ -290,7 +290,8 @@ page on port 8080. On the Pi it runs as `hovernode-fleet.service`.
 - Parts A and B are built, tested (428 on the PC, 430 on the Pi in a separate copy), pushed, and **deployed 22 Dec
   18:43 with the drive OFF** (Scott: "Battery is out"). New service file installed. EFFC, LF, RF, RR live, none reset;
   LR's bench chip is unplugged, so it is not listed. No wheel has been commanded.
-- Next, with Scott: EFFC's handover channel set to 6 on the node's own setup page (it looks unset); battery out and
+  `drive-session.sh on` tried on the real service at 19:42 (Start stayed off: no handover channel), then `off`.
+- Next, with Scott: EFFC's handover channel set to 6 on the node's own setup page (read: `ibus_auto` 0); battery out and
   handover switch off; `sh deploy/drive-session.sh on`; then A7 on the bench. `handoff/task09_from_code.md`.
 - S3-02 (EFFC) is on the Pi's LR port now, on the left-rear wheel (the hardware table's row is from Task 5).
 - For chat: the harness feeds the Pi from battery 1, which cannot fit "batteries in last" (report, "To question" 7).

@@ -13,10 +13,14 @@ off, transmitter off. LR is no longer listed: its bench chip is unplugged, and a
 chips it has seen. It was the fifth node, shown as DISCONNECTED, before the restart. The page answers, shows "Mode...",
 the "frozen stop" line and the Pi's two power buttons (not pressed), and no drive panel, as it should without `--drive`.
 
+**Tried with the drive on (19:42, about half a minute, battery out):** Scott: "Battery is out. ... It won't be back in
+until you tell me to put it back in. Do what you can." `drive-session.sh on` restarted the real service with `--drive`:
+the log and the page say "BRAIN DRIVE IS ON for EFFC, limit 0.50 turns/s", four nodes live, none reset. EFFC's panel
+kept Start greyed out: "the node has no handover channel set (ibus_auto 0)". Start and STOP were not pressed. Then
+`off`: running again since 19:42:40 **without `--drive`**. Power 0x0 throughout.
+
 ## Before the bench: one thing only Scott can do
-EFFC's handover channel looks unset, before and after the deploy: the node's channel 6 has no "manual / brain" name in the transmitter panel, which
-is how the page shows `ibus_auto` = 0. Scott sets it to 6 on the node's own setup page and saves. Step 1 of A7 reads the
-value itself.
+**EFFC's `ibus_auto` is 0** (read from the node). Scott sets it to 6 on the node's own setup page and saves.
 
 ## Part A: built (commit `0c2e65b`)
 - **A1, the closed list.** `--drive` adds `v <three decimals>` within the limit, and `x`. Without it, or with
@@ -61,8 +65,10 @@ The page was also used in a real browser against a stand-in with a handover swit
 
 Enable off and transmitter off were tried in the unit tests, not in the browser. **None of this is a real wheel.**
 
-## A7, bench: NOT DONE
-Steps 1 to 8 and the four "radio wins" results go here.
+## A7, bench: step 1 done, the rest NOT DONE
+1. `ibus_auto` read: **0**. Stopped there, as the directive says: Scott sets it.
+
+Steps 2 to 8 and the four "radio wins" results go here.
 
 ## To question
 1. **The sign.** In the handover a node takes `v` in its wire sign and does not apply `fwd_dir`. The page uses the
@@ -85,7 +91,9 @@ Steps 1 to 8 and the four "radio wins" results go here.
 9. B3's "same confirm": I used "Battery plug out first." plus what the change means, since the Pi shut-down sentence
    does not fit a mode change.
 
-## In the morning
-1. Scott sets EFFC's handover channel to 6 on the node's own setup page and saves.
-2. "Is the battery out?", asked again, and the handover switch off. Then `sh deploy/drive-session.sh on` (it restarts
-   the service). Confirm four nodes live, read `ibus_auto`, then A7 from step 2.
+## In the morning (battery still out: Scott puts it in only when told)
+1. Scott, on EFFC: hold BOOT about 3 seconds and let go (held for 10 seconds, it resets the setup password). Join the
+   node's HoverNode Wi-Fi, open http://192.168.4.1, Advanced, FlySky iBUS, "Handover switch channel" = 6, Save. Hold
+   BOOT 3 seconds again to leave setup mode.
+2. Handover switch off, then `sh deploy/drive-session.sh on` (it restarts the service). Confirm four nodes live and
+   `ibus_auto` 6, then A7 from step 2.
