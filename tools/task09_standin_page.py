@@ -11,7 +11,7 @@ sys.path.insert(0, str(ROOT))
 
 from nicegui import app, ui  # noqa: E402
 
-from hovernode_fleet import api, layout, page  # noqa: E402
+from hovernode_fleet import api, layout, page, pipower  # noqa: E402
 from hovernode_fleet.drive import DriveConfig  # noqa: E402
 from hovernode_fleet.fleet import Fleet, Found  # noqa: E402
 from hovernode_fleet.standin import InProcessTransport, StandIn  # noqa: E402
@@ -27,7 +27,11 @@ def main():
     found = [Found(s.chip, (lambda s=s: InProcessTransport(s)), standin=True) for s in (sd, other)]
     fleet = Fleet([lambda: found], drive=DriveConfig(frozenset({sd.chip}), 0.5))
     fleet.start()
-    page.build(fleet, layout.load_all(ROOT / "machines"))
+    def pretend(action):                  # Part B: the same checks, and no real command
+        done = type("Done", (), {"returncode": 0, "stderr": ""})
+        pipower.request(fleet, action, run=lambda cmd, **kw: (logging.info("PRETEND, not run: %s", " ".join(cmd)), done)[1])
+
+    page.build(fleet, layout.load_all(ROOT / "machines"), power=pretend)
     api.register(app, fleet)
 
     @app.get("/tx")

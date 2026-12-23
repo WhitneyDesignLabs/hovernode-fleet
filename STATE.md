@@ -235,3 +235,53 @@ page on port 8080. On the Pi it runs as `hovernode-fleet.service`.
   carries the count.
 - Report: `handoff/task08_from_code.md`.
 
+
+## Task 8 read; the Pi 3B stays as the brain (chat, 21 Dec 18:05)
+- Read `handoff/task08_from_code.md` (commit `31aa700`). `dwc_otg.speed=1` stays in: 3 h soak with all four
+  chips live at 180 of 180 checks and 0 controller timeouts; 20 real replugs (LF 10, RR 10) with no wedge.
+- Cost: Ethernet is about 5.6 Mbit/s each way. Fine for the page, the MCP face and git. Not for a camera
+  (the Pi 3B's Wi-Fi is not on the USB bus; or a Pi 4 later).
+- To document for other builders: on a Pi 3 or older add `dwc_otg.speed=1` to the boot line; Pi 4 or newer
+  recommended. Not yet written into the README.
+- Echo: 7 of 20 replugs and every Pi start, with the fleet-side fix in. Request 005 item 1 would catch all of
+  them; Code added the counts to 005. Requests 004 and 005 are ready for the node session.
+- LF's 11:40 drop was a power loss of about 20 s during the cable change; asked Scott whether that was LF's own
+  cable. Why LF dropped first is still not known; watch for a repeat before spending money.
+- Same day, outside the task trail (chat with Scott):
+  - obstacle sensing: 6 x HC-SR04P ultrasonic ordered (3 front, 3 rear planned), sensor node on a spare ESP32,
+    wired to the Pi's serial pins, not USB. No task written yet.
+  - battery harness layout drawn (media folder, `2026-12-21_1612_drawing_skid4-battery-harness-layout-v2-with-pi-branch`).
+  - the Pi gets its own buck through its micro-USB jack, from battery 1 after the main fuse, with a 3 A fuse.
+    The XL7015 node bucks are 0.8 A: too small for the Pi. LM2596 modules ordered; check the chip reads
+    LM2596HVS and the input capacitor is 50 V or more before one goes on a pack.
+  - Pi 3B case v1 (tray + lid, buck pad on the lid): `chassis/chassis-01-skid4-crate/make_pi3b_case.py`,
+    job `ender2pro-fleet-pi3b-case-v1-plate-petg-black.gcode` uploaded to the Ender 2 Pro, not begun by chat.
+    Sizes from the published Pi drawing, not measured: first print is a fit check. Script not yet committed.
+- Task 9: not written. Waiting for Scott's goal.
+
+## First real wheel on the Pi; two findings to the node side; a power rule (chat, 22 Dec 15:50)
+- Outside the task trail, by hand with Scott: breadboard node S3-02 (EFFC, unlocked) on the left-rear wheel,
+  crate upside down, plugged into the Pi's LR port (rose cable). The bench LR chip is unplugged. Scott set
+  `mode ibus` from the node's own setup page and saved it. The Pi saw the transmitter, the link words and
+  every stop with its reason. The fleet program sent nothing.
+- Request 006: the wheel kicked for about a second when the chip powered up with the RioRand live (2 of 2).
+  Node side's interim reply: `CNC-fusion-bridge/projects/hoverboard-node/replies-to-fleet/reply-006.md`;
+  node Task 94 tests the cause (leading reading: an open pull-down on the breadboard).
+- Request 007: full stick held for 3 s trips the frozen-radio stop (`ibus_frozen_ms` 3000). For the node side's
+  judgement. Requests 004 and 005: read by the node side, not yet answered.
+- **POWER RULE, in force now, from reply 006 (bench and robot), until the node side closes it:**
+  1. Battery plug OUT before any chip is plugged in, unplugged, reset or flashed, and before the Pi is
+     started, restarted or shut down. Batteries go in last and come out first.
+  2. With a battery in: wheels off the ground or the robot blocked, nobody on it.
+  3. The fleet program, and Code on the fleet side, must not restart the Pi, cut its USB power or reset a
+     chip while batteries may be in, without Scott's go. A Pi restart power-cycles every USB-fed chip.
+  Every fleet directive from here carries this rule.
+- Scott's yes (22 Dec 15:12) for bench-only brain driving, wheel off the ground, by the handover switch.
+  Task 9 is not written yet: housekeeping, a mode control and a shut-down button on the page (with the
+  battery warning), then brain driving. It waits for node Task 94, which has the bench.
+- 22 Dec 17:11: first reading of a real wheel under the transmitter: stick +0.58, range low, target 0.45,
+  speed 0.42 turns/s, duty 4.2 %. Reply 007: `ibus_frozen_ms` 0 for FS-A8S machines; set and saved on S3-02;
+  the four skid4 chips still carry 3000 (node side's job).
+- **Task 9 written (chat, 22 Dec 17:30): `handoff/task09_to_code.md`.** Part A: the brain drives EFFC's wheel
+  through the handover switch, limit 0.50 turns/s, bench only. Part B: housekeeping, shut-down button, mode
+  control. Before it runs: Scott sets EFFC's handover channel on the node's own page if it is 0.

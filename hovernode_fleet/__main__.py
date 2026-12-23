@@ -2,7 +2,8 @@
 
 Finds nodes on USB by chip id (and stand-ins, if a config is given), and serves the page. Sends no motion command
 unless started with --drive (bench only: the chips and the limit in config/drive.json, through the radio's handover
-switch); unless --read-only, the page can Identify a node, set its name, machine and position, and save (after a confirm).
+switch); unless --read-only, the page can Identify a node, set its name, machine, position and mode, and save (after a
+confirm), and on a Pi shut it down or restart it (after a confirm).
 """
 from __future__ import annotations
 
@@ -80,7 +81,10 @@ def main(argv=None):
 
     from nicegui import app, ui
     from .page import build
-    build(fleet, layout.load_all(a.machines))
+    from .pipower import on_a_pi, request
+    # the Pi's power buttons: only on a Pi with its real nodes, so a demo or a PC never shows them
+    power = (lambda action: request(fleet, action)) if on_a_pi() and not a.no_usb else None
+    build(fleet, layout.load_all(a.machines), power=power)
     from .api import register
     register(app, fleet)            # JSON for the MCP face (faces/fleet_mcp.py): reads and Identify
     app.on_shutdown(fleet.stop)

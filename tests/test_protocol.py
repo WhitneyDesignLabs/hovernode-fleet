@@ -75,7 +75,8 @@ def test_the_reads_are_exactly_the_directive_s_list():
     assert ALLOWED_LINES == {"id"} | {f"cfg get {k}" for k in (
         "cpr", "name", "machine", "position", "side", "fwd_dir", "mode", "speed_max", "unlock", "ibus_thr",
         "ibus_steer", "ibus_enable", "ibus_range", "ibus_auto", "range_lo", "range_mid",
-        "ibus_brake", "ibus_sw_on_us")}                      # the last two: Task 6 Part B
+        "ibus_brake", "ibus_sw_on_us",                         # these two: Task 6 Part B
+        "ibus_frozen_ms")}                                     # Task 9 B4
     assert "cfg get wifi_pass" not in ALLOWED_LINES
 
 
@@ -83,7 +84,8 @@ BAD = [
     "", " ", "\n", "\r", "\r\n", "  \t ",                       # empty lines are a stop on a node
     "k", "x", "X", "v 0.5", "v 0", "p 2", "pos 100", "wig", "rev", "stopcmp", "brakerev", "brakep",
     "brake on", "brake off", "z", "clear", "cap 13", "sim on", "s", "input", "inject ibus good",
-    "cfg export", "cfg get wifi_pass", "wifi on", "cfg set wifi_pass abcdefgh", "cfg set kp 1", "cfg set mode ibus",
+    "cfg export", "cfg get wifi_pass", "wifi on", "cfg set wifi_pass abcdefgh", "cfg set kp 1", "cfg set mode pot", "cfg set mode", "cfg set mode ibus ", "cfg set mode  ibus",
+    "cfg set mode IBUS", "cfg set mode serial\nk", "cfg set ibus_frozen_ms 0", "cfg set ibus_auto 6",
     "cfg set unlock true", "cfg load", "cfg defaults", "cfg factory confirm", "motor measure", "led white",
     "id ", " id", "id\n", "id\r", "id\nk", "ID", "cfg get  cpr", "cfg get cpr\n", "identify ", "cfg save ",
     "cfg set name", "cfg set name ", "cfg set name \"\"", "cfg set name " + "x" * 25, "cfg set position LFX12345678901234",
@@ -99,7 +101,7 @@ def test_everything_else_is_refused(cmd, configure):
         build_line(cmd, configure=configure)
 
 
-@pytest.mark.parametrize("cmd", ["identify", "cfg save", "cfg set name LF", "cfg set name left front 2",
+@pytest.mark.parametrize("cmd", ["identify", "cfg save", "cfg set mode ibus", "cfg set mode serial", "cfg set name LF", "cfg set name left front 2",
                                  "cfg set machine skid4", 'cfg set machine ""', 'cfg set position ""',
                                  "cfg set position RR", "cfg set name " + "n" * 24, "cfg set position " + "p" * 16])
 def test_configure_lines_only_when_configure_is_on(cmd):

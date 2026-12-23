@@ -3,7 +3,7 @@
 NodeState is plain data plus `apply()`, which turns parsed lines into state and into events. NodeLink owns one
 Transport: it reads, parses, applies, and asks for identity and the settings the page needs at attach and again
 whenever the node has restarted. It can send nothing but what protocol.build_line() allows; with configure on
-(not --read-only) that adds identify, cfg set name|machine|position and cfg save. With a drive limit (--drive, and
+(not --read-only) that adds identify, cfg set name|machine|position|mode and cfg save. With a drive limit (--drive, and
 the chip on config/drive.json) the link is also the node's one and only speed sender: see drive_step().
 """
 from __future__ import annotations
@@ -16,7 +16,7 @@ from dataclasses import dataclass, field
 
 from . import protocol
 from .drive import BEAT_MAX_S, SEND_EVERY_S, Drive, DriveRefused, blocked, switch_on
-from .protocol import RX_BAD, STOP_LINE, Parser, build_line, cfg_set_text, fault_words, rx_text, stop_words, v_line
+from .protocol import (Parser, RX_BAD, RefusedLine, STOP_LINE, build_line, cfg_set_text, fault_words, rx_text, stop_words, v_line)
 from .transport import LineSplitter, Transport, TransportClosed
 
 L_FRESH_S = 1.0          # with no L line for this long, speed comes from the R line
@@ -40,7 +40,7 @@ ATTACH_READS = ("id",) + tuple(f"cfg get {k}" for k in protocol.CFG_READ_KEYS)
 def _cfg_value(key: str, v: str):
     """A read setting as a Python value, or the text if it is not what the key should hold."""
     if key in ("cpr", "ibus_thr", "ibus_steer", "ibus_enable", "ibus_range", "ibus_auto", "ibus_brake",
-               "ibus_sw_on_us"):
+               "ibus_sw_on_us", "ibus_frozen_ms"):
         try:
             f = float(v)
             return int(f) if f == int(f) else v
@@ -419,6 +419,26 @@ class NodeLink:
         self._queue(line)
         self._queue(f"cfg get {key}")
         self.readback[key] = True
+
+    def set_mode(self, mode: str):
+        """cfg set mode serial|ibus on a stopped node, then read it back; not saved. Raises RefusedLine with the
+        reason. The node checks again that its wheel is stopped, and says so if it refuses."""
+        now = self.clock()
+        with self.lock:
+            st, sp = self.state, self.state.speed(now)["machine"]
+            if not st.connected or st.stale(now) or st.r_at is None:
+                raise RefusedLine("the node is not live")
+            if not st.iface_ok:
+                raise RefusedLine("the node's interface version is not known or not supported")
+            if self.drive is not None:
+                raise RefusedLine("the brain is driving this wheel: stop it first")
+            if (sp is not None and abs(sp) >= 0.02) or st.vt or st.duty:
+                raise RefusedLine("the wheel is not stopped")
+            if st.mode == mode:
+                raise RefusedLine(f"the node is already in mode {mode}")
+        self._queue(f"cfg set mode {mode}")
+        self._queue("cfg get mode")
+        self.readback["mode"] = True
 
     def save(self):
         """cfg save. The page asks for a confirm before it calls this."""

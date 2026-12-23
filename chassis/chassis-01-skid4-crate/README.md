@@ -3,6 +3,13 @@
 Started 2026-12-20 by chat (fleet session) with Scott. The design record for the first machine. Kept current as
 decisions are made; measurements are marked with who took them and when.
 
+## POWER RULE (22 Dec, in force until the node side closes request 006)
+1. Battery plug OUT before any chip is plugged in, unplugged, reset or flashed, and before the Pi (or the fleet
+   program on it) is started, restarted or shut down. Batteries go in last and come out first.
+2. With a battery in: wheels off the ground or the robot blocked, nobody on it, nothing in the wheels.
+3. A Pi restart cuts the power of every chip fed from its USB. A wheel kicked, 2 of 2, when its chip powered up with
+   the motor controller already live (`requests-to-node/006-*.md`; the cause is not proven).
+
 ## What it is
 A four-wheel skid-steer yard robot. A steel-wire milk crate is the body; four HoverNode wheel nodes bolt under
 it; two hoverboard packs, a Raspberry Pi 3B (the brain) and one FS-A8S receiver ride in or on it. Driven by a
@@ -44,7 +51,7 @@ separate. One inline fuse per pack before it leaves the yard. Each buck fed from
 **Radio:** one FS-A8S. Signal to all four nodes; 5 V from one node only, never the four joined. The 1:4 harness
 waits for the node session's resistor value. Antenna at least 1 cm from metal, up and outside the basket.
 
-**Brain:** Raspberry Pi 3B, four USB cables, one per node. Its own 5 V supply is an open point (below).
+**Brain:** Raspberry Pi 3B, four USB cables, one per node, on its own buck (see "Power harness").
 
 ## Cautions that shape the design (node-side update, 20 Dec)
 - An unlocked motor reaches 16 turns/s, about 19 mph at the tyre. The four skid4 chips are locked at defaults.
@@ -63,14 +70,14 @@ waits for the node session's resistor value. Antenna at least 1 cm from metal, u
 - How the mounts fasten to wire: clamp plates over the wires, a sub-frame under the crate, or welding.
 - Track and wheelbase (Scott's first thought: about square, 1.5 to 2 ft a side).
 - Where the packs ride, and how they are held and removed for charging.
-- Power for the Pi: a fifth buck from a pack, or a USB power bank.
-- Where the Pi, the receiver and its antenna go; cable runs clear of the wheels.
+- Where the Pi (in its case), the receiver and its antenna go; cable runs clear of the wheels.
 - Protection from rain, grass and dust for electronics that are not weatherproof.
 - A master disconnect a person can reach.
 - USB between the Pi and the nodes (from fleet Task 5, 21 Dec): one over-current on one Pi port dipped the
   Pi's 5 V for 6 s and hung all four ports until a power cycle; and a Pi restart power-cycles any chip fed
   from its USB. On the robot the nodes should take their 5 V from their own boards, and a powered hub is worth
-  weighing. Recheck both when boards exist.
+  weighing. Recheck both when boards exist. (Update, Task 8, 21 Dec: with `dwc_otg.speed=1` on the Pi's boot line,
+  20 replugs and a 3 h run gave no hang. The power-cycling of USB-fed chips is unchanged.)
 
 ## Measured (Scott, 20 Dec, tape and calipers; the crate is bent, so all nominal)
 - Crate: about 330 x 330 mm, 280 mm high. A steel-wire dairy crate with sheet-metal corner posts.
@@ -131,4 +138,30 @@ waits for the node session's resistor value. Antenna at least 1 cm from metal, u
   This is for his cable order only. The fleet program finds each node by its chip id and places it by the
   position saved on the chip, so a cable in the wrong port changes nothing on the page.
   Photo: shared media folder, `2026-12-20_1641_photo_fleet-pi-usb-ports-convention.jpg`.
+- **21 Dec: the Pi 3B stays as the brain**, with `dwc_otg.speed=1` on its boot line (top-level `README.md`).
+- **21 Dec: the Pi gets its own buck**, not a power bank and not a node's buck (see "Power harness").
 - **Idea, not decided (Scott): a false bottom** above the electronics so the crate can still carry cargo.
+
+## Power harness (drawn 21 Dec, not built)
+Drawing: shared media folder, `2026-12-21_1612_drawing_skid4-battery-harness-layout-v2-with-pi-branch.svg` (and `.png`).
+- Battery 1 feeds the front pair, battery 2 the rear pair. Each goes through its XT60, then one main fuse in the
+  positive, then to a tee on an uncut wire that runs from the left controller to the right one. Negatives run the same
+  way without a fuse.
+- The two packs' negatives are bonded; their positives never meet.
+- Each node's buck joins at its own controller's power terminals.
+- **The Pi's branch** leaves battery 1's positive after the main fuse: 3 A fuse, XT60, the Pi's own buck set to 5.1 V,
+  then the Pi's micro-USB jack.
+- The Pi's buck is an LM2596 module (ordered). The XL7015 node bucks give 0.8 A: too small for a Pi. Before one goes on
+  a pack: its chip reads LM2596**HVS** and its input capacitor is rated 50 V or more. Set 5.1 V before the Pi is on it.
+- With this harness battery 1 also feeds the Pi, so "batteries in last, out first" and "the Pi up first" cannot both
+  hold for battery 1. To be settled with the node side before the harness is used (question in fleet Task 9's report).
+
+## The Pi's case (21 Dec, version 1, a fit check)
+`make_pi3b_case.py` writes a tray and a lid for black PETG, no screws: held shut by two zip ties that can take in a
+crate wire, open at the USB and Ethernet end, a slot over the 40-pin header, and a pad on the lid for the Pi's buck.
+Sizes are from the published Pi drawing, not measured on Scott's board. The job was sent to the Ender 2 Pro on 21 Dec;
+whether it has been printed is not recorded here.
+
+## Obstacle sensors (planned)
+Six HC-SR04P, three front and three rear, on a spare ESP32-S3 wired to the Pi's serial pins: `sensor-node-wiring.md`.
+Proposed, not built; no firmware.

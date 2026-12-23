@@ -120,6 +120,9 @@ class Fleet:
     def set_text(self, chip: str, key: str, text: str):
         self._link(chip).set_text(key, text)
 
+    def set_mode(self, chip: str, mode: str):
+        self._link(chip).set_mode(mode)
+
     def save(self, chip: str):
         self._link(chip).save()
 

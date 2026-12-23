@@ -71,7 +71,8 @@ class StandIn:
         self.cfg = {"name": name, "machine": machine, "position": position, "side": side, "fwd_dir": fwd_dir,
                     "cpr": str(cpr), "mode": mode, "speed_max": "1", "unlock": "false", "ibus_thr": "2",
                     "ibus_steer": "1", "ibus_enable": "5", "ibus_range": "0", "ibus_auto": "0",
-                    "range_lo": "0.33", "range_mid": "0.66", "ibus_brake": "0", "ibus_sw_on_us": "1700"}
+                    "range_lo": "0.33", "range_mid": "0.66", "ibus_brake": "0", "ibus_sw_on_us": "1700",
+                    "ibus_frozen_ms": "3000"}
         self.cfg.update(settings or {})
         self.saved = dict(self.cfg)   # what a restart loads
         # the transmitter's switches, as the receiver passes them on
@@ -311,8 +312,8 @@ class StandIn:
     TEXT = {"name": (1, 24), "machine": (0, 16), "position": (0, 16)}
 
     def _cfg_set(self, a):
-        """cfg set for the three text settings, with the node's checks and reply texts (v2_cfg.ino cfgSetCmd,
-        src/cfgschema.h cfgSetStr). Any other key: refused (this stand-in has no other settings to set)."""
+        """cfg set for the three text settings and mode, with the node's checks and reply texts (v2_cfg.ino cfgSetCmd,
+        src/cfgschema.h cfgSetStr, v2_input.ino v2ApplyRuntime). Any other key: refused (not in this stand-in)."""
         if " " not in a:
             self._emit('# cfg set: usage cfg set <key> <value> ("" for an empty text)')
             return
@@ -320,8 +321,26 @@ class StandIn:
         val = val.lstrip(" ")
         if val == '""':
             val = ""
+        if key == "mode":
+            if val not in ("serial", "ibus"):
+                self._emit("# cfg set refused: mode: the stand-in knows only serial and ibus")
+            elif abs(self.vt) > 0:
+                self._emit("# cfg set refused: mode affects motion and duty 1.0: stop first (x)")
+            elif abs(self.v) > 0.005:
+                self._emit(f"# cfg set refused: mode affects motion and the wheel is turning "
+                           f"({abs(self.v) * self.cpr:.1f} counts/s): wait until it is still")
+            else:
+                if val != self.cfg["mode"]:
+                    if self.cfg["mode"] == "ibus" and self.armed():
+                        self.stop_code, self.stops = 13, self.stops + 1
+                    self.cfg["mode"], self.src, self.next_c = val, "radio", self.ms + C_EVERY_MS
+                    self.held, self.armed_after_neutral, self.why = True, False, "settings changed"
+                    self._emit("# input mode ibus: serial motion commands refused; safe start (throttle to neutral to "
+                               "arm)" if val == "ibus" else "# input mode serial: v1.6 serial commands")
+                self._emit(f"# cfg mode={val} (in use; cfg save to keep)")
+            return
         if key not in self.TEXT:
-            self._emit(f"# cfg set refused: {key}: the stand-in sets only name, machine and position")
+            self._emit(f"# cfg set refused: {key}: the stand-in sets only name, machine, position and mode")
             return
         lo, hi = self.TEXT[key]
         if not lo <= len(val) <= hi:

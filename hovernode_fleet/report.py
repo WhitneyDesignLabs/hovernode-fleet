@@ -4,7 +4,8 @@ from __future__ import annotations
 
 from . import transmitter
 from .protocol import SUPPORTED_IFACE
-from .words import ago, clock, counters, facts, fmt, label, port_text, state_word
+from .words import (FROZEN_MARK, ago, clock, counters, facts, fmt, frozen_stops, label, port_text,
+                    state_word)
 
 EVENTS_MAX = 50          # what the program keeps per node in memory (node.EVENTS_KEPT)
 
@@ -56,6 +57,8 @@ def marks(n: dict) -> list[str]:
         out.append("CHANGED, NOT SAVED")
     if n.get("unlock"):
         out.append("SPEED UNLOCKED")
+    if frozen_stops(n):
+        out.append(FROZEN_MARK)
     if n.get("echoes"):
         out.append(f"GOT INPUT THIS PROGRAM NEVER SENT ({n['echoes']}; see node_events)")
     if n.get("handover_at_attach"):
@@ -80,7 +83,8 @@ def node_block(n: dict, wall: float) -> str:
              f"target {fmt(sp.get('target_machine'))} (machine sign: + is forward for the machine) · "
              f"duty {f['duty'][0]} · brake {f['brake'][0]}",
              f"  radio: {f['radio'][0]} · drive: {f['drive'][0]} · fault: {f['fault'][0]}",
-             f"  last stop: {f['last stop'][0]} · boot {f['boot'][0]} · speed limit: {f['speed limit'][0]}",
+             f"  last stop: {f['last stop'][0]} · boot {f['boot'][0]} · speed limit: {f['speed limit'][0]} · "
+             f"frozen-radio stop: {f['frozen stop'][0]}",
              f"  {counters(n)}"]
     m = marks(n)
     if m:

@@ -20,12 +20,14 @@ SUPPORTED_IFACE = 5      # the interface version this core speaks; a node report
 # Reads: identity, and the settings the page needs to place a node and to label the transmitter. Never wifi_pass.
 CFG_READ_KEYS = ("cpr", "name", "machine", "position", "side", "fwd_dir", "mode", "speed_max", "unlock",
                  "ibus_thr", "ibus_steer", "ibus_enable", "ibus_range", "ibus_auto", "range_lo", "range_mid",
-                 "ibus_brake", "ibus_sw_on_us")
+                 "ibus_brake", "ibus_sw_on_us", "ibus_frozen_ms")
 READ_LINES = frozenset({"id"} | {f"cfg get {k}" for k in CFG_READ_KEYS})
 ALLOWED_LINES = READ_LINES        # the reads; what a --read-only program can send
 
-# Configure (off with --read-only): Identify, the three text settings, and save (the page asks for a confirm).
-CONFIGURE_FIXED = frozenset({"identify", "cfg save"})
+# Configure (off with --read-only): Identify, the three text settings, mode serial or ibus, and save (the page asks for
+# a confirm before mode and save).
+MODES = ("serial", "ibus")          # never pot: no machine of ours has one
+CONFIGURE_FIXED = frozenset({"identify", "cfg save"} | {f"cfg set mode {m}" for m in MODES})
 TEXT_KEYS = {"name": (1, 24), "machine": (0, 16), "position": (0, 16)}   # the contract's lengths
 _CFG_SET_TEXT = re.compile(r"^cfg set (name|machine|position) (.*)$", re.S)
 STOP_LINE = "x"
@@ -81,7 +83,8 @@ def v_line(wire_tps: float) -> str:
 def build_line(cmd: str, configure: bool = False, drive_limit: float | None = None) -> OutLine:
     """The one place that builds outgoing lines: checks `cmd` against the closed list, ends it with one LF.
 
-    configure=False: the reads only. configure=True adds identify, cfg set name|machine|position <text>, cfg save.
+    configure=False: the reads only. configure=True adds identify, cfg set name|machine|position <text>, cfg set mode
+    serial|ibus, cfg save.
     drive_limit (turns/s): adds `x` and `v <number>` with three decimals and a magnitude of at most the limit.
     """
     if not isinstance(cmd, str):

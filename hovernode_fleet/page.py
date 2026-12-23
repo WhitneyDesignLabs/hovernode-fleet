@@ -13,14 +13,14 @@ import html
 import logging
 import time
 
-from nicegui import Client, ui
+from nicegui import Client, run, ui
 
-from . import transmitter
+from . import pipower, transmitter
 from .drive import DriveRefused
 from .fleet import Fleet
 from .layout import Layout, place
 from .protocol import SUPPORTED_IFACE, RefusedLine, text_problem
-from .words import ago, clock, counters, facts, fmt
+from .words import FROZEN_MARK, ago, clock, counters, facts, fmt, frozen_stops, label
 
 log = logging.getLogger("hovernode_fleet")
 
@@ -77,6 +77,7 @@ body { background:#f4f4f2; }
 .hn-drive .t { font-weight:800; font-size:1.05rem; } .hn-drive .who { font-weight:700; }
 .hn-drive .num { font-size:1.15rem; font-weight:700; font-variant-numeric:tabular-nums; }
 .hn-drive .law { font-size:.9rem; font-weight:700; color:#c62828; }
+.b-frozen { background:#8d6e00; }
 .b-handover { background:#d50000; font-size:.95rem !important; }
 .hn-foot { font-size:.85rem; color:#555; }
 @media (max-width: 640px) { .hn-speed { font-size:1.6rem; } .hn-tread { height:80px; width:36px; } }
@@ -152,7 +153,8 @@ class DrivePanel:
 
 
 class NodeCard:
-    FACTS = ("mode", "commanding", "radio", "drive", "duty", "brake", "fault", "last stop", "boot", "speed limit")
+    FACTS = ("mode", "commanding", "radio", "drive", "duty", "brake", "fault", "last stop", "boot", "speed limit",
+             "frozen stop")
 
     def __init__(self, chip: str, fleet: Fleet, page: str = ""):
         self.chip = chip
@@ -189,6 +191,7 @@ class NodeCard:
                 with ui.row().classes("gap-2 mt-1"):
                     ui.button("Identify", on_click=self.identify).props("dense no-caps outline")
                     ui.button("Name, machine, position…", on_click=self.edit).props("dense no-caps outline")
+                    ui.button("Mode…", on_click=self.mode_ask).props("dense no-caps outline")
                     ui.button("Save…", on_click=self.save_ask).props("dense no-caps outline color=orange-9")
 
     # ---------------------------------------------------------------- configure (not with --read-only)
@@ -229,6 +232,28 @@ class NodeCard:
 
             with ui.row():
                 ui.button("Send", on_click=send).props("no-caps")
+                ui.button("Cancel", on_click=dlg.close).props("no-caps flat")
+        dlg.open()
+
+    def mode_ask(self):
+        n = self.n
+        now = n.get("mode")
+        new = "serial" if now == "ibus" else "ibus"
+        with ui.dialog() as dlg, ui.card().classes("max-w-[28rem]"):
+            ui.label(f"{label(n)} ({n['chip'][-5:]}): change mode {now or '-'} to {new}?").classes("font-bold")
+            ui.label("Battery plug out first.").classes("font-bold text-red-8")
+            ui.label("In mode ibus the transmitter drives this wheel as soon as the enable switch is on and the sticks "
+                     "have been at neutral." if new == "ibus" else
+                     "In mode serial the transmitter no longer drives or stops this wheel.").classes("text-sm")
+            ui.label("Only on a stopped node. In use at once, not saved: a restart brings the old mode back unless you "
+                     "use Save.").classes("text-sm")
+
+            def go():
+                self._try("Mode", lambda: self.fleet.set_mode(self.chip, new))
+                dlg.close()
+
+            with ui.row():
+                ui.button(f"Yes, change to {new}", on_click=go).props("no-caps color=orange-9")
                 ui.button("Cancel", on_click=dlg.close).props("no-caps flat")
         dlg.open()
 
@@ -303,6 +328,8 @@ class NodeCard:
             badges.append(("CHANGED, NOT SAVED", "b-unsaved"))
         if n.get("port_mismatch"):
             badges.append((f"IN THE {n['port_name']} PORT", "b-port"))
+        if frozen_stops(n):
+            badges.append((FROZEN_MARK, "b-frozen"))
         if n.get("unlock"):
             badges.append(("SPEED UNLOCKED", "b-unlocked"))
         key = tuple(badges)
@@ -410,7 +437,31 @@ def drive_words(fleet: Fleet) -> str:
     return f"BRAIN DRIVE IS ON for {chips}, limit {fleet.drive.limit:.2f} turns/s"
 
 
-def build(fleet: Fleet, layouts: list[Layout]):
+def power_ask(action: str, power):
+    """The confirm for the Pi's own power; `power(action)` does it or raises PowerRefused."""
+    with ui.dialog() as dlg, ui.card().classes("max-w-[28rem]"):
+        ui.label(f"{action.capitalize()} the Pi?").classes("font-bold text-lg")
+        ui.label(pipower.WARNING).classes("font-bold text-red-8")
+        ui.label("After a shut-down the Pi starts again only when its own power is unplugged and plugged in."
+                 if action == "shut down" else "The page comes back by itself in a minute or two.").classes("text-sm")
+
+        async def go():
+            dlg.close()
+            try:
+                await run.io_bound(power, action)
+            except pipower.PowerRefused as e:
+                ui.notify(f"Not done: {e}", type="negative", multi_line=True)
+            else:
+                ui.notify(f"The Pi will {action} now", type="warning")
+
+        with ui.row():
+            ui.button(f"The batteries are out: {action}", on_click=go).props("no-caps color=red-9")
+            ui.button("Cancel", on_click=dlg.close).props("no-caps flat")
+    dlg.open()
+
+
+def build(fleet: Fleet, layouts: list[Layout], power=None):
+    """power: a function taking "shut down" or "restart" (pipower.request); None, or --read-only: no such buttons."""
     @ui.page("/")
     def index():
         ui.add_css(CSS)
@@ -425,8 +476,14 @@ def build(fleet: Fleet, layouts: list[Layout]):
                 ui.label("hovernode-fleet").classes("hn-title")
                 ui.label(drive_words(fleet) +
                          (" · read-only" if fleet.read_only else
-                          " · configure: Identify, name, machine, position, Save")).classes("text-sm text-gray-600")
+                          " · configure: Identify, name, machine, position, mode, Save")).classes("text-sm text-gray-600")
             body = ui.column().classes("w-full gap-4")
+            if power is not None and not fleet.read_only:
+                with ui.row().classes("gap-2"):
+                    ui.button("Shut the Pi down…", on_click=lambda: power_ask("shut down", power)).props(
+                        "dense no-caps outline color=red-9")
+                    ui.button("Restart the Pi…", on_click=lambda: power_ask("restart", power)).props(
+                        "dense no-caps outline color=red-9")
             foot = ui.label("").classes("hn-foot")
         state = {"sig": None, "cards": {}, "tx": {}, "t": time.monotonic(), "n": 0, "busy": 0.0, "worst": 0.0,
                  "since": time.monotonic(), "foot": None}

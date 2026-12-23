@@ -81,7 +81,19 @@ def facts(n: dict, wall: float) -> dict[str, tuple[str, bool]]:
     sm = (n.get("cfg") or {}).get("speed_max")
     out["speed limit"] = (("-" if unl is None else ("UNLOCKED" if unl else "locked")) +
                           (f", top speed {sm:g} turns/s" if isinstance(sm, (int, float)) else ""), False)
+    fz = (n.get("cfg") or {}).get("ibus_frozen_ms")
+    out["frozen stop"] = ("not read yet" if not isinstance(fz, (int, float)) else
+                          "off (0)" if fz == 0 else f"after {fz:g} ms of identical frames", frozen_stops(n))
     return out
+
+
+FROZEN_MARK = "FULL STICK HELD WILL STOP THIS WHEEL (REPLY 007)"
+
+
+def frozen_stops(n: dict) -> bool:
+    """Mode ibus with the frozen-radio rule on: a stick held on its end stop trips it (node reply 007)."""
+    fz = (n.get("cfg") or {}).get("ibus_frozen_ms")
+    return n.get("mode") == "ibus" and isinstance(fz, (int, float)) and fz > 0
 
 
 def counters(n: dict) -> str:
