@@ -1,0 +1,83 @@
+# Task 9 from Code: INTERIM. Built and tested; NOT deployed; the bench (A7) is not done
+
+22 Dec 2026, evening. Scott went to bed after Part A was built ("Do what you can in my absence. We will resume in the
+morning."). Deploying restarts the service, and that needs Scott's "the battery is out", so nothing was deployed.
+
+**How the service was left:** untouched. Running since 21 Dec 13:59 on the old code (`b384656`), without `--drive`.
+No line was sent to any node by this task. Power 0x0 at the start and at the end of the evening.
+
+## Before the bench: one thing only Scott can do
+EFFC's handover channel looks unset: the node's channel 6 has no "manual / brain" name in the transmitter panel, which
+is how the page shows `ibus_auto` = 0. Scott sets it to 6 on the node's own setup page and saves. Step 1 of A7 reads the
+value itself.
+
+## Part A: built (commit `0c2e65b`)
+- **A1, the closed list.** `--drive` adds `v <three decimals>` within the limit, and `x`. Without it, or with
+  `--read-only`, neither line can be built. The MCP face has no drive tool and no drive route (tested).
+- **A2, `config/drive.json`.** EFFC only, 0.50 turns/s. A chip not listed is refused by every path (tested). A file with
+  anything wrong in it leaves drive off and says why in the log.
+- **A3, one sender per node**, in that node's own thread: `v` every 250 ms, one `x` at the end, never starts again by
+  itself. Every start, stop, reason and target is an event. On a listed chip the node's own `# drive:`, `# handover:`
+  and watchdog lines are events too: our `x` can follow the node's stop so closely that `stop=` only shows code 1.
+- **A4, the panel**, as asked. **A5:** the red mark on the page and in `fleet_status`, no Start until the switch has
+  been seen off, and a dated section in request 005.
+- **Dead-man:** the browser says "still here" five times a second while its tab is visible. One second of silence stops
+  the drive, whether the tab was closed or hidden, or the PC slept or lost its network. **So keep the page in front.**
+- **The switch for a bench session:** `deploy/drive-session.sh on|off|show`. It lives in `/run`, so a Pi restart always
+  comes back without `--drive`. The new service file must be copied in once. Tried on the Pi with a dummy unit only.
+
+## Part B: built (commit `581ee35`)
+1. Housekeeping: chat's files committed; README rewritten (it still said "no fleet code yet") with the Pi 3 boot
+   option and its cost; the chassis record has the power rule, the harness, the Pi's buck and fuse, and the case.
+2. "Shut the Pi down" and "Restart the Pi", with the directive's warning. Refused while a wheel is seen turning or the
+   brain is driving. Shown only on a Pi with real nodes. **The real command has never been run**: tests and the trial
+   page replace it.
+3. "Mode…" on each card: serial or ibus, stopped nodes only, the node's reply shown, not saved.
+4. "frozen stop" on each card, and a mark on a node in mode ibus with `ibus_frozen_ms` above 0. Read only.
+
+## Tests
+| | PC | Pi (separate copy, `/tmp/t9`) |
+|---|---|---|
+| Whole suite | 428 passed, 2 skipped (Linux only) | 430 passed |
+| Before this task | 264 passed, 2 skipped | |
+
+The page was also used in a real browser against a stand-in with a handover switch (`tools/task09_standin_page.py`):
+
+| Tried | Result on the stand-in |
+|---|---|
+| Start +0.20, then STOP | `v -0.200` on the wire, reported +0.20; stopped, `x` sent |
+| Start -0.20, handover switch off | stopped; did not start again when the switch went back on |
+| Start +0.50, tab closed | stopped, `x` sent |
+| Stand-in restarted with the switch on | red mark, Start greyed out |
+| Mode ibus to serial | reply shown, "CHANGED, NOT SAVED" |
+| Shut down, Restart | the warning shown; the (replaced) command logged once |
+
+Enable off and transmitter off were tried in the unit tests, not in the browser. **None of this is a real wheel.**
+
+## A7, bench: NOT DONE
+Steps 1 to 8 and the four "radio wins" results go here.
+
+## To question
+1. **The sign.** In the handover a node takes `v` in its wire sign and does not apply `fwd_dir`. The page uses the
+   machine's sign (+ is forward) and converts: +0.20 on EFFC goes out as `v -0.200`. A7 step 4 checks it by eye.
+2. **The speed-range switch must be at low.** A node treats a `v` under 2 % of (top speed x range share) as neutral. On
+   EFFC that is 0.016 turns/s at low but 0.32 at high, so +0.20 would do nothing at high, and would start to turn the
+   wheel if the switch went to low during the drive. Start refuses a target inside that band.
+3. **Stricter than the directive:** Start also needs `src=usb` and the channel both, the drive armed, the brake not held,
+   a good radio link, and not setup mode.
+4. **A target is taken at Start.** To change it: STOP, set, Start.
+5. **After the handover goes off, our `x` also disarms the radio drive** until the sticks have been at neutral.
+6. **Anyone on the home network who opens the page** can press Start while `--drive` is on, and the Pi's power buttons
+   at any time. There is no log-in. Fine for the bench; worth a decision before the robot leaves it.
+7. **The harness against the power rule.** As drawn, battery 1 feeds the Pi, so on the robot "the Pi up first, batteries
+   last" cannot hold for battery 1. For the node side, with request 006.
+8. **Request 005 is narrower than the directive feared, and also wider.** Read from the source: `v1.6 serial...` and
+   `v2.12b...` are not taken as speeds (there must be a space after the `v`). But the node's own reply
+   `# v +0.200 turns/s (...)`, echoed without its first two characters, is a valid speed, and driving makes the node
+   print it four times a second.
+9. B3's "same confirm": I used "Battery plug out first." plus what the change means, since the Pi shut-down sentence
+   does not fit a mode change.
+
+## In the morning
+1. "Is the battery out?" and the handover switch off. Then deploy both parts at once and start with `--drive`.
+2. Confirm five nodes as before (LR's bench chip shows as disconnected: it is unplugged). Read `ibus_auto`. Then A7.

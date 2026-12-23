@@ -1,6 +1,6 @@
 # hovernode-fleet: where we are (read this first)
 
-Last updated: 2026-12-21 18:10 Phoenix, by Code (end of Task 8). Whoever finishes a task updates
+Last updated: 2026-12-22 evening Phoenix, by Code (Task 9 built, bench not done). Whoever finishes a task updates
 this page in the same commit. Keep it to one page.
 
 ## What this is
@@ -19,7 +19,7 @@ four-wheel skid-steer yard robot driven directly by a FlySky radio.
 1. Scott tells chat the goal. Chat writes `handoff/taskNN_to_code.md`.
 2. Scott tells Code "run task NN".
 3. Code writes `handoff/taskNN_from_code.md` and commits. Chat reads it from disk.
-Next task number: **9**. One active task at a time.
+Next task number: **10** (Task 9 is still open: its bench part). One active task at a time.
 
 ## Standing rules for Code (in every directive)
 - A chime from the PC whenever it starts waiting on Scott, with one line saying what it waits for. No timed waits.
@@ -285,3 +285,11 @@ page on port 8080. On the Pi it runs as `hovernode-fleet.service`.
 - **Task 9 written (chat, 22 Dec 17:30): `handoff/task09_to_code.md`.** Part A: the brain drives EFFC's wheel
   through the handover switch, limit 0.50 turns/s, bench only. Part B: housekeeping, shut-down button, mode
   control. Before it runs: Scott sets EFFC's handover channel on the node's own page if it is 0.
+
+## Task 9 built, bench waiting for Scott (Code, 22 Dec evening)
+- Parts A and B are built, tested (428 on the PC, 430 on the Pi in a separate copy) and pushed. **Not deployed:** the
+  live service still runs the Task 7 code, without `--drive`. Interim report: `handoff/task09_from_code.md`.
+- Next, with Scott: battery out and handover switch off, deploy (new service file too), A7 on the bench. First Scott
+  sets EFFC's handover channel (6) on the node's own page: it looks unset.
+- S3-02 (EFFC) is on the Pi's LR port now, on the left-rear wheel (the hardware table's row is from Task 5).
+- For chat: the harness feeds the Pi from battery 1, which cannot fit "batteries in last" (report, "To question" 7).
