@@ -294,6 +294,6 @@ page on port 8080. On the Pi it runs as `hovernode-fleet.service`.
 - **Scott's next work: building the node PCBs (arrived 23 Dec), to retire the solderless breadboard.** Run the missing
   tests on the first PCB node; its chip must be added to `config/drive.json`.
 - The service for a drive session: `sh deploy/drive-session.sh on|off`, battery out first.
-  **Still ON as of 23 Dec 09:55**, waiting for Scott's "battery is out".
+  **OFF since 23 Dec 09:52**, battery out.
 - S3-02 (EFFC) is on the Pi's LR port, on the left-rear wheel, receiver on it, `ibus_auto` 6.
 - For chat: the harness feeds the Pi from battery 1, which cannot fit "batteries in last" (report, "To question" 7).

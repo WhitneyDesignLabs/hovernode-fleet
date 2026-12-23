@@ -9,8 +9,8 @@ building those and retiring the solderless breadboard ("things seem to be basica
 (A7 step 6), best on the first PCB node. They passed in the unit tests, and two of them in the browser against the
 stand-in, but no real wheel has been stopped by the radio while the brain drove it.
 
-**How the service was left:** **still running WITH `--drive`** (since 23 Dec 09:29), handover and enable off, waiting for
-Scott's "battery is out" before the restart without it.
+**How the service was left:** running commit `f3767b7` (the current code; later commits are reports only) **WITHOUT
+`--drive`** since 23 Dec 09:52:20, restarted after Scott's "battery is out". Four nodes live, none reset, power 0x0.
 
 ## How it was deployed
 22 Dec 18:43, with Scott's "battery is out", both parts, drive off. Four nodes live, none reset (LR's bench chip is
