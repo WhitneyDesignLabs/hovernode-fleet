@@ -4,8 +4,8 @@
 morning."), then confirmed "Battery is out. Do what you can do." So both parts were deployed at 18:43, but WITHOUT
 `--drive`: nobody was at the bench, and the drive is for a session with Scott there.
 
-**How the service was left:** running commit `f3767b7` since 22 Dec 18:43, **without `--drive`**, with the new service
-file installed (the old one is kept as `/home/pi/fleet-data/hovernode-fleet.service.before-task9`). No restarts since.
+**How the service was left:** running commit `f3767b7` (deployed 18:43, last restarted 19:42), **without `--drive`**, with the new service
+file installed (the old one is kept as `/home/pi/fleet-data/hovernode-fleet.service.before-task9`).
 No `v` or `x` was sent to any node. Power 0x0 before and after.
 
 **After the deploy:** EFFC, LF, RF and RR live; none of them reset (boot counts unchanged). EFFC in mode ibus, enable
@@ -35,7 +35,7 @@ kept Start greyed out: "the node has no handover channel set (ibus_auto 0)". Sta
 - **Dead-man:** the browser says "still here" five times a second while its tab is visible. One second of silence stops
   the drive, whether the tab was closed or hidden, or the PC slept or lost its network. **So keep the page in front.**
 - **The switch for a bench session:** `deploy/drive-session.sh on|off|show`. It lives in `/run`, so a Pi restart always
-  comes back without `--drive`. The new service file must be copied in once. Tried on the Pi with a dummy unit only.
+  comes back without `--drive`. The new service file must be copied in once. Tried on the real service, see above.
 
 ## Part B: built (commit `581ee35`)
 1. Housekeeping: chat's files committed; README rewritten (it still said "no fleet code yet") with the Pi 3 boot
