@@ -58,6 +58,10 @@ def marks(n: dict) -> list[str]:
         out.append("SPEED UNLOCKED")
     if n.get("echoes"):
         out.append(f"GOT INPUT THIS PROGRAM NEVER SENT ({n['echoes']}; see node_events)")
+    if n.get("handover_at_attach"):
+        out.append("HANDOVER SWITCH WAS ON WHEN THE NODE ATTACHED: switch it off")
+    if (n.get("drive") or {}).get("target") is not None:
+        out.append(f"BRAIN DRIVE RUNNING, target {n['drive']['target']:+.2f} turns/s")
     if n.get("port_mismatch"):
         out.append(f"IN THE {n.get('port_name')} PORT")
     return out

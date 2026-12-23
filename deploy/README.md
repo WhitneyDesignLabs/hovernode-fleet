@@ -10,3 +10,8 @@ then `sudo systemctl enable --now hovernode-fleet` (the stand-ins: `sudo systemc
 
 Only one program may hold a node's port: stop the service (`sudo systemctl stop hovernode-fleet`) before a bench
 script opens a node, and start it again after.
+
+Brain drive (Task 9, bench only) is off in the service. `sh deploy/drive-session.sh on` restarts the service with
+`--drive`, `off` restarts it without; the switch lives in `/run`, so a Pi restart always comes back without it. Which
+chips, and the limit: `config/drive.json`. **Every battery plug out, and the transmitter's handover switch off, before
+`on`, `off`, or any other restart of the service or the Pi.**

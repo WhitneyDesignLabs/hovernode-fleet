@@ -1,7 +1,8 @@
 """Start the fleet program: python -m hovernode_fleet [options]
 
-Finds nodes on USB by chip id (and stand-ins, if a config is given), and serves the page. Sends no motion command;
-unless --read-only, the page can Identify a node, set its name, machine and position, and save (after a confirm).
+Finds nodes on USB by chip id (and stand-ins, if a config is given), and serves the page. Sends no motion command
+unless started with --drive (bench only: the chips and the limit in config/drive.json, through the radio's handover
+switch); unless --read-only, the page can Identify a node, set its name, machine and position, and save (after a confirm).
 """
 from __future__ import annotations
 
@@ -12,6 +13,7 @@ import sys
 from pathlib import Path
 
 from . import layout
+from .drive import DriveConfigError, load_config
 from .fleet import Fleet, Found, load_standins, scan_standins_pty, scan_usb
 
 
@@ -36,6 +38,10 @@ def main(argv=None):
                     help="which USB port is for which wheel (Scott's layout); shown on the cards, used for nothing else")
     ap.add_argument("--read-only", action="store_true",
                     help="send only the reads: no Identify, no cfg set, no cfg save (the buttons are not shown)")
+    ap.add_argument("--drive", action="store_true",
+                    help="allow the page to drive the chips in --drive-config through the radio's handover switch "
+                         "(off by default; off with --read-only)")
+    ap.add_argument("--drive-config", metavar="FILE", default="config/drive.json")
     a = ap.parse_args(argv)
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s", stream=sys.stdout)
@@ -56,7 +62,16 @@ def main(argv=None):
     if a.ports and Path(a.ports).exists():
         with open(a.ports, encoding="utf-8") as f:
             port_names = json.load(f).get("ports", {})
-    fleet = Fleet(scanners, read_only=a.read_only, event_log=a.event_log, port_names=port_names)
+    drive = None
+    if a.drive and a.read_only:
+        logging.warning("--drive is ignored: --read-only is on")
+    elif a.drive:
+        try:
+            drive = load_config(a.drive_config)
+            logging.warning("BRAIN DRIVE IS ON for %s, limit %.2f turns/s", ", ".join(sorted(drive.chips)), drive.limit)
+        except DriveConfigError as e:       # the page still runs; nothing can be driven
+            logging.error("BRAIN DRIVE STAYS OFF: %s", e)
+    fleet = Fleet(scanners, read_only=a.read_only, event_log=a.event_log, port_names=port_names, drive=drive)
     fleet.start()
     if a.stats_log:
         from .stats import StatsLogger

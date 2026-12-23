@@ -51,3 +51,23 @@ It is measured over many simulated plug-ins. We will report the count here.
     packet. The node answered each with `# ?` and nothing else happened.
   - The fleet-side fix moves the window but does not close it. Item 1 (ignore input starting `# `) would have
     caught all of them. Details: fleet `handoff/task08_from_code.md`.
+
+## 2026-12-22: with the handover switch on, an echoed line could be a speed (fleet Task 9)
+Until now an echoed piece of the node's own text could at worst stop a wheel. With `ibus_auto` set and the radio's
+handover switch **on**, it could start one:
+
+- From the source (read, not tried): `v` counts only with a space after it (`loopCmd` and the handover's test in
+  `v2Refuse`), and the number is read with `sscanf("%f")`, so text after the number does not make the line invalid.
+- So `v1.6 serial commands` and `v2.12b-t91 ...`, the fragments we first worried about, are **not** read as a speed.
+- The node's own reply is: `# v +0.200 turns/s (radio handover: USB drives)`, echoed without its first two characters,
+  is a whole valid speed command. Since Task 9 the node prints that line four times a second while the brain drives,
+  so it is a likely "held last packet" if a port is opened again just after a drive.
+- What limits it today: the 1 s watchdog, the enable switch, the speed-range switch (`speed_max` x its share: 0.80
+  turns/s on S3-02 at low, **16 at high**), and that a `v` is dropped while the drive is not armed.
+
+Item 1 as asked (ignore lines starting `# ` and so on) does **not** cover this: the fragment has lost its `# `. What
+would: take a `v` only if the whole line is `v`, one space, one number, and nothing after it.
+
+What the fleet side does meanwhile: a red warning on any node that attaches or restarts with the handover switch on,
+and no Start until the switch has been seen off; and a bench rule: **handover switch OFF before any plug-in, chip
+reset, or restart of the Pi or the fleet service.**

@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable
 
+from .drive import DriveConfig
 from .node import NodeLink, NodeState
 from .transport import SerialTransport, Transport, by_id_path
 
@@ -64,7 +65,7 @@ class Fleet:
 
     def __init__(self, scanners: list[Callable[[], list[Found]]], clock=time.monotonic, scan_every=1.0,
                  read_only: bool = False, event_log: str | Path | None = None, port_names: dict | None = None,
-                 dead_s: float | None = None):
+                 dead_s: float | None = None, drive: DriveConfig | None = None):
         self.scanners = scanners
         self.clock = clock
         self.scan_every = scan_every
@@ -72,6 +73,8 @@ class Fleet:
         self.event_log = Path(event_log) if event_log else None
         self.port_names = dict(port_names or {})   # USB port -> the wheel it is for, by Scott's layout
         self.dead_s = dead_s                       # None: node.DEAD_S
+        self.drive = None if read_only else drive  # None: no speed can be sent to any node (no --drive)
+        self.beats: dict[str, float] = {}          # page -> when its browser was last heard from (the dead-man)
         self.retry_at: dict[str, float] = {}       # chip -> when a chip that failed to attach is tried again
         self.last_error: dict[str, str] = {}       # chip -> the last attach error written as an event
         self.nodes: dict[str, NodeState] = {}
@@ -120,6 +123,38 @@ class Fleet:
     def save(self, chip: str):
         self._link(chip).save()
 
+    # ------------------------------------------------------------------ brain drive (only with --drive)
+    def drive_limit(self, chip: str) -> float | None:
+        return self.drive.limit_for(chip) if self.drive else None
+
+    def drive_start(self, chip: str, target: float, owner: str):
+        """target: turns/s in the machine's sign; owner: the page. Raises DriveRefused, LookupError, PermissionError."""
+        if self.drive_limit(chip) is None:
+            raise PermissionError("this chip may not be driven (no --drive, or not in config/drive.json)")
+        self._link(chip).drive_start(target, owner)
+
+    def drive_stop(self, chip: str, why: str):
+        if self.drive_limit(chip) is None:
+            raise PermissionError("this chip may not be driven (no --drive, or not in config/drive.json)")
+        self._link(chip).drive_stop(why)
+
+    def page_beat(self, page: str):
+        self.beats[page] = self.clock()
+
+    def page_gone(self, page: str):
+        """The page's browser went away: any drive it started ends at its link's next step."""
+        self.beats.pop(page, None)
+
+    def drive_view(self, chip: str, now: float) -> dict | None:
+        """What the page shows of the brain drive; None for a chip that may not be driven. Under the link's lock."""
+        limit = self.drive_limit(chip)
+        if limit is None:
+            return None
+        link = self.links.get(chip)
+        d = link.drive if link else None
+        return {"limit": limit, "target": d.target if d else None, "owner": d.owner if d else None,
+                "blocked": link.drive_blocked(now) if link else "the node is not attached"}
+
     def scan_once(self):
         """One pass: find every node, attach the new ones, drop the gone ones. An error on one chip's port never
         stops the others: each open runs in that chip's own thread, and each chip's handling is fenced."""
@@ -167,7 +202,7 @@ class Fleet:
             st.port = f.port
         kw = {} if self.dead_s is None else {"dead_s": self.dead_s}
         link = NodeLink(f.make_transport(), st, clock=self.clock, on_event=self.event,
-                        configure=not self.read_only, **kw)
+                        configure=not self.read_only, drive_limit=self.drive_limit(chip), beats=self.beats, **kw)
         self.links[chip] = link
         link.start(open_first=True)
 
@@ -248,5 +283,6 @@ class Fleet:
                 d["stale"] = st.stale(now) or not st.connected
                 d["restarted_recently"] = st.restarted_recently(now)
                 d.update(self.port_facts(st))
+                d["drive"] = self.drive_view(chip, now)
             out.append(d)
         return out

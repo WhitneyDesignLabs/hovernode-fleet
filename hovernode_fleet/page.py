@@ -3,6 +3,8 @@
 Per node: speed and target, who is commanding, the radio link in the contract's sense, the drive state, the last
 stop with its age, the node's last `#` line, its recent events, and (unless --read-only) Identify, the three text
 settings and a Save that asks first. Per machine: one transmitter panel from the nodes' C lines.
+With --drive, a chip on config/drive.json also has a "Brain drive" panel (Task 9); the page that presses Start must
+keep being heard from (BEAT_JS), or the drive stops.
 Plain and readable from across a bench. NiceGUI.
 """
 from __future__ import annotations
@@ -14,6 +16,7 @@ import time
 from nicegui import Client, ui
 
 from . import transmitter
+from .drive import DriveRefused
 from .fleet import Fleet
 from .layout import Layout, place
 from .protocol import SUPPORTED_IFACE, RefusedLine, text_problem
@@ -24,6 +27,12 @@ log = logging.getLogger("hovernode_fleet")
 PX_PER_TURN = 90         # how far the tread stripes move per wheel turn
 UPDATE_S = 0.1
 EVENTS_ON_CARD = 4
+
+# The dead-man: the browser itself says "still here" five times a second while its tab can be seen. A closed tab, a
+# hidden tab, a sleeping laptop or a cut network all fall silent, and the drive this page started stops within 1 s.
+BEAT_JS = """<script>setInterval(() => {
+  if (document.visibilityState === "visible" && window.emitEvent) { try { emitEvent("hn_beat"); } catch (e) {} }
+}, 200);</script>"""
 
 CSS = """
 body { background:#f4f4f2; }
@@ -63,15 +72,89 @@ body { background:#f4f4f2; }
 .hn-tx .tile .k { font-size:.8rem; color:#555; } .hn-tx .tile .v { font-size:1.2rem; font-weight:800;
   font-variant-numeric:tabular-nums; }
 .hn-tx .bad { color:#c62828; font-weight:700; } .hn-tx .dim { color:#888; font-size:.8rem; }
+.hn-drive { border:3px solid #1565c0; border-radius:8px; padding:8px; margin-top:8px; background:#f3f8ff; }
+.hn-drive.on { border-color:#c62828; background:#fff3e0; }
+.hn-drive .t { font-weight:800; font-size:1.05rem; } .hn-drive .who { font-weight:700; }
+.hn-drive .num { font-size:1.15rem; font-weight:700; font-variant-numeric:tabular-nums; }
+.hn-drive .law { font-size:.9rem; font-weight:700; color:#c62828; }
+.b-handover { background:#d50000; font-size:.95rem !important; }
 .hn-foot { font-size:.85rem; color:#555; }
 @media (max-width: 640px) { .hn-speed { font-size:1.6rem; } .hn-tread { height:80px; width:36px; } }
 """
 
 
+class DrivePanel:
+    """Brain drive on one node's card. It only asks: every rule is in the core (drive.blocked), which checks again
+    before each speed it sends. The target is taken at Start; to change it, stop first."""
+
+    def __init__(self, chip: str, fleet: Fleet, page: str):
+        self.chip, self.fleet, self.page = chip, fleet, page
+        self.last = {}
+        lim = fleet.drive_limit(chip)
+        with ui.element("div").classes("hn-drive") as self.box:
+            ui.label(f"Brain drive (limit {lim:.2f} turns/s)").classes("t")
+            self.who = ui.label("").classes("who")
+            with ui.row().classes("w-full items-center gap-3 no-wrap"):
+                self.slider = ui.slider(min=-lim, max=lim, step=0.01, value=0).classes("grow")
+                self.box_n = ui.number(label="target, turns/s", value=0, min=-lim, max=lim, step=0.05,
+                                       format="%.2f").classes("w-32")
+                self.slider.bind_value(self.box_n)
+            ui.label("+ is forward for the machine, as this card shows speed").classes("hn-small")
+            with ui.row().classes("w-full gap-3"):
+                self.go = ui.button("Start", on_click=self.start).props("no-caps color=green-8")
+                ui.button("STOP", on_click=self.stop).props("no-caps color=red-9 size=xl").classes("grow")
+            self.why = ui.label("").classes("hn-small")
+            self.nums = ui.label("").classes("num")
+            ui.label("The transmitter always wins: enable switch off, or the handover switch off, stops the Pi."
+                     ).classes("law")
+
+    def start(self):
+        try:
+            self.fleet.drive_start(self.chip, self.box_n.value, self.page)
+        except (DriveRefused, RefusedLine, LookupError, PermissionError) as e:
+            ui.notify(f"Not started: {e}", type="warning", multi_line=True)
+
+    def stop(self):
+        try:
+            self.fleet.drive_stop(self.chip, "Stop on the page")
+        except (DriveRefused, LookupError, PermissionError) as e:
+            ui.notify(f"STOP NOT SENT: {e}. Use the transmitter's enable switch.", type="negative", multi_line=True)
+
+    def _set(self, el, text):
+        if self.last.get(id(el)) != text:
+            self.last[id(el)] = text
+            el.set_text(text)
+
+    def update(self, n: dict):
+        d = n.get("drive")
+        if not d:
+            return
+        on = d["target"] is not None
+        if self.last.get("on") is True and not on:
+            self.slider.set_value(0)                    # after any stop the next Start needs a target again
+        if self.last.get("on") != on:
+            self.last["on"] = on
+            self.box.classes(replace="hn-drive on" if on else "hn-drive")
+            self.slider.set_enabled(not on)
+            self.box_n.set_enabled(not on)
+        who = ("the Pi (handover switch on)" if n.get("src") == "usb" else
+               "the radio sticks" if n.get("mode") == "ibus" else f"nobody here: mode {n.get('mode') or '-'}")
+        self._set(self.who, f"Who has the wheel now: {who}" if not n["stale"] else "Who has the wheel now: not known")
+        ready = not on and d["blocked"] is None
+        if self.last.get("ready") != ready:
+            self.last["ready"] = ready
+            self.go.set_enabled(ready)
+        mine = "this page" if d["owner"] == self.page else "another page"
+        self._set(self.why, f"DRIVING at {d['target']:+.2f} turns/s, started from {mine}" if on else
+                  ("Ready: set a target, then Start" if ready else f"Start is off: {d['blocked']}"))
+        sp = n["speed"]
+        self._set(self.nums, f"node's speed {fmt(sp['machine'])} · node's target {fmt(sp['target_machine'])} turns/s")
+
+
 class NodeCard:
     FACTS = ("mode", "commanding", "radio", "drive", "duty", "brake", "fault", "last stop", "boot", "speed limit")
 
-    def __init__(self, chip: str, fleet: Fleet):
+    def __init__(self, chip: str, fleet: Fleet, page: str = ""):
         self.chip = chip
         self.fleet = fleet
         self.offset = 0.0
@@ -95,6 +178,7 @@ class NodeCard:
                 for k in self.FACTS:
                     ui.label(k).classes("hn-k")
                     self.facts[k] = ui.label("").classes("hn-v")
+            self.drive = DrivePanel(chip, fleet, page) if fleet.drive_limit(chip) is not None else None
             self.hashline = ui.label("").classes("hn-hash")
             self.reply = ui.label("").classes("hn-small")
             self.events = ui.html("", sanitize=False).classes("hn-events")
@@ -191,7 +275,12 @@ class NodeCard:
         self._set("chip", self.chiplabel, n["chip"].replace(":", "")[-4:])
         self._set("port", self.portlabel, port_html(n))
 
+        if self.drive:
+            self.drive.update(n)
+
         badges = []
+        if n.get("handover_at_attach"):
+            badges.append(("HANDOVER SWITCH WAS ON AT PLUG-IN: SWITCH IT OFF", "b-handover"))
         if not n["connected"] and n.get("attach_error"):
             badges.append((f"NOT ATTACHED: {n['attach_error']} (try {n.get('attach_tries', 0)})", "b-stale"))
         elif not n["connected"]:
@@ -314,15 +403,27 @@ def port_html(n: dict) -> str:
     return f"{e(name)} port <small>{e(port)}</small>" if name else f"port <small>{e(port)}</small>"
 
 
+def drive_words(fleet: Fleet) -> str:
+    if not fleet.drive:
+        return "this program sends no motion commands"
+    chips = ", ".join(sorted(c.replace(":", "")[-4:] for c in fleet.drive.chips)) or "no chip"
+    return f"BRAIN DRIVE IS ON for {chips}, limit {fleet.drive.limit:.2f} turns/s"
+
+
 def build(fleet: Fleet, layouts: list[Layout]):
     @ui.page("/")
     def index():
         ui.add_css(CSS)
         ui.page_title("hovernode-fleet")
+        client = ui.context.client
+        if fleet.drive:
+            ui.add_body_html(BEAT_JS)
+            ui.on("hn_beat", lambda _=None: fleet.page_beat(client.id), args=[])
+            client.on_disconnect(lambda: fleet.page_gone(client.id))
         with ui.column().classes("w-full max-w-5xl mx-auto p-2 gap-3"):
             with ui.row().classes("items-baseline gap-3"):
                 ui.label("hovernode-fleet").classes("hn-title")
-                ui.label("this program sends no motion commands" +
+                ui.label(drive_words(fleet) +
                          (" · read-only" if fleet.read_only else
                           " · configure: Identify, name, machine, position, Save")).classes("text-sm text-gray-600")
             body = ui.column().classes("w-full gap-4")
@@ -349,14 +450,14 @@ def build(fleet: Fleet, layouts: list[Layout]):
                             for c in range(lay.cols):
                                 with ui.element("div").style(f"grid-row:{r + 1}; grid-column:{c + 1}"):
                                     for n in cells.get((r, c), []):
-                                        cards[n["chip"]] = NodeCard(n["chip"], fleet)
+                                        cards[n["chip"]] = NodeCard(n["chip"], fleet, client.id)
                 if unplaced:
                     ui.label("Unplaced (no machine, or a position the layout does not know)").classes(
                         "text-lg font-bold")
                     with ui.element("div").classes("hn-machine w-full").style(
                             "grid-template-columns:repeat(auto-fill, minmax(280px, 1fr))"):
                         for n in unplaced:
-                            cards[n["chip"]] = NodeCard(n["chip"], fleet)
+                            cards[n["chip"]] = NodeCard(n["chip"], fleet, client.id)
                 if not nodes:
                     ui.label("No nodes found yet.").classes("text-lg")
             state["cards"], state["tx"] = cards, txs

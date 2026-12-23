@@ -1,0 +1,5 @@
+{
+  "_note": "Which chips the fleet program may drive, and how fast (turns/s). Read only when the program is started with --drive. A chip not in the list cannot be sent a speed by any path. Task 9: the breadboard node EFFC only; the four skid4 chips are not on the list.",
+  "limit_turns_s": 0.50,
+  "chips": ["D4:05:92:40:EF:FC"]
+}

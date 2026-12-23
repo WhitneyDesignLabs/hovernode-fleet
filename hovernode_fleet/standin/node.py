@@ -9,6 +9,11 @@ moves by itself from a small script, as if one transmitter drove the whole machi
 machine's time, so every stand-in's C line shows the same sticks, and a restart does not shift it. In serial mode it
 sits still, as the real skid4 chips do. Its physics is a toy.
 
+With an `ibus_auto` channel (Task 9) it also acts out the radio-to-USB handover of the contract's section 13: `v` is
+refused with the switch off, dropped while not armed, held to top speed x range share, and stopped with code 2 when it
+stops coming; a switch change is a safe start with code 18. Its transmitter is then the four fields `tx_*`, which a
+test or tools/task09_standin_page.py moves.
+
 Chip ids of stand-ins start FF:FF:, which no real chip has (a group address, never a device's MAC).
 """
 from __future__ import annotations
@@ -59,7 +64,7 @@ ROM_BANNER = [
 class StandIn:
     def __init__(self, chip, name="node", machine="", position="", side="left", fwd_dir="F", cpr=328,
                  script="idle", tear_every=0, clock=None, start_mid_line=False, seed=1,
-                 tear_every_s=0, restart_every_s=0, mode="ibus"):
+                 tear_every_s=0, restart_every_s=0, mode="ibus", settings=None):
         assert chip.upper().startswith("FF:FF:"), "stand-in chip ids start FF:FF: so they cannot pass for real ones"
         self.chip = chip.upper()
         assert mode in ("ibus", "serial")
@@ -67,7 +72,10 @@ class StandIn:
                     "cpr": str(cpr), "mode": mode, "speed_max": "1", "unlock": "false", "ibus_thr": "2",
                     "ibus_steer": "1", "ibus_enable": "5", "ibus_range": "0", "ibus_auto": "0",
                     "range_lo": "0.33", "range_mid": "0.66", "ibus_brake": "0", "ibus_sw_on_us": "1700"}
+        self.cfg.update(settings or {})
         self.saved = dict(self.cfg)   # what a restart loads
+        # the transmitter's switches, as the receiver passes them on
+        self.tx_on, self.tx_enable, self.tx_auto, self.tx_range_us = True, True, False, 1000
         self.save_no = 26
         self.identify_until = -1
         self.cpr = cpr
@@ -95,6 +103,7 @@ class StandIn:
         self.line_no = 0
         self.t_sim = None
         self.ch = [0] * 14
+        self.last_frame_ms = 0
         self.last_ch_change_ms = 0
         self._boot(rst="POWERON", banner=False)
 
@@ -106,7 +115,7 @@ class StandIn:
         self.rst = rst
         self.t0 = None               # set at the first step: ms counts from there
         self.ms = 0
-        self.last_ch_change_ms = 0
+        self.last_ch_change_ms = self.last_frame_ms = 0
         self.vt = 0.0                # ramped target, wire sign, turns/s
         self.v = 0.0                 # measured, wire sign, turns/s
         self.pos = 0.0
@@ -120,6 +129,9 @@ class StandIn:
         self.held = False             # stopped by x / empty line: hold at 0 until the script is at neutral
         self.brake_until = -1
         self.armed_after_neutral = False   # safe start: needs neutral first
+        self.src, self.have_v, self.v_cmd, self.fed_ms = "radio", False, 0.0, 0     # the handover (section 13)
+        self.link_ok = self.enabled = True
+        self.why = "power-up"
         if banner:
             for ln in ROM_BANNER:
                 self._emit(ln, tearable=False)
@@ -169,7 +181,71 @@ class StandIn:
         ch[0] = int(round(1500 + 500 * steer))
         ch[1] = int(round(1500 + 500 * thr)) + (int(t * 3) % 2)
         ch[2], ch[4], ch[5], ch[13] = 1000, 2000, 1000, 2000
+        for key, us in (("ibus_enable", 2000 if self.tx_enable else 1000), ("ibus_range", self.tx_range_us),
+                        ("ibus_auto", 2000 if self.tx_auto else 1000)):
+            if self.cfg[key] != "0":
+                ch[int(self.cfg[key]) - 1] = us
         return ch
+
+    # ------------------------------------------------------------------ the handover (contract section 13)
+    def range_limit(self):
+        """speed_max x the speed-range switch's share."""
+        share = 1.0
+        if self.cfg["ibus_range"] != "0":
+            us = self.tx_range_us
+            share = float(self.cfg["range_lo"] if us < 1250 else self.cfg["range_mid"]) if us <= 1750 else 1.0
+        return float(self.cfg["speed_max"]) * share
+
+    def armed(self):
+        return self.armed_after_neutral and not self.held
+
+    def _fault(self, code, text):
+        """A stop of the radio drive: counted if it was armed or moving; neutral is needed again."""
+        if self.armed() or abs(self.vt) > 0 or abs(self.v) > 0.005:
+            self.stop_code, self.stops = code, self.stops + 1
+            self._emit(f"# drive: STOP ({text}): duty 0; throttle to neutral to re-arm | t={self.ms} ms")
+        self.vt, self.held, self.armed_after_neutral, self.why = 0.0, True, False, text
+        self.have_v, self.v_cmd = False, 0.0
+
+    def _radio(self):
+        """The radio's authority for one step: lost link, enable, handover switch, the 1 s watchdog on `v`."""
+        self.link_ok = self.tx_on
+        if not self.tx_on:
+            if self.ms - self.last_frame_ms > 200:
+                self._fault(10, "signal lost")
+            return
+        self.last_frame_ms = self.ms
+        src = "usb" if self.cfg["ibus_auto"] != "0" and self.tx_auto else "radio"
+        if src != self.src:
+            self._fault(18, "handover")
+            self.src, self.fed_ms = src, self.ms
+            what = ("speed from USB v; the sticks are ignored for speed" if src == "usb" else
+                    "speed from the radio again")
+            self._emit(f"# handover: {what} (ch{self.cfg['ibus_auto']}) | t={self.ms} ms")
+        if self.tx_enable != self.enabled or not self.tx_enable:
+            self.enabled = self.tx_enable
+            if not self.enabled:
+                self._fault(11, "enable off")
+        if self.src == "usb" and self.have_v and self.v_cmd and self.ms - self.fed_ms > 1000:
+            self._emit(f"# stop (watchdog): no v or k for 1 s while USB drives (handover) | t={self.ms} ms")
+            self._fault(2, "watchdog")
+
+    def _v(self, c):
+        """`v <turns/s>` in radio mode, with the firmware's replies (v2_input.ino v2Refuse)."""
+        if self.cfg["mode"] != "ibus" or self.src != "usb":
+            why = (f"the radio's handover switch (channel {self.cfg['ibus_auto']}) is off: the radio owns the wheel"
+                   if self.cfg["ibus_auto"] != "0" else
+                   "mode ibus owns the wheel (cfg set mode serial for serial motion commands)")
+            self._emit(f"# refused {c}: {why}")
+            return
+        x = float(c[2:])
+        if not self.armed():
+            self._emit(f"# v {x:+.3f} dropped: the drive is stopped ({self.why}); it arms at 0, then the next v drives")
+            return
+        self.have_v, self.v_cmd, self.fed_ms = True, x, self.ms
+        lim = self.range_limit()
+        held = f"; held to {lim:.2f}" if abs(x) > lim else ""
+        self._emit(f"# v {x:+.3f} turns/s (radio handover: USB drives{held})")
 
     # ------------------------------------------------------------------ misbehaviour
     def restart(self, rst="SW"):
@@ -203,7 +279,10 @@ class StandIn:
             cf = self.cfg
             self._emit(f'# id chip={self.chip} fw={FW} iface={IFACE} name="{cf["name"]}" machine="{cf["machine"]}" '
                        f'position="{cf["position"]}" side={cf["side"]} fwd_dir={cf["fwd_dir"]} mode={cf["mode"]} '
-                       f'unlock=0', crlf=True)
+                       f'unlock={int(cf["unlock"] == "true")}', crlf=True)
+            return
+        if c.startswith("v ") and self.cfg["mode"] == "ibus":
+            self._v(c)
             return
         if c == "identify":
             self.identify_until = self.ms + 10_000
@@ -259,6 +338,7 @@ class StandIn:
             self.stop_code, self.stops = code, self.stops + 1
         self.vt = 0.0
         self.held = True
+        self.have_v, self.v_cmd = False, 0.0
 
     # ------------------------------------------------------------------ output
     def _emit(self, text, tearable=True, crlf=False):
@@ -287,8 +367,8 @@ class StandIn:
             armed = self.armed_after_neutral and not self.held
             ph = "run" if (abs(self.vt) > 0 or abs(self.v) > 0.005) else ("stop-brake" if brk else "idle")
             same = self.ms - self.last_ch_change_ms
-            rx = "same" if same >= 1000 else "ok"
-            tail = f" vt={vt:+.3f} en=1 arm={int(armed)} ph={ph} rx={rx} rxsame={same} src=radio"
+            tail = (f" vt={vt:+.3f} en={int(self.enabled and self._rx() != "lost")} arm={int(armed)} ph={ph} rx={self._rx()} "
+                    f"rxsame={same} src={self.src}")
         else:
             tail = f" vt={vt:+.3f} en=- arm=- ph=- rx=- rxsame=- src=-"
         self._emit(f"R ms={self.ms} duty={duty:.1f} tgt=0.0 cap={CAP:.1f} pos={int(self.pos)} cps={cps:.0f} "
@@ -296,10 +376,13 @@ class StandIn:
                    f"boot={self.boot} dir={dirc} brk={brk} in={self.cfg['mode']} sim=0 flt=0 stop={self.stop_code} "
                    f"stops={self.stops}{tail}")
 
+    def _rx(self):
+        if not self.link_ok and self.ms - self.last_frame_ms > 200:
+            return "lost"
+        return "same" if self.ms - self.last_ch_change_ms >= 1000 else "ok"
+
     def _c_line(self):
-        same = self.ms - self.last_ch_change_ms
-        rx = "same" if same >= 1000 else "ok"
-        self._emit(f"C ms={self.ms} rx={rx} ch={','.join(str(v) for v in self.ch)}")
+        self._emit(f"C ms={self.ms} rx={self._rx()} ch={','.join(str(v) for v in self.ch)}")
 
     def _l_line(self):
         vc, tc = self.v * self.cpr, self.vt * self.cpr
@@ -329,11 +412,22 @@ class StandIn:
                 self.t0 = self.t_sim
             self.ms = int(round((self.t_sim - self.t0) * 1000))
             mt = self.t_sim - self.t_start          # the machine's time: one transmitter for every stand-in
-            ch = self.channels(mt)
+            if self.cfg["mode"] == "ibus":
+                self._radio()
+            ch = self.channels(mt) if self.tx_on else self.ch
             if ch != self.ch:
                 self.ch, self.last_ch_change_ms = ch, self.ms
-            ask = self.script_speed(mt) * self.factor()
-            if abs(ask) < 0.02:
+            neutral = 0.02
+            if self.src == "usb":        # wire sign, held to the range share; under 2 % of that share is neutral
+                lim = self.range_limit()
+                ask = max(-lim, min(lim, self.v_cmd if self.have_v else 0.0))
+                neutral = 0.02 * lim
+                if abs(ask) < neutral:
+                    ask = 0.0
+            else:
+                ask = self.script_speed(mt) * self.factor()
+            ready = self.cfg["mode"] != "ibus" or (self.link_ok and self.enabled)
+            if abs(ask) < neutral and ready and self.ms >= self.brake_until:
                 self.held = False
                 self.armed_after_neutral = True
             if self.held or not self.armed_after_neutral:

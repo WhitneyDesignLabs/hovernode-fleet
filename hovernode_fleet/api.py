@@ -1,7 +1,7 @@
 """A small JSON face on the fleet program, for the MCP server on the workstation (faces/fleet_mcp.py).
 
 Every route answers {"ok": bool, "text": str}: short texts in the page's words (hovernode_fleet/report.py), never a
-raw node line. Reads, plus Identify. Nothing here can move a wheel: the only thing it can send a node is `identify`
+raw node line. Reads, plus Identify. Nothing here can move a wheel, also not with --drive: the only thing it can send a node is `identify`
 (flash the LED for 10 s), and with --read-only not even that.
 
   GET  /api/fleet/info                     {"read_only": bool, "iface": 5, ...}
@@ -67,9 +67,12 @@ def read_health() -> dict:
 
 # ------------------------------------------------------------------------- handlers (plain functions, tested)
 def info(fleet: Fleet) -> dict:
+    drive = ("brain drive off" if not fleet.drive else
+             f"BRAIN DRIVE ON for {len(fleet.drive.chips)} chip(s), limit {fleet.drive.limit:.2f} turns/s (page only)")
     return {"ok": True, "read_only": fleet.read_only, "iface": SUPPORTED_IFACE, "nodes": len(fleet.nodes),
+            "drive": bool(fleet.drive),
             "text": f"fleet program: {len(fleet.nodes)} node(s) seen, interface {SUPPORTED_IFACE}, "
-                    f"{'read-only' if fleet.read_only else 'configure on (page only)'}"}
+                    f"{'read-only' if fleet.read_only else 'configure on (page only)'}, {drive}"}
 
 
 def status(fleet: Fleet) -> dict:

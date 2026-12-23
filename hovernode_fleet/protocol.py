@@ -14,7 +14,8 @@ from dataclasses import dataclass
 SUPPORTED_IFACE = 5      # the interface version this core speaks; a node reporting another one is not parsed further
 
 # --------------------------------------------------------------------------------------------------- writing
-# The closed list. No motion command and no `k` can be built at all.
+# The closed list. No `k`, no duty and no position command can be built at all. A speed (`v`) and a stop (`x`) can be
+# built only with a drive limit, which exists only with --drive and only for a chip on config/drive.json (Task 9).
 #
 # Reads: identity, and the settings the page needs to place a node and to label the transmitter. Never wifi_pass.
 CFG_READ_KEYS = ("cpr", "name", "machine", "position", "side", "fwd_dir", "mode", "speed_max", "unlock",
@@ -27,6 +28,8 @@ ALLOWED_LINES = READ_LINES        # the reads; what a --read-only program can se
 CONFIGURE_FIXED = frozenset({"identify", "cfg save"})
 TEXT_KEYS = {"name": (1, 24), "machine": (0, 16), "position": (0, 16)}   # the contract's lengths
 _CFG_SET_TEXT = re.compile(r"^cfg set (name|machine|position) (.*)$", re.S)
+STOP_LINE = "x"
+_V_LINE = re.compile(r"v (-?[0-9]{1,2}\.[0-9]{3})")
 
 
 class RefusedLine(ValueError):
@@ -69,10 +72,17 @@ def cfg_set_text(key: str, text: str) -> str:
     return f"cfg set {key} {text if text else chr(34) * 2}"
 
 
-def build_line(cmd: str, configure: bool = False) -> OutLine:
+def v_line(wire_tps: float) -> str:
+    """`v <turns/s, wire sign, three decimals>`; build_line() still checks it."""
+    x = round(float(wire_tps), 3)
+    return f"v {x if x else 0.0:.3f}"         # never "-0.000"
+
+
+def build_line(cmd: str, configure: bool = False, drive_limit: float | None = None) -> OutLine:
     """The one place that builds outgoing lines: checks `cmd` against the closed list, ends it with one LF.
 
     configure=False: the reads only. configure=True adds identify, cfg set name|machine|position <text>, cfg save.
+    drive_limit (turns/s): adds `x` and `v <number>` with three decimals and a magnitude of at most the limit.
     """
     if not isinstance(cmd, str):
         raise RefusedLine(f"not text: {cmd!r}")
@@ -92,6 +102,11 @@ def build_line(cmd: str, configure: bool = False) -> OutLine:
                 if value == "" or text_problem(key, text):
                     raise RefusedLine(f"refused: {cmd!r}: {text_problem(key, text) or 'no value'}")
                 ok = True
+    if not ok and drive_limit is not None:
+        m = _V_LINE.fullmatch(cmd)
+        if m and abs(float(m.group(1))) > drive_limit + 1e-9:
+            raise RefusedLine(f"refused: {cmd!r}: above this program's limit of {drive_limit:g} turns/s")
+        ok = cmd == STOP_LINE or (m is not None and cmd != "v -0.000")
     if not ok:  # exact match: no extra spaces, no CR or LF inside, no other words
         raise RefusedLine(f"not on the closed list{'' if configure else ' (read-only)'}: {cmd!r}")
     return OutLine(cmd, (cmd + "\n").encode("ascii"))

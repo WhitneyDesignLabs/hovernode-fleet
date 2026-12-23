@@ -16,10 +16,14 @@ ROLES = (("ibus_thr", "throttle"), ("ibus_steer", "steering"), ("ibus_enable", "
          ("ibus_range", "speed range"), ("ibus_auto", "manual / brain"), ("ibus_brake", "brake"))
 
 
-def sw_on(n: dict) -> int:
-    """The level above which this node counts a switch as on: its own `ibus_sw_on_us`, else the default."""
-    v = n.get("cfg", {}).get("ibus_sw_on_us")
+def sw_on_of(cfg: dict) -> int:
+    """The level above which a node counts a switch as on: its own `ibus_sw_on_us`, else the default."""
+    v = cfg.get("ibus_sw_on_us")
     return v if isinstance(v, int) and 1100 <= v <= 1900 else SW_ON_US
+
+
+def sw_on(n: dict) -> int:
+    return sw_on_of(n.get("cfg", {}))
 
 
 def label(n: dict) -> str:
