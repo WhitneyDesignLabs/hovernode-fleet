@@ -1,6 +1,6 @@
 # hovernode-fleet: where we are (read this first)
 
-Last updated: 2026-12-22 evening Phoenix, by Code (Task 9 deployed with the drive off, bench not done). Whoever finishes a task updates
+Last updated: 2026-12-23 Phoenix, by Code (Task 9 closed early by Scott: PCBs arrived). Whoever finishes a task updates
 this page in the same commit. Keep it to one page.
 
 ## What this is
@@ -19,7 +19,7 @@ four-wheel skid-steer yard robot driven directly by a FlySky radio.
 1. Scott tells chat the goal. Chat writes `handoff/taskNN_to_code.md`.
 2. Scott tells Code "run task NN".
 3. Code writes `handoff/taskNN_from_code.md` and commits. Chat reads it from disk.
-Next task number: **10** (Task 9 is still open: its bench part). One active task at a time.
+Next task number: **10** (Task 9 is closed; four safety tests carried over, below). One active task at a time.
 
 ## Standing rules for Code (in every directive)
 - A chime from the PC whenever it starts waiting on Scott, with one line saying what it waits for. No timed waits.
@@ -286,12 +286,14 @@ page on port 8080. On the Pi it runs as `hovernode-fleet.service`.
   through the handover switch, limit 0.50 turns/s, bench only. Part B: housekeeping, shut-down button, mode
   control. Before it runs: Scott sets EFFC's handover channel on the node's own page if it is 0.
 
-## Task 9 deployed (drive off), bench waiting for Scott (Code, 22 Dec evening)
-- Parts A and B are built, tested (428 on the PC, 430 on the Pi in a separate copy), pushed, and **deployed 22 Dec
-  18:43 with the drive OFF** (Scott: "Battery is out"). New service file installed. EFFC, LF, RF, RR live, none reset;
-  LR's bench chip is unplugged, so it is not listed. No wheel has been commanded.
-  `drive-session.sh on` tried on the real service at 19:42 (Start stayed off: no handover channel), then `off`.
-- Next, with Scott: EFFC's handover channel set to 6 on the node's own setup page (read: `ibus_auto` 0); battery out and
-  handover switch off; `sh deploy/drive-session.sh on`; then A7 on the bench. `handoff/task09_from_code.md`.
-- S3-02 (EFFC) is on the Pi's LR port now, on the left-rear wheel (the hardware table's row is from Task 5).
+## Task 9: the brain has driven a real wheel; closed early by Scott (Code, 23 Dec)
+- Parts A and B are deployed. On the bench the Pi drove EFFC's wheel through the handover switch (left inner, channel 6,
+  down = the Pi) at +0.20 turns/s for 75 s: forward, on speed, stopped by the page's STOP.
+- **NOT run: -0.20, +0.50, and the four "radio wins" stops while driving** (handover off, enable off, transmitter off,
+  tab closed). They must pass before the brain drives a wheel on the ground or more than one wheel.
+- **Scott's next work: building the node PCBs (arrived 23 Dec), to retire the solderless breadboard.** Run the missing
+  tests on the first PCB node; its chip must be added to `config/drive.json`.
+- The service for a drive session: `sh deploy/drive-session.sh on|off`, battery out first.
+  **Still ON as of 23 Dec 09:55**, waiting for Scott's "battery is out".
+- S3-02 (EFFC) is on the Pi's LR port, on the left-rear wheel, receiver on it, `ibus_auto` 6.
 - For chat: the harness feeds the Pi from battery 1, which cannot fit "batteries in last" (report, "To question" 7).

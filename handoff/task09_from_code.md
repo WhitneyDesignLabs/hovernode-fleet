@@ -1,26 +1,23 @@
-# Task 9 from Code: INTERIM. Built, tested and deployed with the drive OFF; the bench (A7) is not done
+# Task 9 from Code: the brain has driven a real wheel. Closed early by Scott; four "radio wins" tests not run
 
-22 Dec 2026, evening. Scott went to bed after Part A was built ("Do what you can in my absence. We will resume in the
-morning."), then confirmed "Battery is out. Do what you can do." So both parts were deployed at 18:43, but WITHOUT
-`--drive`: nobody was at the bench, and the drive is for a session with Scott there.
+23 Dec 2026. **Proved on the bench:** the Pi drove EFFC's wheel through the radio's handover switch at +0.20 turns/s for
+75 s, in the right direction and on speed, and the page's STOP stopped it. **Not done:** -0.20, +0.50, and the four
+"radio wins" stops while driving. Scott closed the bench part there: the node PCBs have arrived, and their time goes to
+building those and retiring the solderless breadboard ("things seem to be basically functional, I'm good with that").
 
-**How the service was left:** running commit `f3767b7` (deployed 18:43, last restarted 19:42), **without `--drive`**, with the new service
-file installed (the old one is kept as `/home/pi/fleet-data/hovernode-fleet.service.before-task9`).
-No `v` or `x` was sent to any node. Power 0x0 before and after.
+**So before the brain drives a wheel on the ground, or more than one wheel, the four "radio wins" tests must be run**
+(A7 step 6), best on the first PCB node. They passed in the unit tests, and two of them in the browser against the
+stand-in, but no real wheel has been stopped by the radio while the brain drove it.
 
-**After the deploy:** EFFC, LF, RF and RR live; none of them reset (boot counts unchanged). EFFC in mode ibus, enable
-off, transmitter off. LR is no longer listed: its bench chip is unplugged, and a freshly started program lists only
-chips it has seen. It was the fifth node, shown as DISCONNECTED, before the restart. The page answers, shows "Mode...",
-the "frozen stop" line and the Pi's two power buttons (not pressed), and no drive panel, as it should without `--drive`.
+**How the service was left:** **still running WITH `--drive`** (since 23 Dec 09:29), handover and enable off, waiting for
+Scott's "battery is out" before the restart without it.
 
-**Tried with the drive on (19:42, about half a minute, battery out):** Scott: "Battery is out. ... It won't be back in
-until you tell me to put it back in. Do what you can." `drive-session.sh on` restarted the real service with `--drive`:
-the log and the page say "BRAIN DRIVE IS ON for EFFC, limit 0.50 turns/s", four nodes live, none reset. EFFC's panel
-kept Start greyed out: "the node has no handover channel set (ibus_auto 0)". Start and STOP were not pressed. Then
-`off`: running again since 19:42:40 **without `--drive`**. Power 0x0 throughout.
-
-## Before the bench: one thing only Scott can do
-**EFFC's `ibus_auto` is 0** (read from the node). Scott sets it to 6 on the node's own setup page and saves.
+## How it was deployed
+22 Dec 18:43, with Scott's "battery is out", both parts, drive off. Four nodes live, none reset (LR's bench chip is
+unplugged, so a freshly started program does not list it). The old service file is kept as
+`/home/pi/fleet-data/hovernode-fleet.service.before-task9`. `drive-session.sh on` was tried at 19:42 and put back: Start
+stayed off, "the node has no handover channel set (ibus_auto 0)". On 23 Dec 09:29 it was switched on for the bench.
+Power 0x0 at every reading.
 
 ## Part A: built (commit `0c2e65b`)
 - **A1, the closed list.** `--drive` adds `v <three decimals>` within the limit, and `x`. Without it, or with
@@ -63,16 +60,36 @@ The page was also used in a real browser against a stand-in with a handover swit
 | Mode ibus to serial | reply shown, "CHANGED, NOT SAVED" |
 | Shut down, Restart | the warning shown; the (replaced) command logged once |
 
-Enable off and transmitter off were tried in the unit tests, not in the browser. **None of this is a real wheel.**
+Enable off and transmitter off were tried in the unit tests, not in the browser. **None of this table is a real wheel.**
 
-## A7, bench: step 1 done, the rest NOT DONE
-1. `ibus_auto` read: **0**. Stopped there, as the directive says: Scott sets it.
+## A7, bench, 23 Dec
+| Step | What the node said | What Scott saw |
+|---|---|---|
+| 1. `ibus_auto` | 0. Scott set it to 6 on the setup page (see "The locked setting" below); then the panel named channel 6 "manual / brain" | |
+| Dry run, battery out: handover on, off | `# handover: speed from USB v; the sticks are ignored for speed (ch6 = 2000 us): target 0 until a v arrives`, then `speed from the radio again (ch6 = 1500 us)`. No code 18: not armed | |
+| 2. Transmitter set, battery in | speed 0.00, no reset | wheel still |
+| 3. Enable on, then handover on | armed at neutral; then the `# handover:` line, `STOP (handover to USB)`, code 18, armed again; page: "the Pi (handover switch on)" | wheel still both times |
+| 4. +0.20, Start (09:42:05) | sent `v -0.200`; reply `# v -0.200 turns/s (radio handover: USB drives)` | **plus is forward**: the top of the wheel (chassis upside down) went to the rear, "driving forward as if it was on the robot" |
+| 5. STOP (09:43:20) | `x` sent, `STOP (x)`, code 1, "wheel still" 0.66 s later | stopped |
+| -0.20, +0.50 | NOT RUN | |
+| 6. Radio wins (a) to (d) | NOT RUN while driving. At standstill, handover off gave code 18 and enable off gave code 11; transmitter off was reported as link LOST | |
+| 7. Governor | +0.50 at range low was to be inside the 0.80 of that range; NOT RUN | |
 
-Steps 2 to 8 and the four "radio wins" results go here.
+**Speed at +0.20** (status read twice a second, `/home/pi/fleet-data/task09/run1.txt`, 146 readings): mean 0.17 over the
+first 10 s including the start, 0.19 after that; 135 of 146 readings within 0.15 to 0.23; dips to 0.07. Duty 2.0 to 3.3 %.
+
+**The run was meant to be 10 s and lasted 75 s.** Scott first reported it stopped, without having pressed STOP; the event
+record showed it still driving, and Code pressed STOP from a second browser page. Nothing failed. It does show that the
+page has no time limit: with the tab open and in front, a drive goes on until someone stops it.
+
+**The locked setting.** With the battery out the setup page greyed out the handover channel: "the wheel is turning (30.7
+counts/s)", while the node's `R` lines said 0.00. A nudge of the wheel by hand cleared it. Reading: the wheel had stopped
+with a sensor on the edge of a slot, and one count flickering back and forth reads as speed (the `SpeedEst` window), with
+no net movement. Not proved further. For the node side: it can block a settings change on a wheel that is standing still.
 
 ## To question
 1. **The sign.** In the handover a node takes `v` in its wire sign and does not apply `fwd_dir`. The page uses the
-   machine's sign (+ is forward) and converts: +0.20 on EFFC goes out as `v -0.200`. A7 step 4 checks it by eye.
+   machine's sign (+ is forward) and converts: +0.20 on EFFC goes out as `v -0.200`. Checked by eye in A7 step 4: right.
 2. **The speed-range switch must be at low.** A node treats a `v` under 2 % of (top speed x range share) as neutral. On
    EFFC that is 0.016 turns/s at low but 0.32 at high, so +0.20 would do nothing at high, and would start to turn the
    wheel if the switch went to low during the drive. Start refuses a target inside that band.
@@ -90,10 +107,10 @@ Steps 2 to 8 and the four "radio wins" results go here.
    print it four times a second.
 9. B3's "same confirm": I used "Battery plug out first." plus what the change means, since the Pi shut-down sentence
    does not fit a mode change.
+10. **Should a drive have a time limit?** For the bench a limit of, say, 30 s per Start would have ended the 75 s run.
+11. **Was channel 6 saved to flash on EFFC?** The node uses it, but it has not restarted since, so this is not shown.
 
-## In the morning (battery still out: Scott puts it in only when told)
-1. Scott, on EFFC: hold BOOT about 3 seconds and let go (held for 10 seconds, it resets the setup password). Join the
-   node's HoverNode Wi-Fi, open http://192.168.4.1, Advanced, FlySky iBUS, "Handover switch channel" = 6, Save. Hold
-   BOOT 3 seconds again to leave setup mode.
-2. Handover switch off, then `sh deploy/drive-session.sh on` (it restarts the service). Confirm four nodes live and
-   `ibus_auto` 6, then A7 from step 2.
+## Next, with the PCBs
+- `config/drive.json` allows one chip, EFFC. A PCB node with another chip needs its own line there before the brain can
+  drive it, and mode ibus, `ibus_auto` 6 and the receiver on that node.
+- First bench job on the first PCB node: A7 steps 4 to 7 as written, the four "radio wins" above all.
