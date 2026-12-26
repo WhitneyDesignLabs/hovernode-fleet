@@ -597,10 +597,14 @@ def build(fleet: Fleet, layouts: list[Layout], power=None):
             placed, unplaced = place(nodes, layouts)
             body.clear()
             cards, txs, recs, deads = {}, {}, {}, {}
+            kept = {d["machine"] for d in fleet.recorder.items()} if fleet.recorder is not None else set()
             with body:
                 for lay in layouts:
                     cells = placed[lay.machine]
                     if not cells:
+                        if lay.machine in kept:       # nothing attached (the robot unplugged): its recordings all the same
+                            ui.label(f"{lay.title}: no node seen since this program started").classes("text-lg font-bold")
+                            recs[lay.machine] = RecPanel(lay.machine, fleet)
                         continue
                     ui.label(lay.title).classes("text-lg font-bold")
                     deads[lay.machine] = DeadBanner()

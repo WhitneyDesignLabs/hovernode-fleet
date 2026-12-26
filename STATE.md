@@ -1,6 +1,6 @@
 # hovernode-fleet: where we are (read this first)
 
-Last updated: 2026-12-23 Phoenix, by Code (Task 9 closed early by Scott: PCBs arrived). Whoever finishes a task updates
+Last updated: 2026-12-26 Phoenix, by Code (Task 10 done; next is Task 11, the first attach to the robot). Whoever finishes a task updates
 this page in the same commit. Keep it to one page.
 
 ## What this is
@@ -10,7 +10,8 @@ four-wheel skid-steer yard robot driven directly by a FlySky radio.
 
 ## The boundary with the node project
 - The contract is one file in the node repo: `CNC-fusion-bridge/projects/hoverboard-node/NODE-INTERFACE.md`
-  (version 5, firmware v2.12b-t91, frozen for phase 1). Read-only for this project.
+  (the robot: version 7, firmware v2.14a-t104; the spare S3-02: version 5, v2.12b). Read-only for this project.
+  This program speaks 5 and 7.
 - This project never edits node firmware or that file. What we need from a node goes in
   `requests-to-node/NNN-<topic>.md` (what, why, what we do meanwhile). Scott carries it to the node session.
 - Origin of this project: `docs/handoff-brief-2026-12-17.md`.
@@ -19,7 +20,7 @@ four-wheel skid-steer yard robot driven directly by a FlySky radio.
 1. Scott tells chat the goal. Chat writes `handoff/taskNN_to_code.md`.
 2. Scott tells Code "run task NN".
 3. Code writes `handoff/taskNN_from_code.md` and commits. Chat reads it from disk.
-Next task number: **10** (Task 9 is closed; four safety tests carried over, below). One active task at a time.
+Next task number: **11** (Task 10 is done; four safety tests of Task 9 still carried over, below). One active task at a time.
 
 ## Standing rules for Code (in every directive)
 - A chime from the PC whenever it starts waiting on Scott, with one line saying what it waits for. No timed waits.
@@ -56,7 +57,7 @@ Chosen 17 Dec: our own Python core (`hovernode_fleet/`, pyserial), NiceGUI page 
 install, 75 MB, 18 % of one core with five nodes). Stand-ins in `hovernode_fleet/standin/`.
 MCP face (Task 6): `faces/fleet_mcp.py`, stdio server `hovernode-fleet` on Scott's PC (C:\Python314, mcp 2.3),
 reading JSON routes `/api/fleet/*` on the service (`hovernode_fleet/api.py`). Tools: fleet_status, node_events,
-transmitter, pi_health, identify (gone with --read-only). No tool can move a wheel or takes a raw line.
+transmitter, pi_health, usb_ports, recordings (Task 10), identify (gone with --read-only). No tool can move a wheel or takes a raw line.
 Register with `tools/REGISTER-FLEET-MCP.bat`, app fully quit.
 Start: `.venv/bin/python -m hovernode_fleet [--standins config/standins.json] [--read-only] [--event-log FILE]`,
 page on port 8080. On the Pi it runs as `hovernode-fleet.service`.
@@ -321,3 +322,14 @@ page on port 8080. On the Pi it runs as `hovernode-fleet.service`.
   dead-encoder cross-check, the recorder, the 30 s limit, and when the Pi's under-voltage happened.
   Then Task 11: first attach to the robot, wheels up. Then Task 12: the radio-wins tests and replay.
 - The Pi's supply on the robot: Scott's LM2596 modules read "LM2596S ... -ADJ" (not the HVS part); see chat.
+
+## Task 10 done (Code, 26 Dec): interface 7, wheel check, recorder, 30 s per Start
+- Report: `handoff/task10_from_code.md`. Stand-ins only: **no real chip has been read with this code yet** (Task 11).
+- Speaks interface 5 and 7. Hang (code 22) has a mark of its own: tell the node side if one is seen.
+- Dead-encoder cross-check: `config/deadwheel.json` (5 % push, 3 s, two others turning, or the node's own stall stop). It
+  stops and blocks any brain drive on that machine; it sends nothing to a wheel the radio drives.
+- Recordings: `/home/pi/fleet-data/recordings/`, about 15 MB an hour, stop by themselves after 2 h. Page and MCP tool
+  `recordings` (the tool shows after the Claude app is restarted). Replay is not built; the report says what it lacks.
+- One Start of the brain drive ends after 30 s (`config/drive.json`).
+- The Pi's power flag 0x50000 is one 7 s dip, 24 Dec 15:48:29, with no chip attached; cause not provable from the logs.
+- Service restarted 26 Dec 15:30:36 at `4e6d5c5` without `--drive`, after Scott's "nothing plugged in".
