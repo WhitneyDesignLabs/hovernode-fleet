@@ -3,9 +3,9 @@
 26 Dec 2026. All four parts are built and tested **against stand-ins and recorded lines only. No real chip has been read
 with this code**: that is Task 11.
 
-**How the service was left:** restarted 26 Dec 15:30:36 after Scott's "No, nothing" to "is anything with a battery plugged
-into the Pi?", commit `4e6d5c5`, **WITHOUT `--drive`**, nothing on the Pi's USB. The Pi itself was not restarted. One small
-page change came after that restart (recordings are listed even when no node is attached); see "Left open".
+**How the service was left:** running commit `4945a0c` **WITHOUT `--drive`** since 26 Dec 15:39:02, nothing on the Pi's USB.
+Restarted twice (15:30:36 and 15:39:02, the second for a small page change: recordings are listed even when no node is
+attached), each time after Scott said nothing with a battery was plugged into the Pi. The Pi itself was not restarted.
 
 **Tests:** PC 505 passed, 2 skipped (Linux-only). Pi 507 passed, 0 skipped (in parts; 22 of them not again after the last test-only edit), from a copy in a test folder, service
 untouched, folder removed (the first run there failed 7 recorder tests: `/tmp` on the Pi has under 1 GB, and the recorder
@@ -99,7 +99,5 @@ keeps the old rule until all four are checked, and reply 008 says boards 2 to 4 
 8. **Request 005 still stands** (a node's own echoed reply can be read as a speed). Handover switch off, as the rules say.
 
 ## Left open
-- The page change made after the restart needs one more service restart. Without it, recordings are listed on the page only
-  after a node of that machine has been seen; the MCP tool lists them always.
 - Still owed before the brain drives on the ground: the four "radio wins" stops on a real wheel.
 - Task 11 should look at: the first real `id` with version 7, the stop lists read whole, no `stop=22` at the port open.

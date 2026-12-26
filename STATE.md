@@ -332,4 +332,4 @@ page on port 8080. On the Pi it runs as `hovernode-fleet.service`.
   `recordings` (the tool shows after the Claude app is restarted). Replay is not built; the report says what it lacks.
 - One Start of the brain drive ends after 30 s (`config/drive.json`).
 - The Pi's power flag 0x50000 is one 7 s dip, 24 Dec 15:48:29, with no chip attached; cause not provable from the logs.
-- Service restarted 26 Dec 15:30:36 at `4e6d5c5` without `--drive`, after Scott's "nothing plugged in".
+- Service running `4945a0c` without `--drive` since 26 Dec 15:39:02, restarted after Scott's "still nothing" plugged in.
