@@ -3,9 +3,10 @@ them against the stand-ins. Never a raw node line: the `#` line shown is the one
 from __future__ import annotations
 
 from . import transmitter
-from .protocol import SUPPORTED_IFACE
-from .words import (FROZEN_MARK, ago, clock, counters, facts, fmt, frozen_stops, label, port_text,
-                    state_word)
+from .protocol import IFACE_WORDS
+from .recorder import hms, size_words
+from .words import (FROZEN_MARK, ago, clock, counters, facts, fmt, frozen_stops, hang_mark, label, port_text,
+                    state_word, stop_list_head, stop_list_lines)
 
 EVENTS_MAX = 50          # what the program keeps per node in memory (node.EVENTS_KEPT)
 
@@ -41,8 +42,12 @@ def resolve(nodes: list[dict], key: str) -> dict:
 
 def marks(n: dict) -> list[str]:
     out = []
+    if n.get("dead"):
+        out.append(n["dead"]["text"])
+    if n.get("hang_at"):
+        out.append(f"{hang_mark(n)} ({n['hang_text']})")
     if n.get("iface_ok") is False:
-        out.append(f"INTERFACE {n.get('iface')} NOT SUPPORTED (this program speaks {SUPPORTED_IFACE})")
+        out.append(f"INTERFACE {n.get('iface')} NOT SUPPORTED (this program speaks {IFACE_WORDS})")
     if n.get("restarted_recently"):
         out.append(f"RESTARTED ({n.get('restart_why')})")
     if n.get("standin"):
@@ -99,8 +104,11 @@ def fleet_status(nodes: list[dict], wall: float, read_only: bool) -> str:
     if not nodes:
         return "No node seen yet. Nothing is attached to the brain's USB (and no stand-in is configured)."
     live = sum(1 for n in nodes if n.get("connected") and not n.get("stale"))
-    head = (f"{len(nodes)} node(s), {live} live · this program speaks interface {SUPPORTED_IFACE} · "
+    head = (f"{len(nodes)} node(s), {live} live · this program speaks interface {IFACE_WORDS} · "
             f"{'read-only' if read_only else 'configure on (page only)'} · at {clock(wall)}")
+    for n in nodes:
+        if n.get("dead"):
+            head += f"\n{n.get('machine') or '(no machine)'} WARNING: {n['dead']['text']}"
     order = {"LF": 0, "RF": 1, "LR": 2, "RR": 3}
     nodes = sorted(nodes, key=lambda n: (n.get("machine") or "", order.get(n.get("position") or "", 9), n["chip"]))
     return head + "\n\n" + "\n\n".join(node_block(n, wall) for n in nodes)
@@ -110,11 +118,51 @@ def node_events(nodes: list[dict], key: str, count: int) -> str:
     n = resolve(nodes, key)
     count = max(1, min(int(count), EVENTS_MAX))
     evs = (n.get("events") or [])[-count:]
+    kept = f"\n{stop_list_head(n)}\n" + "\n".join(f"  {ln}" for ln in stop_list_lines(n))
     if not evs:
-        return f"{label(n)} ({n['chip']}): no events yet."
+        return f"{label(n)} ({n['chip']}): no events yet." + kept
     return (f"{label(n)} ({n['chip']}): last {len(evs)} event(s), oldest first "
             f"(the program keeps {EVENTS_MAX} per node in memory; all go to the event log file)\n" +
-            "\n".join(f"{clock(t)} {text}" for t, text in evs))
+            "\n".join(f"{clock(t)} {text}" for t, text in evs) + kept)
+
+
+# --------------------------------------------------------------------------------------------- recordings
+def recordings_text(items: list[dict]) -> str:
+    if not items:
+        return "No recordings yet. A recording is started and stopped on the page, per machine."
+    lines = [f"{len(items)} recording(s), newest first (length, size):"]
+    for d in items:
+        t = "length not known" if d.get("seconds") is None else hms(d["seconds"])
+        tail = ("  RUNNING NOW" if d["running"] else "" if d["whole"] else "  (no end line: cut off, the lines up to "
+                "there are good)" if not d.get("error") else f"  (NOT READABLE: {d['error']})")
+        lines.append(f"{d['name']}  {t}  {size_words(d['bytes'])}{tail}")
+    return "\n".join(lines)
+
+
+def recording_text(s: dict) -> str:
+    h = s["header"]
+    how = (f"ended: {s['why']}" if s["why"] else "running now" if s["running"] else "no end line: cut off (power?)")
+    lines = [f"{s['name']}: {h['machine']}, started {h['started']}, {hms(s['seconds'])}, {size_words(s['bytes'])}, {how}",
+             f"  recorded by the fleet program at {h['program']}" +
+             (f" · {s['lost']} LINES LOST (the card was too slow)" if s.get("lost") else "")]
+    info = {}
+    for nd in h["nodes"]:
+        info[nd["n"]] = f"fw {nd['fw'] or '-'}, interface {nd['iface'] or '-'}, mode {nd['mode'] or '-'}"
+    stops = marks = 0
+    for n, d in sorted(s["nodes"].items(), key=lambda kv: (WHEEL_ORDER.get(kv[0], 9), kv[0])):
+        lines.append(f"{n}: top speed {d['top']:+.2f} turns/s ({'machine sign' if d['sign_known'] else 'wire sign'}, average "
+                     f"over an R line) · {len(d['stops'])} stop(s) · {d['R']} R and {d['C']} C lines, longest gap "
+                     f"{d['gap_s']:.1f} s · {info.get(n, 'joined while recording')}")
+        stops += len(d["stops"])
+        marks += len(d["marks"])
+        lines += [f"    {t:.1f} s: stop: {text}" for t, text in d["stops"][:12]]
+        if len(d["stops"]) > 12:
+            lines.append(f"    ... and {len(d['stops']) - 12} more")
+        lines += [f"    {t:.1f} s: DEAD-ENCODER MARK: {text}" for t, text in d["marks"][:12]]
+        if d["hangs"]:
+            lines.append(f"    HANG seen {d['hangs']} time(s): tell the node side")
+    lines.insert(2, f"  {stops} stop(s), {marks} dead-encoder mark(s) in all")
+    return "\n".join(lines)
 
 
 def transmitter_text(nodes: list[dict]) -> str:

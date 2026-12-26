@@ -14,8 +14,10 @@ import sys
 from pathlib import Path
 
 from . import layout
+from .deadwheel import Rule, RuleError, load_rule
 from .drive import DriveConfigError, load_config
 from .fleet import Fleet, Found, load_standins, scan_standins_pty, scan_usb
+from .recorder import Recorder, program_commit
 
 
 def main(argv=None):
@@ -43,6 +45,11 @@ def main(argv=None):
                     help="allow the page to drive the chips in --drive-config through the radio's handover switch "
                          "(off by default; off with --read-only)")
     ap.add_argument("--drive-config", metavar="FILE", default="config/drive.json")
+    ap.add_argument("--dead-wheel-config", metavar="FILE", default="config/deadwheel.json",
+                    help="the numbers of the dead-encoder cross-check")
+    ap.add_argument("--recordings", metavar="DIR",
+                    help="where recordings of a drive go (default: a folder `recordings` beside --event-log; with "
+                         "neither, recording is not offered)")
     a = ap.parse_args(argv)
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s", stream=sys.stdout)
@@ -69,10 +76,19 @@ def main(argv=None):
     elif a.drive:
         try:
             drive = load_config(a.drive_config)
-            logging.warning("BRAIN DRIVE IS ON for %s, limit %.2f turns/s", ", ".join(sorted(drive.chips)), drive.limit)
+            logging.warning("BRAIN DRIVE IS ON for %s, limit %.2f turns/s, %g s for one Start",
+                            ", ".join(sorted(drive.chips)), drive.limit, drive.seconds)
         except DriveConfigError as e:       # the page still runs; nothing can be driven
             logging.error("BRAIN DRIVE STAYS OFF: %s", e)
-    fleet = Fleet(scanners, read_only=a.read_only, event_log=a.event_log, port_names=port_names, drive=drive)
+    try:
+        rule = load_rule(a.dead_wheel_config)
+    except RuleError as e:                  # a bad file never switches the warning off
+        rule = Rule()
+        logging.error("WHEEL CHECK RUNS ON ITS BUILT-IN NUMBERS: %s", e)
+    folder = a.recordings or (Path(a.event_log).parent / "recordings" if a.event_log else None)
+    recorder = Recorder(folder, program_commit()) if folder else None
+    fleet = Fleet(scanners, read_only=a.read_only, event_log=a.event_log, port_names=port_names, drive=drive, rule=rule,
+                  recorder=recorder)
     fleet.start()
     if a.stats_log:
         from .stats import StatsLogger

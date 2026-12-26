@@ -297,3 +297,27 @@ page on port 8080. On the Pi it runs as `hovernode-fleet.service`.
   **OFF since 23 Dec 09:52**, battery out.
 - S3-02 (EFFC) is on the Pi's LR port, on the left-rear wheel, receiver on it, `ibus_auto` 6.
 - For chat: the harness feeds the Pi from battery 1, which cannot fit "batteries in last" (report, "To question" 7).
+
+## Handover from the node side read; the robot drives; the fleet program is two interface versions behind (chat, 26 Dec 14:50)
+- Read `CNC-fusion-bridge/projects/hoverboard-node/replies-to-fleet/reply-008-handover-2026-12-26.md` (and
+  `reply-006-update-2026-12-23.md` exists; not yet read by chat). The node side is parked.
+- skid4 drove laps of the house on 26 Dec under the transmitter: four v1D boards, each with its own buck, chips
+  S3-01 LF, S3-03 RF, S3-04 LR, S3-05 RR on **v2.14a-t104, interface 7**, mode ibus, `speed_max 2`, cap 30,
+  `ibus_frozen_ms 0`, locked. S3-02 (EFFC) is a spare on v2.12b, unlocked: keep it off the robot.
+- **The fleet program speaks interface 5 and does not parse a node that reports another version.** It cannot
+  read the robot until it speaks 7 (NODE-INTERFACE section 15).
+- The Pi at 14:46: up 120.8 h, no chip attached, fleet program up since 23 Dec 09:52 without `--drive`.
+  **Power reads 0x50000 (under-voltage and throttling have occurred since boot)**: new since 23 Dec, cause not
+  looked at.
+- From the handover, for the fleet to build: the dead-encoder cross-check (one wheel pushed with `tps` 0 while
+  the others turn: warn and stop driving); record a drive on the Pi's clock, not `ms=`; replay is the Pi
+  commanding speeds, and in serial mode a carried wheel still latches (ask the node side before working round
+  it). Rules kept: handover switch off unless request 005's case is covered; wheels up for the first attach of
+  the Pi to buck-powered chips (008.2 not measured); tell the node side if `stop=22` is seen on a port open.
+- Still owed from Task 9 before the brain drives on the ground: the four "radio wins" stops on a real wheel,
+  and a time limit per Start.
+- Task 10: not written. Waiting for Scott's goal and order.
+- **Task 10 written (chat, 26 Dec 15:05): `handoff/task10_to_code.md`.** No bench: interface 7, the
+  dead-encoder cross-check, the recorder, the 30 s limit, and when the Pi's under-voltage happened.
+  Then Task 11: first attach to the robot, wheels up. Then Task 12: the radio-wins tests and replay.
+- The Pi's supply on the robot: Scott's LM2596 modules read "LM2596S ... -ADJ" (not the HVS part); see chat.

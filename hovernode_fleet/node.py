@@ -15,8 +15,8 @@ from collections import deque
 from dataclasses import dataclass, field
 
 from . import protocol
-from .drive import BEAT_MAX_S, SEND_EVERY_S, Drive, DriveRefused, blocked, switch_on
-from .protocol import (Parser, RX_BAD, RefusedLine, STOP_LINE, build_line, cfg_set_text, fault_words, rx_text, stop_words, v_line)
+from .drive import BEAT_MAX_S, SEND_EVERY_S, START_LIMIT_S, Drive, DriveRefused, blocked, switch_on
+from .protocol import (Parser, RUNAWAY_PART, RX_BAD, RefusedLine, STOP_LINE, build_line, cfg_set_text, fault_words, rx_text, stop_words, v_line)
 from .transport import LineSplitter, Transport, TransportClosed
 
 L_FRESH_S = 1.0          # with no L line for this long, speed comes from the R line
@@ -35,6 +35,12 @@ EVENTS_KEPT = 50
 
 # What the core reads at attach and after every restart: identity, then the settings for placing and labelling.
 ATTACH_READS = ("id",) + tuple(f"cfg get {k}" for k in protocol.CFG_READ_KEYS)
+V7_READS = tuple(f"cfg get {k}" for k in protocol.CFG_READ_KEYS_V7)      # asked once `id` has said version 7
+# The stop list (version 7) is asked for after the settings and after every new stop, but only from a wheel at rest: 17
+# lines at once are work for the node's main loop, and nothing is worth that while it drives.
+STOPS_AFTER_S = 1.0      # this long after a stop: the node has written it to its flash by then
+STOPS_TRIES = 3          # a list that came torn is asked for again this often, then left until the next stop
+WATCHDOG_RESETS = ("WDT", "INT_WDT", "TASK_WDT", "PANIC")
 
 
 def _cfg_value(key: str, v: str):
@@ -46,7 +52,7 @@ def _cfg_value(key: str, v: str):
             return int(f) if f == int(f) else v
         except ValueError:
             return v
-    if key in ("speed_max", "range_lo", "range_mid"):
+    if key in ("speed_max", "range_lo", "range_mid") + protocol.CFG_READ_KEYS_V7:
         try:
             return float(v)
         except ValueError:
@@ -110,6 +116,8 @@ class NodeState:
     l_loop: str | None = None
     l_tg: float | None = None
     l_v: float | None = None
+    l_u: float | None = None                  # the push now, signed %
+    l_p: int | None = None                    # the encoder's count (as pos= on the R line)
     l_at: float | None = None
 
     # from C lines (radio mode)
@@ -117,6 +125,15 @@ class NodeState:
     c_rx: str | None = None
     c_ms: int | None = None
     c_at: float | None = None
+
+    # the stop list kept in the chip (version 7), newest first, as last read whole; None: not read
+    stop_list: list | None = None
+    stop_list_at: float | None = None         # wall time of that reading
+    stop_total: int | None = None             # stops since the chip's list began
+    stop_start: int | None = None             # this start of the chip, counted through power-offs
+    hang_at: float | None = None              # wall time a hang (stop code 22) was last seen; until the operator clears it
+    hang_text: str = ""
+    dead: dict | None = None                  # the dead-encoder mark {"at", "text"} (deadwheel.py, set by the fleet)
 
     setup_mode: bool = False                  # the node's Wi-Fi setup mode (seen from its own lines)
     unsaved: bool = False                     # a setting was changed from here and not saved since
@@ -149,10 +166,12 @@ class NodeState:
 
     # ------------------------------------------------------------------ derived values
     _last_ident: str = ""
+    _list_in: dict | None = None              # the stop list being read: its head and the items so far
+    _list_whole: bool = False                 # the last stop list read came whole
 
     @property
     def iface_ok(self) -> bool | None:
-        return None if self.iface is None else self.iface == protocol.SUPPORTED_IFACE
+        return None if self.iface is None else self.iface in protocol.SUPPORTED_IFACES
 
     def machine_factor(self) -> int | None:
         """Wire sign to the machine's sign (contract section 3): -1 if fwd_dir is F, +1 if R."""
@@ -208,6 +227,54 @@ class NodeState:
             return ["the handover switch is off now (it was on when the node attached)"]
         return []
 
+    def motion(self, now: float, max_age: float) -> tuple[int, float, float, float] | None:
+        """(encoder count, push in %, speed in turns/s, both without sign, when) from the newest L or R line;
+        None if neither is newer than max_age."""
+        l_at, r_at = self.l_at or -math.inf, self.r_at or -math.inf
+        if now - max(l_at, r_at) > max_age:
+            return None
+        if l_at > r_at and self.l_p is not None:
+            return self.l_p, abs(self.l_u), abs(self.l_v) / (self.cpr or 328), l_at
+        return self.pos, abs(self.duty), abs(self.r_tps), r_at
+
+    def at_rest(self, now: float) -> bool:
+        """The last R line is recent, and says no push, no target and no speed."""
+        return (self.r_at is not None and now - self.r_at <= 2.6 and not self.duty and not self.vt and
+                not self.r_tps and (self.l_at is None or self.l_at <= self.r_at))
+
+    def _hang(self, now: float, wall: float, how: str) -> list[str]:
+        """A hang was seen: its own mark and its own event. The same one told by several lines is one event."""
+        again = self.hang_at is not None and wall - self.hang_at < 5.0
+        after = "" if self.attached_at is None else (f", {max(0.0, now - self.attached_at):.1f} s after this program "
+                                                     f"opened its port")
+        self.hang_at = wall
+        if again:
+            return []
+        self.hang_text = f"{how}{after}"
+        return [f"HANG (stop code 22): {self.hang_text}. Tell the node side (their reply 008)"]
+
+    def _stops_read(self, now: float, wall: float) -> list[str]:
+        """The end of a stop list: keep it if it came whole. A hang or a restart under drive that this program had not
+        seen is an event; an old one (Task 103's bench tests are in these lists) is only shown in the list."""
+        got, self._list_in = self._list_in, None
+        if got is None or [e["i"] for e in got["items"]] != list(range(1, got["count"] + 1)):
+            self._list_whole = False
+            return ["the stop list came incomplete: not used"]
+        self._list_whole = True
+        known, ev = self.stop_total, []
+        for e in reversed(got["items"]):
+            if known is not None:
+                new = e["n"] > known
+            else:                           # the first reading: only what this start of the chip can have interrupted
+                new = e["boot"] == got["start"] or (e["boot"] == got["start"] - 1 and self.rst in WATCHDOG_RESETS)
+            if new and e["code"] == protocol.STOP_HANG:
+                ev += self._hang(now, wall, "in the chip's stop list")
+            elif new and e["code"] == protocol.STOP_RESTART:
+                ev.append(f"in the chip's stop list: {stop_words(protocol.STOP_RESTART)} (code 23)")
+        self.stop_list, self.stop_list_at = got["items"], wall
+        self.stop_total, self.stop_start = got["total"], got["start"]
+        return ev
+
     def commander(self) -> str:
         """Who sets this wheel's speed, in plain words."""
         if self.mode == "serial":
@@ -260,6 +327,8 @@ class NodeState:
             elif self.boot is not None and boot < self.boot:
                 restart = f"boot {self.boot} -> {boot} (power cycled?), rst={f['rst']}"
             first = self.stops is None or restart is not None
+            if int(f["stop"]) == protocol.STOP_HANG and (first or int(f["stops"]) > self.stops):
+                ev += self._hang(now, wall, "the node's program stood still with the wheel driven; it cut its speed output")
             stops, stop, flt = int(f["stops"]), int(f["stop"]), int(f["flt"])
             mode, brake, sim = f["mode"], f["brk"] == "1", f["sim"] == "1"
             src = None if f["src"] == "-" else f["src"]
@@ -305,6 +374,7 @@ class NodeState:
                 ev += self._handover_seen(src == "usb")
         elif p.kind == "L":
             self.l_loop, self.l_tg, self.l_v, self.l_at = f["loop"], float(f["tg"]), float(f["v"]), now
+            self.l_u, self.l_p = float(f["u"]), int(f["p"])
             if self.boot is not None and self.ms is not None and int(f["ms"]) < self.ms - 1000:
                 restart = f"ms went back ({self.ms} -> {f['ms']})"
                 self.ms = int(f["ms"])
@@ -322,8 +392,8 @@ class NodeState:
                 self.report_id = False
                 ev.append(f"identity: {ident}")
             self._last_ident = ident
-            if iface != protocol.SUPPORTED_IFACE and self.iface != iface:
-                ev.append(f"interface {iface}, not supported (this program speaks {protocol.SUPPORTED_IFACE}): "
+            if iface not in protocol.SUPPORTED_IFACES and self.iface != iface:
+                ev.append(f"interface {iface}, not supported (this program speaks {protocol.IFACE_WORDS}): "
                           f"its status lines are counted, not read")
             self.id_chip, self.fw, self.iface = f["chip"], f["fw"], iface
             self.name, self.machine, self.position = f["name"], f["machine"], f["position"]
@@ -346,6 +416,34 @@ class NodeState:
             self.last_reply = (wall, p.text)
             if p.kind == "saved":
                 self.unsaved = False
+        elif p.kind == "stop_logged":
+            code, fc = int(f["code"]), self.machine_factor() or 1
+            if code == protocol.STOP_HANG:
+                ev += self._hang(now, wall, "the node logged it as a stop")
+            part = RUNAWAY_PART.get(f["part"])
+            ev.append(f"STOP LOGGED n={f['n']} code={code}: {f['why']}"
+                      + (f"; fault {fault_words(int(f['flt']))}" if f["flt"] != "0" else "") + (f", {part}" if part else "")
+                      + f"; just before it: push {float(f['duty']) * fc:+.1f} %, target {float(f['vt']) * fc:+.2f}, "
+                        f"speed {float(f['v']) * fc:+.2f} turns/s")
+        elif p.kind == "stops_head":
+            self._list_in = {"count": int(f["count"]), "total": int(f["total"]), "start": int(f["start"]), "items": []}
+        elif p.kind == "stops_item":
+            if self._list_in is not None:
+                e = {k: int(f[k]) for k in ("i", "n", "boot", "ms", "code", "flt")}
+                e.update({k: float(f[k]) for k in ("duty", "vt", "v")}, mode=f["mode"], sim=f["sim"] == "1",
+                         part=f["part"], why=f["why"])
+                self._list_in["items"].append(e)
+        elif p.kind == "stops_end":
+            ev += self._stops_read(now, wall)
+        elif p.kind == "hang":
+            if f["stood"]:
+                ev += self._hang(now, wall, f"the node's program stood still for {f['stood']} ms with the wheel driven")
+            elif f["driven"] == "HANG":
+                ev += self._hang(now, wall, f"the chip restarted out of a hang with the wheel driven (reset {f['reset']})")
+            elif f["driven"]:
+                ev.append(f"the chip restarted with the wheel driven (reset {f['reset']})")
+            else:
+                ev.append("the node's program hung at speed output 0 and the chip restarted")
         if restart:
             self.restarts += 1
             self.restarted_at = now
@@ -355,6 +453,7 @@ class NodeState:
             # the speed and radio records from before the restart no longer hold
             self.l_at = None
             self.c_at = None
+            self._list_in = None
             if p.kind != "R":
                 self.r_at = None
             self.handover_check = True
@@ -371,7 +470,8 @@ class NodeLink:
 
     def __init__(self, transport: Transport, state: NodeState, clock=time.monotonic, on_event=None,
                  configure: bool = False, dead_s: float = DEAD_S, drive_limit: float | None = None,
-                 beats: dict | None = None):
+                 beats: dict | None = None, drive_seconds: float = START_LIMIT_S, drive_hold=None, on_line=None,
+                 on_settings=None):
         self.t = transport
         self.dead_s = dead_s
         self.matched = False            # a whole known line has arrived since the open: only then is anything sent
@@ -398,6 +498,12 @@ class NodeLink:
         # brain drive (Task 9). drive_limit None: this node can be sent neither `v` nor `x`, whoever asks.
         self.drive_limit = drive_limit
         self.beats = beats if beats is not None else {}   # page -> when it was last heard from (kept by the fleet)
+        self.drive_seconds = drive_seconds                # one Start drives this long at most
+        self.drive_hold = drive_hold or (lambda: None)    # the machine's own reason not to drive (the dead-encoder mark)
+        self.on_line = on_line or (lambda chip, text, now, wall: None)    # every whole R and C line (the recorder)
+        self.on_settings = on_settings or (lambda chip: None)             # identity and settings have been read
+        self.stops_want: float | None = None      # ask for the stop list from this time on; None: not wanted
+        self.stops_tries = 0
         self.dlock = threading.Lock()     # guards the three below: the page asks, the link's thread acts
         self.drive: Drive | None = None
         self.stop_asked: str | None = None
@@ -451,7 +557,7 @@ class NodeLink:
             return "this chip is not on the drive list"
         if self.need_reads:
             return "the node's settings are still being read"
-        why = blocked(self.state, now, target)
+        why = self.drive_hold() or blocked(self.state, now, target)
         if why is None and self.last_x_at is not None and self.state.r_at <= self.last_x_at + 0.1:
             why = "waiting for the node's next status line after the stop"
         return why
@@ -501,6 +607,11 @@ class NodeLink:
                 return "the node restarted"
             if st.stops != d.stops:
                 return f"the node stopped: {stop_words(st.stop)} (code {st.stop})"
+            hold = self.drive_hold()
+            if hold:
+                return hold
+            if now - d.started >= self.drive_seconds:
+                return f"the time limit of {self.drive_seconds:g} s for one Start is up"
             if now - self.beats.get(d.owner, -math.inf) > BEAT_MAX_S:
                 return "the page that started it is gone (closed, hidden or cut off)"
             if self.node_refused:
@@ -590,6 +701,9 @@ class NodeLink:
             self.pending = {"cmd": line.text, "at": now}
             self.on_event(self.state.chip, f"sent: {line.text}")
 
+    def _want_stops(self, at: float):
+        self.stops_want, self.stops_tries = at, 0
+
     def _unasked(self, what: str, p: protocol.Parsed, now: float):
         """The node said `# ? <line>`: it got a line it does not know. If this program never sent that line, it
         came from somewhere else: Linux echoing the node's own text back to it (request 005)."""
@@ -645,10 +759,22 @@ class NodeLink:
                     restarted, evs = self.state.apply(p, now)
                     if p.kind == "id":
                         self.parser.iface = self.state.iface
+                if p.kind in ("R", "C"):
+                    self.on_line(self.state.chip, text, now, time.time())
+                reading = bool(self.need_reads)
                 if p.kind == "id":
+                    if "id" in self.need_reads and self.state.iface in protocol.STOP_LIST_IFACES:
+                        self.need_reads |= set(V7_READS)
+                        self._want_stops(now)
                     self.need_reads.discard("id")
                 elif p.kind == "cfg" and not p.fields.get("set"):
                     self.need_reads.discard(f"cfg get {p.fields['key']}")
+                elif p.kind == "stops_end":
+                    self.stops_want = None if self.state._list_whole else now
+                elif p.kind == "stop_logged" or any(e.startswith("stop: ") for e in evs):
+                    self._want_stops(now + STOPS_AFTER_S)
+                if reading and not self.need_reads:
+                    self.on_settings(self.state.chip)
                 # Settings changed on the node's own page are not told to us: read them again after it was used.
                 if restarted or any(e == "setup mode off" or e.startswith("stop: settings changed") for e in evs):
                     self.need_reads = set(ATTACH_READS)
@@ -672,9 +798,16 @@ class NodeLink:
             self.asked_at = now
             with self.qlock:
                 queued = set(self.queue)
-                for line in ATTACH_READS:
+                for line in ATTACH_READS + V7_READS:
                     if line in self.need_reads and line not in queued:
                         self.queue.append(line)
+        if (self.stops_want is not None and now >= self.stops_want and not self.need_reads and self.drive is None and
+                self.state.iface in protocol.STOP_LIST_IFACES and self.state.at_rest(now)):
+            self.stops_tries += 1
+            self.stops_want = now + READ_RETRY_S if self.stops_tries <= STOPS_TRIES else None
+            if self.stops_want is not None:
+                with self.qlock:
+                    self.queue.append(protocol.STOPS_LINE)
         # One queued line at a time; a configure command waits until the previous one has its reply.
         if self.last_send_at is None or now - self.last_send_at >= SEND_GAP_S:
             with self.qlock:

@@ -27,8 +27,10 @@ def load_face(monkeypatch, fleet, clk, argv=()):
     monkeypatch.setattr(face, "LOGDIR", ROOT / "faces" / "logs-test")
     monkeypatch.setattr(face, "LOGFILE", ROOT / "faces" / "logs-test" / "fleet_mcp.log")
 
-    def fetch(path, method="GET", query=None):
+    def fetch(path, method="GET", query=None, timeout=6.0):
         q = query or {}
+        if path == "/api/fleet/recordings":
+            return api.recordings(fleet, q.get("name", ""))
         if path == "/api/fleet/status":
             return api.status(fleet)
         if path == "/api/fleet/events":
@@ -63,7 +65,7 @@ def test_fleet_status_names_every_node_in_the_page_s_words(driving, monkeypatch)
     clk, sds, fleet = driving
     face = load_face(monkeypatch, fleet, clk)
     out = face.fleet_status()
-    assert out.startswith("4 node(s), 4 live · this program speaks interface 5 · configure on (page only)")
+    assert out.startswith("4 node(s), 4 live · this program speaks interface 5 and 7 · configure on (page only)")
     for pos, chip in [("LF", "FF:FF:00:00:00:01"), ("RF", "FF:FF:00:00:00:02"), ("LR", "FF:FF:00:00:00:03"),
                       ("RR", "FF:FF:00:00:00:04")]:
         assert f"{pos}  name standin" not in out          # names come from the stand-ins: "node"
@@ -159,10 +161,10 @@ def test_tools_say_plainly_they_cannot_move_a_wheel(monkeypatch, tmp_path):
     clk, sds, fleet = standin_fleet(tmp_path)
     face = load_face(monkeypatch, fleet, clk)
     for fn in (face.fleet_status, face.node_events, face.transmitter, face.pi_health, face.usb_ports,
-               face.identify):
+               face.recordings, face.identify):
         assert "cannot move a wheel" in fn.__doc__.lower().replace("\n", " ").replace("    ", " "), fn.__name__
-    for name in ("fleet_status", "node_events", "transmitter", "pi_health", "usb_ports", "identify"):
-        assert all(p in ("node", "n") for p in __import__("inspect").signature(getattr(face, name)).parameters)
+    for name in ("fleet_status", "node_events", "transmitter", "pi_health", "usb_ports", "recordings", "identify"):
+        assert all(p in ("node", "n", "name") for p in __import__("inspect").signature(getattr(face, name)).parameters)
 
 
 def test_the_password_never_reaches_a_tool(tmp_path, monkeypatch):

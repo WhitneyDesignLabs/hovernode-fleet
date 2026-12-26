@@ -72,11 +72,12 @@ def test_allowed_lines_end_in_one_lf(cmd):
 
 
 def test_the_reads_are_exactly_the_directive_s_list():
-    assert ALLOWED_LINES == {"id"} | {f"cfg get {k}" for k in (
+    assert ALLOWED_LINES == {"id", "stops"} | {f"cfg get {k}" for k in (
         "cpr", "name", "machine", "position", "side", "fwd_dir", "mode", "speed_max", "unlock", "ibus_thr",
         "ibus_steer", "ibus_enable", "ibus_range", "ibus_auto", "range_lo", "range_mid",
         "ibus_brake", "ibus_sw_on_us",                         # these two: Task 6 Part B
-        "ibus_frozen_ms")}                                     # Task 9 B4
+        "ibus_frozen_ms",                                      # Task 9 B4
+        "cap", "kp", "ki", "kv", "d0", "sgp", "sgv", "sgd")}   # Task 10: asked of a version 7 node only
     assert "cfg get wifi_pass" not in ALLOWED_LINES
 
 
@@ -248,7 +249,7 @@ def test_other_lines_counted_by_kind_not_parsed():
     for line, first in [("# stop (x)", "# stop"), ("# ? bogus", "# ?"), ("ESP-ROM:esp32s3-20210327", "(ROM banner)"),
                         ("# cfg get: foo is not a setting", "# cfg"), ("# BOOT held 3 s", "# BOOT held"),
                         ('# cfg set: usage cfg set <key> <value> ("" for an empty text)', "# cfg"),
-                        ("# cfg kp=1.55", "# cfg"), ("garbage", "(unrecognised)")]:
+                        ("# cfg kpp=6.00", "# cfg"), ("garbage", "(unrecognised)")]:
         r = p.parse(line)
         assert r.kind == "other" and r.first == first and r.text is None, line
 

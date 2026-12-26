@@ -14,6 +14,13 @@ refused with the switch off, dropped while not armed, held to top speed x range 
 stops coming; a switch change is a safe start with code 18. Its transmitter is then the four fields `tx_*`, which a
 test or tools/task09_standin_page.py moves.
 
+With iface=7 (Task 10) it also speaks version 7 (v2.14a-t104): cap= is 13 until its radio drive arms and the saved cap
+(30) after that, `stops` prints the last 16 stops, each stop is announced with `# STOP LOGGED`, codes 20 and 21 stop
+without latching, and `hang()` acts out a program hang (code 22). Two faults of a wheel can be set from outside, in any
+version: `encoder_dead` (the wheel turns, the count stands still) and `stuck` (the wheel itself stands still).
+In both the speed loop winds its push up from the robot's own gains, and the node's stall guard (20 %, 0.05 turns/s, 1 s)
+stops it, as on the real nodes.
+
 Chip ids of stand-ins start FF:FF:, which no real chip has (a group address, never a device's MAC).
 """
 from __future__ import annotations
@@ -22,8 +29,7 @@ import math
 import random
 import re
 
-FW = "v2.12b-t91"
-IFACE = 5
+FW = {5: "v2.12b-t91", 7: "v2.14a-t104"}
 C_EVERY_MS = 500        # ibus_line_ms default
 STEER_GAIN = 0.5        # ibus_steer_gain default
 SPEED_MAX = 1.0         # speed_max default (locked)
@@ -31,6 +37,12 @@ TICK = 0.005          # simulation step, s
 TAU = 0.15            # measured speed follows the target with this time constant
 RAMP_UP, RAMP_DOWN = 1.0, 2.0   # turns/s per s, the node's radio defaults
 CAP = 13.0
+# skid4's left front as measured (node reply 008): the push of a wheel that shows no speed, and its stall guard
+KP, KI, KV, D0 = 1.14, 17.5, 3.99, 1.59
+SGP, SGV, SGD_MS = 20.0, 0.05, 1000
+STOP_TEXT = {1: "x on USB", 2: "USB watchdog", 5: "stall guard", 6: "speed loop fault", 10: "radio lost", 11: "enable off",
+             13: "settings changed", 18: "handover switch", 20: "stalled at the driving limit",
+             21: "turned backwards against the drive", 22: "program hang", 23: "chip restarted while driving"}
 
 # Scripts: (seconds, left wheel machine speed, right wheel machine speed) in turns/s, repeated.
 SCRIPTS = {
@@ -44,6 +56,8 @@ SCRIPTS = {
         (3, 0.0, 0.0),
     ],
     "idle": [(10, 0.0, 0.0)],
+    "straight": [(3, 0.0, 0.0), (20, 0.66, 0.66), (3, 0.0, 0.0)],
+    "pivot": [(3, 0.0, 0.0), (20, 0.3, -0.3), (3, 0.0, 0.0)],
 }
 
 ROM_BANNER = [
@@ -64,7 +78,9 @@ ROM_BANNER = [
 class StandIn:
     def __init__(self, chip, name="node", machine="", position="", side="left", fwd_dir="F", cpr=328,
                  script="idle", tear_every=0, clock=None, start_mid_line=False, seed=1,
-                 tear_every_s=0, restart_every_s=0, mode="ibus", settings=None):
+                 tear_every_s=0, restart_every_s=0, mode="ibus", settings=None, iface=5):
+        assert iface in FW, "the stand-in speaks versions 5 and 7"
+        self.iface, self.fw = iface, FW[iface]
         assert chip.upper().startswith("FF:FF:"), "stand-in chip ids start FF:FF: so they cannot pass for real ones"
         self.chip = chip.upper()
         assert mode in ("ibus", "serial")
@@ -73,7 +89,13 @@ class StandIn:
                     "ibus_steer": "1", "ibus_enable": "5", "ibus_range": "0", "ibus_auto": "0",
                     "range_lo": "0.33", "range_mid": "0.66", "ibus_brake": "0", "ibus_sw_on_us": "1700",
                     "ibus_frozen_ms": "3000"}
+        if iface == 7:
+            self.cfg.update({"cap": "30", "kp": str(KP), "ki": str(KI), "kv": str(KV), "d0": str(D0), "sgp": f"{SGP:g}",
+                             "sgv": f"{SGV:g}", "sgd": str(SGD_MS), "ibus_frozen_ms": "0"})
         self.cfg.update(settings or {})
+        self.stop_recs, self.stop_total, self.start_no = [], 0, 0      # the stop list: kept through a restart
+        self.encoder_dead = False            # the wheel turns, its count does not
+        self.stuck = False                   # the wheel stands still whatever the push
         self.saved = dict(self.cfg)   # what a restart loads
         # the transmitter's switches, as the receiver passes them on
         self.tx_on, self.tx_enable, self.tx_auto, self.tx_range_us = True, True, False, 1000
@@ -111,6 +133,9 @@ class StandIn:
     # ------------------------------------------------------------------ state
     def _boot(self, rst="USB", banner=True):
         self.boot += 1
+        self.start_no += 1
+        self.integral, self.push, self.stall_ms, self.true_v = 0.0, 0.0, 0, 0.0
+        self.before = (0.0, 0.0, 0.0)        # push, target, speed at the start of a step: what a stop is logged with
         if hasattr(self, "saved"):
             self.cfg = dict(self.saved)   # nothing unsaved survives a restart
         self.rst = rst
@@ -136,11 +161,11 @@ class StandIn:
         if banner:
             for ln in ROM_BANNER:
                 self._emit(ln, tearable=False)
-        self._emit(f"# BOOT node-fw-v2 {FW} esp32s3 | reset {rst} | boot {self.boot} | speed pin GPIO6 before setup "
+        self._emit(f"# BOOT node-fw-v2 {self.fw} esp32s3 | reset {rst} | boot {self.boot} | speed pin GPIO6 before setup "
                    f"drove it: LOW (0 of 64 samples high), output off, out signal 256 (plain GPIO) | driven low 8226 us "
                    f"after start | LEDC module reset", tearable=False)
         self._emit('# settings: file system LittleFS on "spiffs": 16384 of 131072 bytes used', tearable=False)
-        self._emit(f"# node-fw-v2 {FW} esp32s3 A=GPIO4 B=GPIO5 cpr={self.cpr} pcnt=ok | speed GPIO6 mode=pwm pwm 20000 "
+        self._emit(f"# node-fw-v2 {self.fw} esp32s3 A=GPIO4 B=GPIO5 cpr={self.cpr} pcnt=ok | speed GPIO6 mode=pwm pwm 20000 "
                    f"Hz 11 bits on APB 80 MHz: ok | DIR GPIO7 dir=F (driven: high=F, low=R, reads high) BRAKE GPIO8 "
                    f"driven low (off) | cap=13 ramp=10%/s watchdog=1000ms", tearable=False)
         self._emit(f"# settings: file v2 (save #6) | cpr={self.cpr} kp=1.55 ki=23.80 kv=5.45 d0=0.78 kpp=6.00 "
@@ -200,10 +225,45 @@ class StandIn:
     def armed(self):
         return self.armed_after_neutral and not self.held
 
-    def _fault(self, code, text):
+    def _count(self, code, flt=0, part="-"):
+        """One stop: the counters, and on version 7 the kept list and its line. "Enable off" at rest is not listed."""
+        self.stop_code, self.stops = code, self.stops + 1
+        duty, vt, v = self.before
+        if self.iface < 7 or (code == 11 and duty == 0 and vt == 0 and abs(v) < 0.05):
+            return
+        self.stop_total += 1
+        why = STOP_TEXT.get(code, "other")
+        self.stop_recs.insert(0, dict(n=self.stop_total, boot=self.start_no, ms=self.ms, code=code, flt=flt, duty=duty,
+                                      vt=vt, v=v, part=part, why=why, mode=self.cfg["mode"]))
+        del self.stop_recs[16:]
+        self._emit(f"# STOP LOGGED n={self.stop_total} code={code} ({why}) flt={flt} part={part} duty={duty:+.1f} "
+                   f"vt={vt:+.3f} v={v:+.3f} | t={self.ms} ms")
+
+    def _stops_cmd(self):
+        self._emit(f"# stops list n={len(self.stop_recs)} total={self.stop_total} start={self.start_no} saved=1 | newest "
+                   f"first; duty and speeds signed as on the R line")
+        for i, e in enumerate(self.stop_recs, 1):
+            self._emit(f"# stoplist i={i} n={e['n']} boot={e['boot']} ms={e['ms']} code={e['code']} flt={e['flt']} "
+                       f"duty={e['duty']:+.1f} vt={e['vt']:+.3f} v={e['v']:+.3f} mode={e['mode']} sim=0 part={e['part']} "
+                       f"why=\"{e['why']}\"")
+        self._emit("# stops end")
+
+    def hang(self, comes_back=True):
+        """A program hang with the wheel driven: it comes back by itself (code 22), or the chip restarts (rst=WDT, the
+        code only in the stop list)."""
+        self._count(22)
+        self.vt, self.v, self.held, self.armed_after_neutral, self.why = 0.0, 0.0, True, False, "program hang"
+        if comes_back:
+            self._emit("# HANG: loop() stood still for 812 ms (after \"serial\"); speed output cut 154819 us after its last "
+                       "pass (pin high in 0 of 64); stopped, safe start needed")
+        else:
+            self.out.clear()
+            self.restart("WDT")
+
+    def _fault(self, code, text, flt=0):
         """A stop of the radio drive: counted if it was armed or moving; neutral is needed again."""
         if self.armed() or abs(self.vt) > 0 or abs(self.v) > 0.005:
-            self.stop_code, self.stops = code, self.stops + 1
+            self._count(code, flt)
             self._emit(f"# drive: STOP ({text}): duty 0; throttle to neutral to re-arm | t={self.ms} ms")
         self.vt, self.held, self.armed_after_neutral, self.why = 0.0, True, False, text
         self.have_v, self.v_cmd = False, 0.0
@@ -278,12 +338,15 @@ class StandIn:
             return
         if c == "id":
             cf = self.cfg
-            self._emit(f'# id chip={self.chip} fw={FW} iface={IFACE} name="{cf["name"]}" machine="{cf["machine"]}" '
+            self._emit(f'# id chip={self.chip} fw={self.fw} iface={self.iface} name="{cf["name"]}" machine="{cf["machine"]}" '
                        f'position="{cf["position"]}" side={cf["side"]} fwd_dir={cf["fwd_dir"]} mode={cf["mode"]} '
                        f'unlock={int(cf["unlock"] == "true")}', crlf=True)
             return
         if c.startswith("v ") and self.cfg["mode"] == "ibus":
             self._v(c)
+            return
+        if c == "stops" and self.iface >= 7:
+            self._stops_cmd()
             return
         if c == "identify":
             self.identify_until = self.ms + 10_000
@@ -332,7 +395,7 @@ class StandIn:
             else:
                 if val != self.cfg["mode"]:
                     if self.cfg["mode"] == "ibus" and self.armed():
-                        self.stop_code, self.stops = 13, self.stops + 1
+                        self._count(13)
                     self.cfg["mode"], self.src, self.next_c = val, "radio", self.ms + C_EVERY_MS
                     self.held, self.armed_after_neutral, self.why = True, False, "settings changed"
                     self._emit("# input mode ibus: serial motion commands refused; safe start (throttle to neutral to "
@@ -354,7 +417,7 @@ class StandIn:
 
     def _stop(self, code, why):
         if abs(self.vt) > 0 or abs(self.v) > 0.005:
-            self.stop_code, self.stops = code, self.stops + 1
+            self._count(code)
         self.vt = 0.0
         self.held = True
         self.have_v, self.v_cmd = False, 0.0
@@ -376,7 +439,7 @@ class StandIn:
         dt = max(1, self.ms - self.last_r_ms)
         cps = (self.pos - self.last_r_pos) * 1000.0 / dt
         self.last_r_ms, self.last_r_pos = self.ms, self.pos
-        duty = 0.0 if abs(self.v) < 0.005 else min(CAP, 0.95 + abs(self.v * self.cpr) / 36.0)
+        duty = self._duty()
         edges = int(abs(self.pos)) // 2
         d = "50" if abs(cps) > 0.5 else "-"
         dirc = "R" if self.vt > 0 or (self.vt == 0 and self.v > 0) else "F"
@@ -390,10 +453,42 @@ class StandIn:
                     f"rxsame={same} src={self.src}")
         else:
             tail = f" vt={vt:+.3f} en=- arm=- ph=- rx=- rxsame=- src=-"
-        self._emit(f"R ms={self.ms} duty={duty:.1f} tgt=0.0 cap={CAP:.1f} pos={int(self.pos)} cps={cps:.0f} "
+        self._emit(f"R ms={self.ms} duty={duty:.1f} tgt=0.0 cap={self.cap():.1f} pos={int(self.pos)} cps={cps:.0f} "
                    f"tps={cps / self.cpr:.2f} | A e={edges} d={d} | B e={edges} d={d} | out=pwm-ok rst={self.rst} "
                    f"boot={self.boot} dir={dirc} brk={brk} in={self.cfg['mode']} sim=0 flt=0 stop={self.stop_code} "
                    f"stops={self.stops}{tail}")
+
+    def cap(self):
+        """The limit in force: on version 7 the saved cap while a radio drive is armed, else 13."""
+        if self.iface >= 7 and self.cfg["mode"] == "ibus" and self.armed():
+            return float(self.cfg["cap"])
+        return CAP
+
+    def _duty(self):
+        """The push now, % without its sign: wound up on a wheel that shows no speed, else a toy's."""
+        if self.encoder_dead or self.stuck:
+            return abs(self.push)
+        return 0.0 if abs(self.v) < 0.005 else min(CAP, 0.95 + abs(self.v * self.cpr) / 36.0)
+
+    def _blind_step(self):
+        """One step of a wheel whose count stands still: its loop winds up, and the node's own stall guard ends it."""
+        e = abs(self.vt)
+        if not e:
+            self.integral = self.push = 0.0
+            self.stall_ms = 0
+        else:
+            self.integral = min(self.cap(), self.integral + KI * e * TICK)
+            self.push = math.copysign(min(self.cap(), D0 + KV * e + KP * e + self.integral), self.vt)
+            self.stall_ms = self.stall_ms + TICK * 1000 if abs(self.push) > SGP else 0
+        free = max(0.0, (abs(self.push) - D0) / KV)
+        self.true_v = 0.0 if self.stuck else math.copysign(free, self.vt)
+        self.v = 0.0
+        if self.stall_ms >= SGD_MS:
+            self._emit(f"# STALL GUARD: duty {abs(self.push):.1f} % above {SGP:.1f} with speed 0.000 turns/s under {SGV:.2f} "
+                       f"for {SGD_MS} ms: duty 0, ready again with the throttle at neutral")
+            self._fault(5, "stall guard")
+            self.integral = self.push = 0.0
+            self.stall_ms = 0
 
     def _rx(self):
         if not self.link_ok and self.ms - self.last_frame_ms > 200:
@@ -407,6 +502,8 @@ class StandIn:
         vc, tc = self.v * self.cpr, self.vt * self.cpr
         w = 0 if abs(vc) < 1 else min(400, 1000.0 / abs(vc) * 4)
         u = math.copysign(min(CAP, 0.95 + abs(vc) / 36.0), vc) if abs(vc) >= 1 else 0.0
+        if self.encoder_dead or self.stuck:
+            u = self.push
         dirc = "R" if vc > 0 else "F"
         self._emit(f"L {self.ms} v tg={tc:.1f} v={vc:.1f} w={w:.0f} p={int(self.pos)} pe=0.0 u={u:+.2f} "
                    f"I={u * 0.1:+.2f} {dirc} fl=-")
@@ -430,6 +527,8 @@ class StandIn:
             if self.t0 is None:
                 self.t0 = self.t_sim
             self.ms = int(round((self.t_sim - self.t0) * 1000))
+            self.before = (math.copysign(self._duty(), self.push or self.vt or self.v) if self._duty() else 0.0, self.vt,
+                           self.v)
             mt = self.t_sim - self.t_start          # the machine's time: one transmitter for every stand-in
             if self.cfg["mode"] == "ibus":
                 self._radio()
@@ -455,6 +554,8 @@ class StandIn:
             self.vt += max(-rate * TICK, min(rate * TICK, ask - self.vt))
             was_moving = abs(self.v) >= 0.003      # the step that crosses 0.003 still counts as moving
             self.v += (self.vt - self.v) * (TICK / TAU)
+            if self.encoder_dead or self.stuck:
+                self._blind_step()
             if abs(self.vt) == 0 and abs(self.v) < 0.003:
                 if was_moving:
                     self.brake_until = self.ms + 500   # brake_mode stop: 500 ms once still

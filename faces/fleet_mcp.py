@@ -49,7 +49,10 @@ INSTRUCTIONS = (
     "that runs on the Pi, in the same words as its web page (http://192.168.1.14:8080): fleet_status for every node, "
     "node_events for one node's recent events, transmitter for the radio as the nodes see it, pi_health for the Pi's "
     "power and the program's memory, usb_ports for what the Pi's USB sees in each wheel's port (use it when a chip "
-    "is plugged in but not on the page). identify flashes one node's LED white for 10 s so Scott can see which board it "
+    "is plugged in but not on the page), recordings for the drives recorded on the page (a list, or a summary of one). If a "
+    "wheel is marked 'pushed but no counts', tell Scott plainly: enable OFF before anyone lifts the robot or reaches near "
+    "that wheel. If a HANG is marked, tell Scott to tell the node side. identify flashes one node's LED white for 10 s so "
+    "Scott can see which board it "
     "is. NO TOOL HERE CAN MOVE A WHEEL, change a setting or send a raw line. Names, machine, position and saving stay "
     "on the page. Speeds use the machine sign (+ is forward for the machine). 'link ok' means radio frames are "
     "changing, not that someone is driving. If pi_health shows under-voltage, tell Scott plainly.")
@@ -76,12 +79,12 @@ def _log(text: str) -> None:
         pass
 
 
-def fetch(path: str, method: str = "GET", query: dict | None = None) -> dict:
+def fetch(path: str, method: str = "GET", query: dict | None = None, timeout: float = TIMEOUT_S) -> dict:
     """One request to the fleet program. Returns its {"ok", "text"} answer, or an error text."""
     url = URL + path + ("?" + urllib.parse.urlencode(query) if query else "")
     req = urllib.request.Request(url, method=method, data=b"" if method == "POST" else None)
     try:
-        with urllib.request.urlopen(req, timeout=TIMEOUT_S) as r:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
             return json.loads(r.read().decode("utf-8"))
     except urllib.error.HTTPError as e:
         try:
@@ -127,8 +130,8 @@ def fleet_status() -> str:
 @server.tool()
 @logged
 def node_events(node: str, n: int = 20) -> str:
-    """Read-only. The last n events (1..50) of one node, oldest first: attached, detached, restarted, identity,
-    stops, faults, mode, brake, who is commanding, radio link, dropped lines, and anything sent to it and its
+    """Read-only. The last n events (1..50) of one node, oldest first, then the last 16 stops kept in the chip itself
+    (firmware v2.14a and later): attached, detached, restarted, identity, stops, faults, mode, brake, who is commanding, radio link, dropped lines, and anything sent to it and its
     replies. node = position (LF), name, chip id, or the chip id's last four hex digits (BD30). Cannot move a
     wheel or change anything."""
     return _text(fetch("/api/fleet/events", query={"node": node, "n": n}))
@@ -162,6 +165,16 @@ def usb_ports() -> str:
     error. Also any Espressif chip outside the four ports, and the USB host controller's timeouts since boot.
     Use it when a chip is plugged in but not on the page. Cannot move a wheel or change anything."""
     return _text(fetch("/api/fleet/usb_ports"))
+
+
+@server.tool()
+@logged
+def recordings(name: str = "") -> str:
+    """Read-only. Drives recorded on the Pi. With no name: every recording with its length and size, newest first. With a
+    name from that list: a summary of that one: duration, top speed per wheel (machine sign), stops with their times,
+    any dead-encoder mark, line counts and the longest gap. Recording is started and stopped on the page, not here.
+    Cannot move a wheel or change anything."""
+    return _text(fetch("/api/fleet/recordings", query={"name": name} if name else None, timeout=60.0))
 
 
 @logged

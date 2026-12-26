@@ -1,0 +1,17 @@
+{
+  "_note": "The dead-encoder cross-check (Task 10 Part B, hovernode_fleet/deadwheel.py). A wheel that is pushed and shows no counts while others of its machine turn gets a red mark. One node cannot tell 'no encoder' from 'stuck'; the fleet can see that the others turn. Figures: node logs of 25 and 26 Dec 2026 (v2.12b to v2.14a) and the node side's reply 008.",
+  "push_pct": 5.0,
+  "_push_pct": "Push (duty) from which a wheel counts as pushed. About three times the friction offset d0 (1.3 to 1.6 % on skid4). Healthy wheels that had not started yet stood at up to 2.0 %; a carried wheel was pushed 2 to 4 %. A wheel without counts passes 5 % within about 1.5 s at any real target, because its speed loop winds up.",
+  "seconds": 3.0,
+  "_seconds": "Pushed this long in all since its last counts, while the others turn. Real healthy wheels held or stuck and then freed: up to 2.05 s (LF held by hand, 26 Dec). Time adds up over several short pushes and starts again as soon as the wheel shows counts. Push while the others stand still is not counted.",
+  "node_gave_up": true,
+  "_node_gave_up": "Also mark the wheel when its own node stops it for a stall (stop code 5 or 20) and it had shown no counts. Needed: at 0.57 turns/s the LF node gave up after 2.95 s, before 3 s were over, and the push is then 0, so the timer alone would never fire at that speed or faster. On the floor on v2.14a no healthy wheel had such a stop (node Task 105).",
+  "counts_alive": 4,
+  "_counts_alive": "Encoder counts of travel that start the time again (328 a turn, so 4 is about 4 degrees). Not 1: a sensor on a slot edge, or one dead sensor of the two, flickers by 1 or 2 counts and tps can then read 0.01 on a dead wheel.",
+  "counts_clear": 33,
+  "_counts_clear": "Counts of travel that take a mark away by themselves: a tenth of a turn, so a knock does not clear it.",
+  "others_turning": 2,
+  "_others_turning": "How many other wheels of the machine must be turning (Task 10 directive).",
+  "turning_turns_s": 0.05,
+  "_turning_turns_s": "Speed from which another wheel counts as turning: the node's own stall guard number (sgv)."
+}

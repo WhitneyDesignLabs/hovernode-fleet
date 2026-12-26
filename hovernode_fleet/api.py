@@ -4,12 +4,14 @@ Every route answers {"ok": bool, "text": str}: short texts in the page's words (
 raw node line. Reads, plus Identify. Nothing here can move a wheel, also not with --drive: the only thing it can send a node is `identify`
 (flash the LED for 10 s), and with --read-only not even that.
 
-  GET  /api/fleet/info                     {"read_only": bool, "iface": 5, ...}
+  GET  /api/fleet/info                     {"read_only": bool, "ifaces": [5, 7], ...}
   GET  /api/fleet/status
   GET  /api/fleet/events?node=LF&n=20
   GET  /api/fleet/transmitter
   GET  /api/fleet/pi_health
   GET  /api/fleet/usb_ports
+  GET  /api/fleet/recordings               the list; ?name=... a summary of one
+  GET  /api/fleet/recordings/<name>        the file itself
   POST /api/fleet/identify?node=LF         (refused with --read-only)
 """
 from __future__ import annotations
@@ -19,7 +21,8 @@ import time
 
 from . import report, usbview
 from .fleet import Fleet
-from .protocol import SUPPORTED_IFACE
+from .protocol import IFACE_WORDS, SUPPORTED_IFACES
+from .recorder import RecordError
 
 STARTED = time.time()
 IDENTIFY_WAIT_S = 2.0      # how long to wait for the node's own reply before answering
@@ -69,9 +72,9 @@ def read_health() -> dict:
 def info(fleet: Fleet) -> dict:
     drive = ("brain drive off" if not fleet.drive else
              f"BRAIN DRIVE ON for {len(fleet.drive.chips)} chip(s), limit {fleet.drive.limit:.2f} turns/s (page only)")
-    return {"ok": True, "read_only": fleet.read_only, "iface": SUPPORTED_IFACE, "nodes": len(fleet.nodes),
+    return {"ok": True, "read_only": fleet.read_only, "ifaces": list(SUPPORTED_IFACES), "nodes": len(fleet.nodes),
             "drive": bool(fleet.drive),
-            "text": f"fleet program: {len(fleet.nodes)} node(s) seen, interface {SUPPORTED_IFACE}, "
+            "text": f"fleet program: {len(fleet.nodes)} node(s) seen, interface {IFACE_WORDS}, "
                     f"{'read-only' if fleet.read_only else 'configure on (page only)'}, {drive}"}
 
 
@@ -99,6 +102,17 @@ def usb_ports(fleet: Fleet, look=usbview.look) -> dict:
         return {"ok": False, "text": "no port layout loaded (config/ports.json)"}
     return {"ok": True, "text": report.usb_ports_text(look(fleet.port_names), fleet.snapshot(), fleet.port_names,
                                                       time.time())}
+
+
+def recordings(fleet: Fleet, name: str = "") -> dict:
+    if fleet.recorder is None:
+        return {"ok": False, "text": "this program was started with no folder for recordings"}
+    try:
+        if name:
+            return {"ok": True, "text": report.recording_text(fleet.recorder.summary(name))}
+        return {"ok": True, "text": report.recordings_text(fleet.recorder.items())}
+    except (RecordError, OSError, ValueError, KeyError) as e:
+        return {"ok": False, "text": f"{e}"}
 
 
 def identify(fleet: Fleet, node: str, wait_s: float = IDENTIFY_WAIT_S, sleep=time.sleep) -> dict:
@@ -133,7 +147,7 @@ def identify(fleet: Fleet, node: str, wait_s: float = IDENTIFY_WAIT_S, sleep=tim
 
 # ------------------------------------------------------------------------------------- routes on NiceGUI's app
 def register(app, fleet: Fleet) -> None:
-    from fastapi.responses import JSONResponse
+    from fastapi.responses import FileResponse, JSONResponse
 
     def answer(d: dict) -> JSONResponse:
         return JSONResponse(d, status_code=200 if d.get("ok") else 400)
@@ -161,6 +175,22 @@ def register(app, fleet: Fleet) -> None:
     @app.get("/api/fleet/usb_ports")
     def _usb_ports():
         return answer(usb_ports(fleet))
+
+    @app.get("/api/fleet/recordings")
+    def _recordings(name: str = ""):
+        return answer(recordings(fleet, name))
+
+    @app.get("/api/fleet/recordings/{name}")
+    def _recording_file(name: str):
+        try:
+            if fleet.recorder is None:
+                raise RecordError("no recordings here")
+            path = fleet.recorder.path(name)
+            if fleet.recorder.running(name):
+                raise RecordError("still being recorded: stop it first")
+        except RecordError as e:
+            return answer({"ok": False, "text": str(e)})
+        return FileResponse(path, media_type="application/x-ndjson", filename=name)
 
     if not fleet.read_only:
         @app.post("/api/fleet/identify")

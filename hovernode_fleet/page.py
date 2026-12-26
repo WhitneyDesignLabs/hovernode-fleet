@@ -1,8 +1,9 @@
 """The page: every node laid out like its machine, front at the top, updated ten times a second.
 
 Per node: speed and target, who is commanding, the radio link in the contract's sense, the drive state, the last
-stop with its age, the node's last `#` line, its recent events, and (unless --read-only) Identify, the three text
-settings and a Save that asks first. Per machine: one transmitter panel from the nodes' C lines.
+stop with its age, the stops kept in the chip (firmware v2.14a), the node's last `#` line, its recent events, and (unless --read-only) Identify, the three text
+settings and a Save that asks first. Per machine: one transmitter panel from the nodes' C lines, a recorder (it only
+listens), and a red banner when a wheel is pushed but shows no counts (deadwheel.py).
 With --drive, a chip on config/drive.json also has a "Brain drive" panel (Task 9); the page that presses Start must
 keep being heard from (BEAT_JS), or the drive stops.
 Plain and readable from across a bench. NiceGUI.
@@ -19,14 +20,17 @@ from . import pipower, transmitter
 from .drive import DriveRefused
 from .fleet import Fleet
 from .layout import Layout, place
-from .protocol import SUPPORTED_IFACE, RefusedLine, text_problem
-from .words import FROZEN_MARK, ago, clock, counters, facts, fmt, frozen_stops, label
+from .protocol import IFACE_WORDS, RefusedLine, text_problem
+from .recorder import RecordError, hms, size_words
+from .words import (FROZEN_MARK, ago, clock, counters, facts, fmt, frozen_stops, hang_mark, label, stop_list_head,
+                    stop_list_lines)
 
 log = logging.getLogger("hovernode_fleet")
 
 PX_PER_TURN = 90         # how far the tread stripes move per wheel turn
 UPDATE_S = 0.1
 EVENTS_ON_CARD = 4
+RECORDINGS_SHOWN = 12
 
 # The dead-man: the browser itself says "still here" five times a second while its tab can be seen. A closed tab, a
 # hidden tab, a sleeping laptop or a cut network all fall silent, and the drive this page started stops within 1 s.
@@ -77,6 +81,13 @@ body { background:#f4f4f2; }
 .hn-drive .t { font-weight:800; font-size:1.05rem; } .hn-drive .who { font-weight:700; }
 .hn-drive .num { font-size:1.15rem; font-weight:700; font-variant-numeric:tabular-nums; }
 .hn-drive .law { font-size:.9rem; font-weight:700; color:#c62828; }
+.hn-dead { background:#c62828; color:#fff; font-weight:800; font-size:1.15rem; border-radius:8px; padding:8px 12px; }
+.hn-dead div { overflow-wrap:anywhere; }
+.hn-card.dead { border:4px solid #c62828; }
+.hn-rec { background:#fff; border:2px solid #90a4ae; border-radius:10px; padding:8px 10px; }
+.hn-rec.on { border-color:#c62828; } .hn-rec table { font-size:.9rem; font-variant-numeric:tabular-nums; }
+.hn-rec td { padding:1px 12px 1px 0; } .hn-rec a { color:#0d47a1; text-decoration:underline; }
+.b-dead, .b-hang { background:#c62828; font-size:.95rem !important; }
 .b-frozen { background:#8d6e00; }
 .b-handover { background:#d50000; font-size:.95rem !important; }
 .hn-foot { font-size:.85rem; color:#555; }
@@ -106,6 +117,8 @@ class DrivePanel:
                 ui.button("STOP", on_click=self.stop).props("no-caps color=red-9 size=xl").classes("grow")
             self.why = ui.label("").classes("hn-small")
             self.nums = ui.label("").classes("num")
+            ui.label(f"One Start drives for {fleet.drive.seconds:g} s at most, then the program stops the wheel."
+                     ).classes("hn-small")
             ui.label("The transmitter always wins: enable switch off, or the handover switch off, stops the Pi."
                      ).classes("law")
 
@@ -146,7 +159,8 @@ class DrivePanel:
             self.last["ready"] = ready
             self.go.set_enabled(ready)
         mine = "this page" if d["owner"] == self.page else "another page"
-        self._set(self.why, f"DRIVING at {d['target']:+.2f} turns/s, started from {mine}" if on else
+        self._set(self.why, f"DRIVING at {d['target']:+.2f} turns/s, started from {mine}. "
+                  f"Stops by itself in {d['left']:.0f} s" if on else
                   ("Ready: set a target, then Start" if ready else f"Start is off: {d['blocked']}"))
         sp = n["speed"]
         self._set(self.nums, f"node's speed {fmt(sp['machine'])} · node's target {fmt(sp['target_machine'])} turns/s")
@@ -186,7 +200,16 @@ class NodeCard:
             self.events = ui.html("", sanitize=False).classes("hn-events")
             with ui.expansion("all events (last 50)").classes("w-full text-sm"):
                 self.allevents = ui.html("", sanitize=False).classes("hn-events")
+            with ui.expansion("stops kept in the chip").classes("w-full text-sm") as self.stopbox:
+                self.stoplist = ui.html("", sanitize=False).classes("hn-events")
             self.small = ui.label("").classes("hn-small")
+            with ui.row().classes("gap-2 mt-1"):
+                self.clear_dead = ui.button("Clear the wheel mark", on_click=lambda: fleet.clear_mark(chip, "dead")).props(
+                    "dense no-caps color=red-9")
+                self.clear_hang = ui.button("Clear the hang mark", on_click=lambda: fleet.clear_mark(chip, "hang")).props(
+                    "dense no-caps outline color=red-9")
+            self.clear_dead.set_visibility(False)
+            self.clear_hang.set_visibility(False)
             if not fleet.read_only:
                 with ui.row().classes("gap-2 mt-1"):
                     ui.button("Identify", on_click=self.identify).props("dense no-caps outline")
@@ -304,6 +327,15 @@ class NodeCard:
             self.drive.update(n)
 
         badges = []
+        for key, on, btn in (("m_dead", bool(n.get("dead")), self.clear_dead), ("m_hang", bool(n.get("hang_at")),
+                                                                                self.clear_hang)):
+            if self.last.get(key, False) != on:
+                self.last[key] = on
+                btn.set_visibility(on)
+        if n.get("dead"):
+            badges.append((n["dead"]["text"], "b-dead"))
+        if n.get("hang_at"):
+            badges.append((f"{hang_mark(n)} ({n['hang_text']})", "b-hang"))
         if n.get("handover_at_attach"):
             badges.append(("HANDOVER SWITCH WAS ON AT PLUG-IN: SWITCH IT OFF", "b-handover"))
         if not n["connected"] and n.get("attach_error"):
@@ -313,7 +345,7 @@ class NodeCard:
         elif n["stale"]:
             badges.append((f"STALE {n['age']:.0f} s" if n["age"] is not None else "STALE", "b-stale"))
         if n["iface_ok"] is False:
-            badges.append((f"INTERFACE {n['iface']}, NOT SUPPORTED (this program speaks {SUPPORTED_IFACE})", "b-iface"))
+            badges.append((f"INTERFACE {n['iface']}, NOT SUPPORTED (this program speaks {IFACE_WORDS})", "b-iface"))
         if n["restarted_recently"]:
             badges.append((f"RESTARTED ({n['restart_why']})", "b-restart"))
         if n["standin"]:
@@ -340,7 +372,7 @@ class NodeCard:
                 for text, cls in badges:
                     ui.label(text).classes(f"hn-badge {cls}")
         self._cls("card", self.card, "hn-card" + (" stale" if n["stale"] else "") +
-                  (" restarted" if n["restarted_recently"] else ""))
+                  (" restarted" if n["restarted_recently"] else "") + (" dead" if n.get("dead") else ""))
 
         # The tread is seen from above: its stripes move the way the machine goes (up the page = forward).
         if m is not None and not n["stale"]:
@@ -376,7 +408,80 @@ class NodeCard:
             rows = [f"<div>{clock(t)} {html.escape(text)}</div>" for t, text in reversed(evs)]
             self.events.set_content("".join(rows[:EVENTS_ON_CARD]) or "<div>(no events yet)</div>")
             self.allevents.set_content("".join(rows) or "<div>(none)</div>")
+        sig = (n.get("iface"), n.get("stop_list_at"), n.get("fwd_dir"))
+        if self.last.get("slsig") != sig:
+            self.last["slsig"] = sig
+            self.stopbox.set_text(stop_list_head(n))
+            self.stoplist.set_content("".join(f"<div>{html.escape(ln)}</div>" for ln in stop_list_lines(n)))
         self._set("small", self.small, counters(n))
+
+
+class RecPanel:
+    """Record a drive of one machine: Start, Stop, and the files. The Pi only listens."""
+
+    def __init__(self, machine: str, fleet: Fleet):
+        self.machine, self.fleet, self.last = machine, fleet, {}
+        with ui.element("div").classes("hn-rec w-full") as self.box:
+            with ui.row().classes("items-center gap-3"):
+                self.btn = ui.button("Record", on_click=self.press).props("no-caps color=red-9")
+                self.now = ui.label("").classes("font-bold")
+            with ui.expansion("recordings").classes("w-full text-sm") as self.fold:
+                self.files = ui.html("", sanitize=False)
+
+    def press(self):
+        try:
+            if self.fleet.recorder.view(self.machine):
+                self.fleet.record_stop(self.machine)
+            else:
+                self.fleet.record_start(self.machine)
+        except (RecordError, LookupError) as e:
+            ui.notify(f"Recording: {e}", type="warning", multi_line=True)
+
+    def update(self):
+        rec = self.fleet.recorder
+        v = rec.view(self.machine)
+        text = (f"RECORDING {hms(v['seconds'])} · {size_words(v['bytes'])}" +
+                (f" · {v['lost']} LINES LOST" if v["lost"] else "") if v else
+                f"Not recording. A recording stops by itself after {rec.limit_s / 3600:g} h or {rec.limit_bytes / 1e6:g} MB.")
+        if self.last.get("text") != text:
+            self.last["text"] = text
+            self.now.set_text(text)
+        if self.last.get("on") != bool(v):
+            self.last["on"] = bool(v)
+            self.btn.set_text("Stop recording" if v else "Record")
+            self.box.classes(replace="hn-rec w-full on" if v else "hn-rec w-full")
+        if self.last.get("version") != rec.version:
+            self.last["version"] = rec.version
+            items = [d for d in rec.items() if d["machine"] in (self.machine, "?")]
+            self.fold.set_text(f"recordings ({len(items)})")
+            rows = []
+            for d in items[:RECORDINGS_SHOWN]:
+                e = html.escape(d["name"])
+                t = "-" if d.get("seconds") is None else hms(d["seconds"])
+                get = "running" if d["running"] else f"<a href='/api/fleet/recordings/{e}' download>download</a>"
+                note = "" if d["whole"] or d["running"] else "cut off (no end line)"
+                size = "" if d["running"] else size_words(d["bytes"])
+                rows.append(f"<tr><td>{e}</td><td>{'' if d['running'] else t}</td><td>{size}</td><td>{get}</td>"
+                            f"<td>{note}</td></tr>")
+            more = (f"<div>and {len(items) - RECORDINGS_SHOWN} older, in {html.escape(str(rec.folder))}</div>"
+                    if len(items) > RECORDINGS_SHOWN else "")
+            self.files.set_content(f"<table>{''.join(rows)}</table>{more}" if rows else "none yet")
+
+
+class DeadBanner:
+    """The machine's red banner: every wheel of it that is pushed but shows no counts."""
+
+    def __init__(self):
+        self.el = ui.html("", sanitize=False).classes("hn-dead w-full")
+        self.el.set_visibility(False)
+        self.last = ""
+
+    def update(self, nodes: list[dict]):
+        body = "".join(f"<div>{html.escape(n['dead']['text'])}</div>" for n in nodes if n.get("dead"))
+        if body != self.last:
+            self.last = body
+            self.el.set_content(body)
+            self.el.set_visibility(bool(body))
 
 
 class TxPanel:
@@ -434,7 +539,7 @@ def drive_words(fleet: Fleet) -> str:
     if not fleet.drive:
         return "this program sends no motion commands"
     chips = ", ".join(sorted(c.replace(":", "")[-4:] for c in fleet.drive.chips)) or "no chip"
-    return f"BRAIN DRIVE IS ON for {chips}, limit {fleet.drive.limit:.2f} turns/s"
+    return f"BRAIN DRIVE IS ON for {chips}, limit {fleet.drive.limit:.2f} turns/s, {fleet.drive.seconds:g} s for one Start"
 
 
 def power_ask(action: str, power):
@@ -485,19 +590,22 @@ def build(fleet: Fleet, layouts: list[Layout], power=None):
                     ui.button("Restart the Pi…", on_click=lambda: power_ask("restart", power)).props(
                         "dense no-caps outline color=red-9")
             foot = ui.label("").classes("hn-foot")
-        state = {"sig": None, "cards": {}, "tx": {}, "t": time.monotonic(), "n": 0, "busy": 0.0, "worst": 0.0,
+        state = {"sig": None, "cards": {}, "tx": {}, "rec": {}, "dead": {}, "t": time.monotonic(), "n": 0, "busy": 0.0, "worst": 0.0,
                  "since": time.monotonic(), "foot": None}
 
         def rebuild(nodes):
             placed, unplaced = place(nodes, layouts)
             body.clear()
-            cards, txs = {}, {}
+            cards, txs, recs, deads = {}, {}, {}, {}
             with body:
                 for lay in layouts:
                     cells = placed[lay.machine]
                     if not cells:
                         continue
                     ui.label(lay.title).classes("text-lg font-bold")
+                    deads[lay.machine] = DeadBanner()
+                    if fleet.recorder is not None:
+                        recs[lay.machine] = RecPanel(lay.machine, fleet)
                     txs[lay.machine] = TxPanel()
                     ui.label("▲ FRONT ▲").classes("hn-front w-full")
                     grid = ui.element("div").classes("hn-machine w-full").style(
@@ -517,7 +625,7 @@ def build(fleet: Fleet, layouts: list[Layout], power=None):
                             cards[n["chip"]] = NodeCard(n["chip"], fleet, client.id)
                 if not nodes:
                     ui.label("No nodes found yet.").classes("text-lg")
-            state["cards"], state["tx"] = cards, txs
+            state["cards"], state["tx"], state["rec"], state["dead"] = cards, txs, recs, deads
 
         def tick():
             now = time.monotonic()
@@ -534,10 +642,14 @@ def build(fleet: Fleet, layouts: list[Layout], power=None):
                     card.update(n, dt, wall)
             for machine, tx in state["tx"].items():
                 tx.update([n for n in nodes if n.get("machine") == machine], now)
+            for machine, banner in state["dead"].items():
+                banner.update([n for n in nodes if n.get("machine") == machine])
+            for rec in state["rec"].values():
+                rec.update()
             browsers = sum(1 for c in Client.instances.values() if c.has_socket_connection)
             fleet.browsers = browsers
             ft = (f"{browsers} browser{'s' if browsers != 1 else ''} connected · {len(nodes)} node"
-                  f"{'s' if len(nodes) != 1 else ''} · interface version {SUPPORTED_IFACE} · "
+                  f"{'s' if len(nodes) != 1 else ''} · interface versions {IFACE_WORDS} · "
                   f"{'read-only' if fleet.read_only else 'configure on'}")
             if ft != state["foot"]:
                 state["foot"] = ft

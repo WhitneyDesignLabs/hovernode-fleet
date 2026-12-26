@@ -1,4 +1,5 @@
-"""The node's USB text protocol, as far as the fleet program uses it (NODE-INTERFACE.md version 5, v2.12b-t91).
+"""The node's USB text protocol, as far as the fleet program uses it (NODE-INTERFACE.md version 5, v2.12b-t91, and
+version 7, v2.14a-t104).
 
 Two jobs, and nothing else:
 - read: classify each incoming line and parse it against its *full* pattern;
@@ -11,7 +12,12 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
-SUPPORTED_IFACE = 5      # the interface version this core speaks; a node reporting another one is not parsed further
+# The interface versions this core speaks; a node reporting another one is counted, not parsed further. 5: the spare
+# (S3-02, v2.12b). 7: the four skid4 chips (v2.14a). Not 6: v2.13 was on the four chips for a morning (26 Dec 2026) and
+# no chip has it now. Not 8 (v2.15): on hold, on no chip.
+SUPPORTED_IFACES = (5, 7)
+IFACE_WORDS = " and ".join(str(v) for v in SUPPORTED_IFACES)
+STOP_LIST_IFACES = frozenset({7})      # the versions that know `stops`
 
 # --------------------------------------------------------------------------------------------------- writing
 # The closed list. No `k`, no duty and no position command can be built at all. A speed (`v`) and a stop (`x`) can be
@@ -21,7 +27,12 @@ SUPPORTED_IFACE = 5      # the interface version this core speaks; a node report
 CFG_READ_KEYS = ("cpr", "name", "machine", "position", "side", "fwd_dir", "mode", "speed_max", "unlock",
                  "ibus_thr", "ibus_steer", "ibus_enable", "ibus_range", "ibus_auto", "range_lo", "range_mid",
                  "ibus_brake", "ibus_sw_on_us", "ibus_frozen_ms")
-READ_LINES = frozenset({"id"} | {f"cfg get {k}" for k in CFG_READ_KEYS})
+# Also read from a version 7 node: the saved push limit, the gains and the stall guard's numbers.
+CFG_READ_KEYS_V7 = ("cap", "kp", "ki", "kv", "d0", "sgp", "sgv", "sgd")
+# `stops` prints the last 16 stops. A plain read in the source too (v2.14a node-fw-v2.ino handleLine): answered before
+# anything that can refuse, stop or change the drive; it does not feed the watchdog; stopListCmd only prints.
+STOPS_LINE = "stops"
+READ_LINES = frozenset({"id", STOPS_LINE} | {f"cfg get {k}" for k in CFG_READ_KEYS + CFG_READ_KEYS_V7})
 ALLOWED_LINES = READ_LINES        # the reads; what a --read-only program can send
 
 # Configure (off with --read-only): Identify, the three text settings, mode serial or ibus, and save (the page asks for
@@ -118,13 +129,15 @@ def build_line(cmd: str, configure: bool = False, drive_limit: float | None = No
 # --------------------------------------------------------------------------------------------------- reading
 NUM = r"-?\d+(?:\.\d+)?"
 SNUM = r"[+-]?\d+(?:\.\d+)?"
+S1, S3 = r"[+-]\d+\.\d", r"[+-]\d+\.\d{3}"        # %+.1f and %+.3f
 CHIP = r"[0-9A-F]{2}(?::[0-9A-F]{2}){5}"
 PH_WORDS = ("idle", "run", "brake-rev", "stop-brake", "hold", "brake-held", "fault-brake")
 RX_WORDS = ("none", "lost", "frozen", "same", "ok")
 _PH = "|".join(re.escape(w) for w in PH_WORDS)
 _RX = "|".join(RX_WORDS)
 
-# Full-line patterns, from the firmware's printf formats (node-fw-v2.ino, v2_cfg.ino, src/nodeiface.h, v2.12b-t91).
+# Full-line patterns, from the firmware's printf formats (node-fw-v2.ino, v2_cfg.ino, src/nodeiface.h, v2.12b-t91; the
+# version 7 lines from v2.14a-t104: v2_stops.ino, src/stoplist.h).
 PATTERNS = {
     # R ms=%lu duty=%.1f tgt=%.1f cap=%.1f pos=%d cps=%.0f tps=%.2f | A e=%lu d=%s | B e=%lu d=%s | out=%s rst=%s
     #   boot=%lu dir=%c brk=%d in=%s sim=%d flt=%d stop=%d stops=%lu
@@ -167,6 +180,24 @@ PATTERNS = {
     # # BOOT %s %s | reset %s | boot %lu | speed pin ...
     "boot": re.compile(
         r"^# BOOT (?P<fw>\S+) (?P<build>\S+) (?P<chiptype>\S+) \| reset (?P<reset>\S+) \| boot (?P<boot>\d+) \| .+$"),
+    # version 7: one line when a stop is counted, and the list `stops` prints
+    "stop_logged": re.compile(
+        rf"^# STOP LOGGED n=(?P<n>\d+) code=(?P<code>\d+) \((?P<why>[^()]*)\) flt=(?P<flt>\d+) part=(?P<part>[A-C-])"
+        rf" duty=(?P<duty>{S1}) vt=(?P<vt>{S3}) v=(?P<v>{S3}) \| t=(?P<ms>\d+) ms$"),
+    "stops_head": re.compile(
+        r"^# stops list n=(?P<count>\d+) total=(?P<total>\d+) start=(?P<start>\d+) saved=(?P<saved>[01])"
+        r" \| newest first; duty and speeds signed as on the R line$"),
+    "stops_item": re.compile(
+        rf"^# stoplist i=(?P<i>\d+) n=(?P<n>\d+) boot=(?P<boot>\d+) ms=(?P<ms>\d+) code=(?P<code>\d+) flt=(?P<flt>\d+)"
+        rf" duty=(?P<duty>{S1}) vt=(?P<vt>{S3}) v=(?P<v>{S3}) mode=(?P<mode>serial|pot|ibus|\?) sim=(?P<sim>[01])"
+        rf" part=(?P<part>[A-C-]) why=\"(?P<why>[^\"]*)\"$"),
+    "stops_end": re.compile(r"^# stops end$"),
+    # version 6 and 7: the program hung (the first form: it came back by itself; the others: in the lines of a start)
+    "hang": re.compile(
+        rf"^# (?:HANG: loop\(\) stood still for (?P<stood>\d+) ms .+; stopped, safe start needed"
+        rf"|(?P<driven>HANG|RESTART) with the wheel driven: reset (?P<reset>\S+) \| duty {S1} % target {S3} speed {S3}"
+        rf" turns/s mode \d(?: \(sim\))? \| .+"
+        rf"|(?P<idle>HANG) at speed output 0: loop\(\) stood still, the chip was restarted; last part finished: .+)$"),
 }
 
 # How each kind of line starts. A line that starts like one of these but does not match its whole pattern is torn.
@@ -183,12 +214,18 @@ STARTS = (
     ("save_refused", "# cfg save "),
     ("cfg", "# cfg "),
     ("boot", "# BOOT "),
+    ("stop_logged", "# STOP LOGGED "),
+    ("stops_head", "# stops list "),
+    ("stops_item", "# stoplist "),
+    ("stops_end", "# stops end"),
+    ("hang", "# HANG"),
+    ("hang", "# RESTART with the wheel driven"),
 )
 # Kinds whose lines carry the node's data; from a node of another interface version they are counted, not parsed.
-VERSIONED_KINDS = frozenset({"R", "L", "C", "status"})
+VERSIONED_KINDS = frozenset({"R", "L", "C", "status", "stop_logged", "stops_head", "stops_item", "stops_end"})
 
 # The cfg keys whose value the fleet program reads. Any other `# cfg key=value` line is counted, not used.
-CFG_KEYS = frozenset(CFG_READ_KEYS)
+CFG_KEYS = frozenset(CFG_READ_KEYS + CFG_READ_KEYS_V7)
 
 # --- the setup password (firmware v2_wifi.ino and v2_cfg.ino) ---------------------------------------------
 # 1. "# wifi on (<by>): SETUP MODE, access point <ap>, WPA2 password <pw>, page http://..." at every start of setup
@@ -237,8 +274,14 @@ STOP_WORDS = {
     17: "the page: no heartbeat for 500 ms",
     18: "radio handover switch changed",
     19: "motor measure stopped itself on a finding",
+    20: "stalled at the driving limit (not latched: ready again with the stick at neutral)",
+    21: "turned backwards against the drive (not latched: ready again with the stick at neutral)",
+    22: "THE NODE'S PROGRAM HUNG with the wheel driven (its speed output was cut)",
+    23: "the chip restarted with the wheel driven",
     99: "unknown reason",
 }
+STOP_HANG, STOP_RESTART = 22, 23
+RUNAWAY_PART = {"A": "pushed its way", "B": "gaining speed", "C": "holding speed"}     # part= of a runaway
 PH_TEXT = {
     "idle": "idle",
     "run": "driving",
@@ -253,13 +296,13 @@ PH_TEXT = {
 def fault_words(code: int | None) -> str:
     if code is None:
         return "-"
-    return FAULT_WORDS.get(code, f"code {code} (not in contract v{SUPPORTED_IFACE})")
+    return FAULT_WORDS.get(code, f"code {code} (not in contract v{IFACE_WORDS})")
 
 
 def stop_words(code: int | None) -> str:
     if code is None:
         return "-"
-    return STOP_WORDS.get(code, f"code {code} (not in contract v{SUPPORTED_IFACE})")
+    return STOP_WORDS.get(code, f"code {code} (not in contract v{IFACE_WORDS})")
 
 
 def rx_text(rx: str | None, rxsame_ms: int | None) -> str:
@@ -286,7 +329,7 @@ RX_BAD = frozenset({"lost", "frozen", "none"})
 @dataclass
 class Parsed:
     kind: str                 # R, L, C, id, status, cfg, identify, set_refused, saved, save_refused, boot,
-    #                           other, secret, torn, unsupported
+    #                           stop_logged, stops_head, stops_item, stops_end, hang, other, secret, torn, unsupported
     fields: dict | None = None
     text: str | None = None   # the raw line, kept only for lines that matched a known safe pattern
     first: str = ""           # the first word, kept for counting lines of other kinds
@@ -353,7 +396,7 @@ class Parser:
         for kind, start in STARTS:
             if not line.startswith(start):
                 continue
-            if kind in VERSIONED_KINDS and self.iface is not None and self.iface != SUPPORTED_IFACE:
+            if kind in VERSIONED_KINDS and self.iface is not None and self.iface not in SUPPORTED_IFACES:
                 return Parsed("unsupported", first=start.strip())
             if kind == "cfg" and not _CFG_KEY_START.match(line):
                 break                               # "# cfg import: ...", usage lines: other
@@ -361,8 +404,8 @@ class Parser:
             if not m:
                 return Parsed("torn", first=start.strip(), torn_kind=kind)
             f = m.groupdict()
-            if kind == "id" and f["iface"] == str(SUPPORTED_IFACE) and f["unlock"] is None:
-                return Parsed("torn", first=start.strip(), torn_kind=kind)   # version 5 always ends in unlock=
+            if kind == "id" and int(f["iface"]) in SUPPORTED_IFACES and f["unlock"] is None:
+                return Parsed("torn", first=start.strip(), torn_kind=kind)   # version 5 and 7 always end in unlock=
             if kind == "cfg":
                 if f["value"].endswith(" (in use; cfg save to keep)"):
                     f["value"] = f["value"][: -len(" (in use; cfg save to keep)")]

@@ -23,6 +23,8 @@ BEAT_MAX_S = 1.0         # the page that started the drive must have been heard 
 C_MAX_S = 1.6            # a C line comes every 0.5 s: three missed is a node gone quiet
 R_MAX_S = 2.6            # an R line comes at least every 2 s
 NEUTRAL = 0.02           # the node takes a command under this share of (top speed x range share) as neutral
+START_LIMIT_S = 30.0     # one Start drives this long at most, unless config/drive.json says otherwise (Task 10)
+START_LIMIT_MAX_S = 300.0
 CONFIG_LIMIT_MAX = 3.0   # no config may ask for more: nothing above 3 turns/s has been tuned (contract section 13)
 
 
@@ -38,6 +40,7 @@ class DriveRefused(RuntimeError):
 class DriveConfig:
     chips: frozenset
     limit: float             # turns/s, magnitude
+    seconds: float = START_LIMIT_S     # one Start drives this long at most
 
     def limit_for(self, chip: str) -> float | None:
         """The limit for this chip, or None: it may not be driven."""
@@ -55,9 +58,12 @@ def load_config(path: str | Path) -> DriveConfig:
     lim, chips = d.get("limit_turns_s"), d.get("chips")
     if isinstance(lim, bool) or not isinstance(lim, (int, float)) or not 0 < lim <= CONFIG_LIMIT_MAX:
         raise DriveConfigError(f"{path}: limit_turns_s must be above 0 and at most {CONFIG_LIMIT_MAX:g}")
+    sec = d.get("start_limit_s", START_LIMIT_S)
+    if isinstance(sec, bool) or not isinstance(sec, (int, float)) or not 1 <= sec <= START_LIMIT_MAX_S:
+        raise DriveConfigError(f"{path}: start_limit_s must be 1 to {START_LIMIT_MAX_S:g} seconds")
     if not isinstance(chips, list) or not all(isinstance(c, str) and re.fullmatch(CHIP, c.upper()) for c in chips):
         raise DriveConfigError(f"{path}: chips must be a list of whole chip ids (AA:BB:CC:DD:EE:FF)")
-    return DriveConfig(frozenset(c.upper() for c in chips), float(lim))
+    return DriveConfig(frozenset(c.upper() for c in chips), float(lim), float(sec))
 
 
 @dataclass

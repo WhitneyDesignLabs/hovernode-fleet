@@ -9,13 +9,16 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable
 
-from .drive import DriveConfig
+from .deadwheel import Rule, Watch
+from .drive import DriveConfig, START_LIMIT_S
 from .node import NodeLink, NodeState
+from .recorder import DEAD_EVENT, Recorder
 from .transport import SerialTransport, Transport, by_id_path
 
 log = logging.getLogger("hovernode_fleet")
 
 NODE_VID, NODE_PID = 0x303A, 0x1001   # Espressif's own USB serial; the same on every node
+WATCH_EVERY_S = 0.1                    # the dead-encoder cross-check looks this often
 RETRY_MAX_S = 30.0                     # a chip that keeps failing to attach is tried at least this often
 
 
@@ -65,7 +68,8 @@ class Fleet:
 
     def __init__(self, scanners: list[Callable[[], list[Found]]], clock=time.monotonic, scan_every=1.0,
                  read_only: bool = False, event_log: str | Path | None = None, port_names: dict | None = None,
-                 dead_s: float | None = None, drive: DriveConfig | None = None):
+                 dead_s: float | None = None, drive: DriveConfig | None = None, rule: Rule | None = None,
+                 recorder: Recorder | None = None):
         self.scanners = scanners
         self.clock = clock
         self.scan_every = scan_every
@@ -74,6 +78,10 @@ class Fleet:
         self.port_names = dict(port_names or {})   # USB port -> the wheel it is for, by Scott's layout
         self.dead_s = dead_s                       # None: node.DEAD_S
         self.drive = None if read_only else drive  # None: no speed can be sent to any node (no --drive)
+        self.watch = Watch(rule)                   # the dead-encoder cross-check (deadwheel.py)
+        self.recorder = recorder                   # None: no folder to record into
+        if recorder is not None:
+            recorder.on_end = self._machine_event
         self.beats: dict[str, float] = {}          # page -> when its browser was last heard from (the dead-man)
         self.retry_at: dict[str, float] = {}       # chip -> when a chip that failed to attach is tried again
         self.last_error: dict[str, str] = {}       # chip -> the last attach error written as an event
@@ -95,6 +103,8 @@ class Fleet:
             if st is not None:
                 st.events.append((t, text))
         log.info("%s %s", chip, text)
+        if self.recorder is not None and st is not None:
+            self.recorder.event(st, text, t)
         if self.event_log is not None:
             rec = {"time": time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(t)) + f".{int(t * 1000) % 1000:03d}",
                    "unix": round(t, 3), "chip": chip,
@@ -104,6 +114,68 @@ class Fleet:
                     f.write(json.dumps(rec) + "\n")
             except OSError as e:
                 log.warning("event log: %s", e)
+
+    # ------------------------------------------------------------------ the dead-encoder cross-check
+    def watch_once(self):
+        """One look at every wheel (deadwheel.py). A mark ends any brain drive on that machine through drive_hold():
+        each driving link asks it at its next step (within about 50 ms) and sends its own x. A wheel the radio drives
+        is sent nothing: a warning is all the fleet can do there."""
+        for chip, what, text in self.watch.step(self.clock(), list(self.nodes.values())):
+            st = self.nodes[chip]
+            if what == "mark":
+                st.dead = {"at": time.time(), "text": text}
+                self.event(chip, DEAD_EVENT + text)
+            else:
+                st.dead = None
+                self.event(chip, f"{DEAD_EVENT}mark cleared: {text}")
+
+    def machine_hold(self, chip: str) -> str | None:
+        """Why no wheel of this node's machine may be driven by the brain: a dead-encoder mark on any of them."""
+        st = self.nodes.get(chip)
+        if st is None or not st.machine:
+            return None
+        for o in list(self.nodes.values()):
+            if o.machine == st.machine and o.dead:
+                return f"{st.machine} has a wheel mark ({o.dead['text'].split(':')[0]}: pushed but no counts)"
+        return None
+
+    def clear_mark(self, chip: str, which: str):
+        """The operator clears a mark on the page: "dead" (the cross-check) or "hang". Sends nothing to the node."""
+        st = self.nodes.get(chip)
+        if st is None:
+            return
+        if which == "dead" and st.dead:
+            st.dead = None
+            self.watch.forget(chip)
+            self.event(chip, f"{DEAD_EVENT}mark cleared by the operator on the page")
+        elif which == "hang" and st.hang_at:
+            st.hang_at, st.hang_text = None, ""
+            self.event(chip, "hang mark cleared by the operator on the page")
+
+    # ------------------------------------------------------------------ recording (listens only)
+    def _machine_event(self, machine: str, text: str):
+        """An event of a machine rather than of one node: in the log and the event file under the machine's name."""
+        self.event(machine, text)
+
+    def record_start(self, machine: str) -> str:
+        if self.recorder is None:
+            raise LookupError("this program was started with no folder for recordings")
+        name = self.recorder.start(machine, list(self.nodes.values()))
+        self._machine_event(machine, f"recording {name} started")
+        return name
+
+    def record_stop(self, machine: str):
+        if self.recorder is None:
+            raise LookupError("this program was started with no folder for recordings")
+        self.recorder.stop(machine)
+
+    def _line(self, chip: str, text: str, now: float, wall: float):
+        if self.recorder is not None:
+            self.recorder.line(self.nodes[chip], text, now, wall)
+
+    def _settings(self, chip: str):
+        if self.recorder is not None:
+            self.recorder.node(self.nodes[chip])
 
     # ------------------------------------------------------------------ what the page may ask of a node
     def _link(self, chip: str) -> NodeLink:
@@ -155,7 +227,9 @@ class Fleet:
             return None
         link = self.links.get(chip)
         d = link.drive if link else None
-        return {"limit": limit, "target": d.target if d else None, "owner": d.owner if d else None,
+        return {"limit": limit, "seconds": self.drive.seconds,
+                "left": max(0.0, self.drive.seconds - (now - d.started)) if d else None,
+                "target": d.target if d else None, "owner": d.owner if d else None,
                 "blocked": link.drive_blocked(now) if link else "the node is not attached"}
 
     def scan_once(self):
@@ -205,7 +279,9 @@ class Fleet:
             st.port = f.port
         kw = {} if self.dead_s is None else {"dead_s": self.dead_s}
         link = NodeLink(f.make_transport(), st, clock=self.clock, on_event=self.event,
-                        configure=not self.read_only, drive_limit=self.drive_limit(chip), beats=self.beats, **kw)
+                        configure=not self.read_only, drive_limit=self.drive_limit(chip), beats=self.beats,
+                        drive_seconds=self.drive.seconds if self.drive else START_LIMIT_S,
+                        drive_hold=lambda: self.machine_hold(chip), on_line=self._line, on_settings=self._settings, **kw)
         self.links[chip] = link
         link.start(open_first=True)
 
@@ -242,6 +318,15 @@ class Fleet:
     def start(self):
         self.thread = threading.Thread(target=self._run, name="fleet-scan", daemon=True)
         self.thread.start()
+        self.watcher = threading.Thread(target=self._watch, name="fleet-watch", daemon=True)
+        self.watcher.start()
+
+    def _watch(self):
+        while not self._stop.wait(WATCH_EVERY_S):
+            try:
+                self.watch_once()
+            except Exception:  # noqa: BLE001  (a warning must not die of one odd reading)
+                log.exception("the wheel cross-check failed this once")
 
     def _run(self):
         while not self._stop.is_set():
@@ -254,6 +339,8 @@ class Fleet:
             self.thread.join(timeout=3)
         for link in list(self.links.values()):
             link.stop()
+        if self.recorder is not None:
+            self.recorder.close()
 
     def port_facts(self, st: NodeState) -> dict:
         """The node's port in Scott's terms, and whether it sits in another wheel's port (a mark only: the page
@@ -278,6 +365,7 @@ class Fleet:
                     d["events"] = list(st.events)
                 d["cfg"] = dict(st.cfg)
                 d["ch"] = list(st.ch) if st.ch else None
+                d["stop_list"] = list(st.stop_list) if st.stop_list is not None else None
                 d["c_fresh"] = st.c_fresh(now)
                 d["iface_ok"] = st.iface_ok
                 d["commander"] = st.commander()

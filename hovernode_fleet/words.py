@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import time
 
-from .protocol import PH_TEXT, RX_BAD, fault_words, rx_text, stop_words
+from .protocol import PH_TEXT, RUNAWAY_PART, RX_BAD, STOP_LIST_IFACES, fault_words, rx_text, stop_words
 
 
 def fmt(v, nd=2, sign=True):
@@ -61,7 +61,11 @@ def facts(n: dict, wall: float) -> dict[str, tuple[str, bool]]:
     else:
         drive = "serial: no enable, no arming"
     out["drive"] = (drive, False)
-    out["duty"] = (f"{fmt(n.get('duty'), 1, False)} %  (cap {fmt(n.get('cap'), 0, False)})", False)
+    # cap= is the limit in force: on version 7 it is 13 until a radio or pot drive arms, then the saved one. Shown only:
+    # a change of it is no event.
+    saved = (n.get("cfg") or {}).get("cap")
+    out["duty"] = (f"{fmt(n.get('duty'), 1, False)} %  (limit in force {fmt(n.get('cap'), 0, False)}" +
+                   (f", saved {saved:g})" if isinstance(saved, (int, float)) else ")"), False)
     brake = n.get("brake")
     out["brake"] = ("-" if brake is None else ("ON" if brake else "off"), False)
     out["fault"] = (fault_words(n.get("flt")), bool(n.get("flt")))
@@ -94,6 +98,40 @@ def frozen_stops(n: dict) -> bool:
     """Mode ibus with the frozen-radio rule on: a stick held on its end stop trips it (node reply 007)."""
     fz = (n.get("cfg") or {}).get("ibus_frozen_ms")
     return n.get("mode") == "ibus" and isinstance(fz, (int, float)) and fz > 0
+
+
+def hang_mark(n: dict) -> str | None:
+    return f"HANG SEEN (stop code 22) at {clock(n['hang_at'])}: TELL THE NODE SIDE" if n.get("hang_at") else None
+
+
+def stop_list_lines(n: dict) -> list[str]:
+    """The stop list kept in the chip, newest first, one short line each; speeds and push in the machine's sign."""
+    if n.get("iface") not in STOP_LIST_IFACES:
+        return ["this firmware keeps no stop list"]
+    items = n.get("stop_list")
+    if items is None:
+        return ["not read yet (it is asked for when the wheel is at rest)"]
+    if not items:
+        return ["empty: no stop since the list began"]
+    f = {"F": -1, "R": 1}.get(n.get("fwd_dir"))
+    out = []
+    for e in items:
+        part = RUNAWAY_PART.get(e["part"])
+        # code 20 and 21 keep flt= at 0 on the R line; the list carries the rule's number, which their words say already
+        flt = f", {fault_words(e['flt'])}" if e["flt"] and e["code"] not in (20, 21) else ""
+        when = "this start" if e["boot"] == n.get("stop_start") else f"start {e['boot']}"
+        out.append(f"#{e['n']} {when}, {e['ms'] / 1000:.0f} s up: {e['why'].upper() if e['code'] == 22 else e['why']} "
+                   f"(code {e['code']}{flt}{', ' + part if part else ''}) · push {fmt(e['duty'] * (f or 1), 1)} %, target "
+                   f"{fmt(e['vt'] * (f or 1))}, speed {fmt(e['v'] * (f or 1))}{'' if f else ' (wire sign)'} · {e['mode']}"
+                   f"{' · simulated' if e['sim'] else ''}")
+    return out
+
+
+def stop_list_head(n: dict) -> str:
+    if n.get("stop_list") is None:
+        return "stops kept in the chip"
+    return (f"stops kept in the chip: last {len(n['stop_list'])} of {n.get('stop_total')}, newest first "
+            f"(read {clock(n['stop_list_at'])})")
 
 
 def counters(n: dict) -> str:
