@@ -1,6 +1,6 @@
 # hovernode-fleet: where we are (read this first)
 
-Last updated: 2026-12-26 Phoenix, by Code (Task 11 done: the Pi is on the robot). Whoever finishes a task updates
+Last updated: 2026-12-27 Phoenix, by Code (Task 12 done: bounded moves, wheels up). Whoever finishes a task updates
 this page in the same commit. Keep it to one page.
 
 ## What this is
@@ -20,7 +20,7 @@ four-wheel skid-steer yard robot driven directly by a FlySky radio.
 1. Scott tells chat the goal. Chat writes `handoff/taskNN_to_code.md`.
 2. Scott tells Code "run task NN".
 3. Code writes `handoff/taskNN_from_code.md` and commits. Chat reads it from disk.
-Next task number: **12** (Task 11 is done; four radio-wins tests of Task 9 still carried over). One active task at a time.
+Next task number: **13** (Task 12 is done; the four radio-wins tests of Task 9 have passed on four wheels). One active task at a time.
 
 ## Standing rules for Code (in every directive)
 - A chime from the PC whenever it starts waiting on Scott, with one line saying what it waits for. No timed waits.
@@ -48,16 +48,17 @@ Next task number: **12** (Task 11 is done; four radio-wins tests of Task 9 still
 ## Hardware
 | Thing | State |
 |---|---|
-| Pi 3B (`fleet-brain`) | Up. `ssh fleet-brain` (user `pi`, key only, in `dialout`). **On the robot since 26 Dec, on its wall supply (the power bank gave under-voltage). `fleet-brain.local`: Wi-Fi 192.168.1.15 (preferred) and Ethernet 192.168.1.14, both by DHCP.** Pi OS Lite 64-bit 2026-12-16 (trixie), Python 3.13.5. Repo cloned at `/home/pi/hovernode-fleet` with a `.venv` (pinned `requirements.txt`, 126 MB); deploy by `git pull`, then `sudo systemctl restart hovernode-fleet`. **`hovernode-fleet.service` enabled** (real nodes, page on 8080, logs and event log in `/home/pi/fleet-data/`; `deploy/README.md`); stand-ins unit installed, not enabled. Power 0x0 in Tasks 1 to 4 and all of Task 5 except one USB over-current on 20 Dec 17:08 (0x50000 until a power cycle); Scott has seen brownouts before: read it at the start and end of every task. USB ports by wheel (Scott's layout): LF `1-1.2`, LR `1-1.3`, RF `1-1.4`, RR `1-1.5` |
+| Pi 3B (`fleet-brain`) | Up. `ssh fleet-brain` (user `pi`, key only, in `dialout`). **On the robot since 26 Dec. Left shut down on 27 Dec 10:20, last run from the small power bank, which gives under-voltage: use the wall supply until the converter from the rear pack is in. `fleet-brain.local`: Wi-Fi 192.168.1.15 (preferred) and Ethernet 192.168.1.14, both by DHCP.** Pi OS Lite 64-bit 2026-12-16 (trixie), Python 3.13.5. Repo cloned at `/home/pi/hovernode-fleet` with a `.venv` (pinned `requirements.txt`, 126 MB); deploy by `git pull`, then `sudo systemctl restart hovernode-fleet`. **`hovernode-fleet.service` enabled** (real nodes, page on 8080, logs and event log in `/home/pi/fleet-data/`; `deploy/README.md`); stand-ins unit installed, not enabled. Power 0x0 in Tasks 1 to 4 and all of Task 5 except one USB over-current on 20 Dec 17:08 (0x50000 until a power cycle); Scott has seen brownouts before: read it at the start and end of every task. USB ports by wheel (Scott's layout): LF `1-1.2`, LR `1-1.3`, RF `1-1.4`, RR `1-1.5` |
 | S3-02 (chip id ends EF:FC) | Breadboard, real motor, battery out. **Off the Pi since Task 5** (on its USB in Tasks 2 to 4; now v2.12b-t91, unlock=1, per the node side). In Task 4 it was at boot=13 (no restart in Tasks 3 and 4; 37.4 h since its last restart on 19 Dec), `side=left`, serial mode, sim off, loop off, settings untouched (nothing saved); last stop 13 (settings changed), 2 stops since boot. FlySky receiver wired to it |
-| S3-01 LF, S3-03 RF, S3-04 LR, S3-05 RR | On the robot on v1D boards, each with its own buck, v2.14a-t104 (interface 7), mode ibus, locked, `speed_max 2`. All four on the Pi since 26 Dec (Task 11). Cables: LF orange, LR rose, RR pink, RF the long one. The black cable carried no data on 26 Dec: set aside to be tested, not thrown away |
+| S3-01 LF, S3-03 RF, S3-04 LR, S3-05 RR | On the robot on v1D boards, each with its own buck, v2.14a-t104 (interface 7), mode ibus, locked, `speed_max 2`, `ibus_auto` 6 since 27 Dec (saved by Scott). All four on the Pi since 26 Dec (Task 11). Cables: LF orange, LR rose, RR pink, RF the long one. The black cable carried no data on 26 Dec: set aside to be tested, not thrown away |
 
 ## Stack
 Chosen 17 Dec: our own Python core (`hovernode_fleet/`, pyserial), NiceGUI page (trial passed in Task 3: 134 s
 install, 75 MB, 18 % of one core with five nodes). Stand-ins in `hovernode_fleet/standin/`.
 MCP face (Task 6): `faces/fleet_mcp.py`, stdio server `hovernode-fleet` on Scott's PC (C:\Python314, mcp 2.3),
 reading JSON routes `/api/fleet/*` on the service (`hovernode_fleet/api.py`). Tools: fleet_status, node_events,
-transmitter, pi_health, usb_ports, recordings (Task 10), identify (gone with --read-only). No tool can move a wheel or takes a raw line.
+transmitter, pi_health, usb_ports, recordings (Task 10), identify (gone with --read-only), and since Task 12 move_straight, move_pivot, move_stop, move_status: bounded, refused
+unless the service runs with `--drive` and Scott's switch on the page is on. No tool takes a raw line, a duty or one wheel.
 Register with `tools/REGISTER-FLEET-MCP.bat`, app fully quit.
 Start: `.venv/bin/python -m hovernode_fleet [--standins config/standins.json] [--read-only] [--event-log FILE]`,
 page on port 8080. On the Pi it runs as `hovernode-fleet.service`.
@@ -379,6 +380,16 @@ page on port 8080. On the Pi it runs as `hovernode-fleet.service`.
 - **Task 12 written: `handoff/task12_to_code.md`.** Request 010 to the node side: fix 005 sooner, which rules
   apply in handover, `ibus_auto` on four chips.
 
+## Task 12 done (Code, 27 Dec 10:30)
+- `handoff/task12_from_code.md`. The Pi moved all four wheels by a bounded distance or angle, asked for by the page and by chat.
+  Handover off, enable off, transmitter off and STOP on the page each stopped all four (still within 0.9 s); a held wheel did too
+  (its own stall guard). Stopping error at most 9 mm. **Wheels up only: nothing has been on the ground.** Track 0.40 m.
+- Before the ground: request 005, 009 and 010; **011 (new): a still wheel can keep a speed and then the chip does not arm**; a rule that
+  keeps the four wheels in step (RF is about 8 % slow at 0.2 turns/s); the 1 s stop when the Pi dies in a move, not tested on four.
+- The converter plan starts the Pi with the rear battery; the power rule says Pi first, batteries last. To be settled in writing.
+- To deploy: `git pull` on the Pi and a restart, batteries out (one small fix made after the bench, tested on the PC only).
+- Left: batteries out, transmitter off, `--drive` off, the Pi shut down.
+
 ## Who plans what (Scott, 27 Dec 07:22)
 - This session (fleet chat) now holds the larger scope and longer-range planning for the robot, taking that
   over from the node side's chat. For now it is the top of the chain.
@@ -389,4 +400,5 @@ page on port 8080. On the Pi it runs as `hovernode-fleet.service`.
   and housekeeping, flags what needs attention, and writes the directive for node Code. This session never
   writes for node Code and never edits the node repo.
 - Open with the node side now: 004 (information), 005 (wanted before the first ground move), 008 (two
-  findings), 009 (the boards power the Pi backwards), 010 (handover rules; `ibus_auto` on four chips).
+  findings), 009 (the boards power the Pi backwards), 010 (handover rules; `ibus_auto` on four chips),
+  011 (findings of Task 12).

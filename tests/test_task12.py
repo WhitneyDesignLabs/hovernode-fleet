@@ -172,7 +172,7 @@ def test_line_age_first_open_burst_then_live():
     burst = [(ms, 100.0) for ms in range(1000, 21000, 500)]          # 20 s of lines in one read
     assert feed(a, burst) == []                                       # nothing certain yet
     got = feed(a, [(21000, 100.4)])
-    assert [ms for ms, old in got if not old] == [21000 - 500, 21000] or [ms for ms, old in got if not old] == [21000]
+    assert [ms for ms, old in got if not old] == [20000, 20500, 21000]     # OLD_S back from the newest, no further
     assert len(got) == len(burst) + 1
     assert feed(a, [(21500, 100.9)]) == [(21500, False)]
 
@@ -206,6 +206,28 @@ def test_hours_unplugged_do_not_make_old_lines_young():
     ms = int((later - 100.0) * 1000)
     got = feed(a, [(ms - 6000, later), (ms - 5500, later), (ms, later + 0.001), (ms + 500, later + 0.5)])
     assert got == [(ms - 6000, True), (ms - 5500, True), (ms, False), (ms + 500, False)]
+
+
+def test_a_line_kept_back_for_half_a_second_is_live():
+    """The chips do this now and then (bench, 27 Dec 2026): a line leaves the chip only with its next one."""
+    a = LineAge()
+    a.opened()
+    feed(a, [(1000, 101.0), (1500, 101.5), (2000, 102.0)])
+    assert feed(a, [(2500, 103.02), (3000, 103.02), (3500, 103.5)]) == [(2500, False), (3000, False), (3500, False)]
+
+
+@pytest.mark.parametrize("age, told", [(1.2, 0), (3.0, 1)])
+def test_a_late_line_in_mid_session_is_counted_and_told_only_if_long(age, told):
+    clk = Clock()
+    sd, st, link, evs = make(clk)
+    run(clk, link, 5)
+    n, had = st.old_lines, len([e for e in evs if "history" in str(e)])
+    for _ in range(20):
+        line = "R ms=1 duty=0.0 tgt=0.0"
+        link._take(link.parser.parse(line), line, clk.t, 0.0, age)
+        run(clk, link, 2.5)
+    assert st.old_lines == n + 20
+    assert (len([e for e in evs if "history" in str(e)]) > had) == bool(told)
 
 
 def test_a_slow_reader_is_not_a_backlog():

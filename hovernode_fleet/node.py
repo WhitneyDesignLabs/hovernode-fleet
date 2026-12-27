@@ -24,6 +24,7 @@ L_FRESH_S = 1.0          # with no L line for this long, speed comes from the R 
 STALE_S = 5.0            # no line at all for this long: stale. An idle R line can come one period (2 s) late
 #                          (contract section 8), so a 4 s gap at idle is normal.
 C_FRESH_S = 2.0          # a C line older than this no longer describes the transmitter
+LATE_EVENT_S = 2.5        # a line that comes this late in the middle of a session is worth an event (R is 2 s apart at rest)
 RESTART_MARK_S = 30.0    # how long the "restarted" mark stays up after a restart
 READ_RETRY_S = 3.0       # ask again for what has not been answered
 SEND_GAP_S = 0.03        # at most one queued line this often (the node took bursts of 7 well; we do not need more)
@@ -517,6 +518,7 @@ class NodeLink:
         self.on_line = on_line or (lambda chip, text, now, wall, old: None)    # every whole R and C line (the recorder)
         self.ages = LineAge()
         self.stored = [0, 0.0]           # the burst being read: how many old lines, the oldest one's age
+        self.first_live = False
         self.on_settings = on_settings or (lambda chip: None)             # identity and settings have been read
         self.stops_want: float | None = None      # ask for the stop list from this time on; None: not wanted
         self.stops_tries = 0
@@ -709,6 +711,7 @@ class NodeLink:
         self.splitter.reset()
         self.ages.opened()
         self.stored = [0, 0.0]
+        self.first_live = False
         self.matched = self.got_line = False
         self.opened_at = self.last_data_at = self.clock()
         echo = getattr(self.t, "echo_at_open", None)
@@ -785,8 +788,15 @@ class NodeLink:
         if self.stored[0] and p.kind in ("R", "C", "L"):
             n, age = self.stored
             self.stored = [0, 0.0]
-            self.on_event(self.state.chip, f"{n} stored line(s), up to {age:.1f} s old, came first: kept as history, "
-                                           f"not taken as now")
+            # Told once for an open. Later a chip can keep a single line back for a moment: counted, not an event (68 of
+            # them in an hour on 27 Dec 2026 filled the kept list), unless it is long.
+            if not self.first_live:
+                self.on_event(self.state.chip, f"{n} stored line(s), up to {age:.1f} s old, came first: kept as history, "
+                                               f"not taken as now")
+            elif age > LATE_EVENT_S:
+                self.on_event(self.state.chip, f"{n} line(s) came late, up to {age:.1f} s: kept as history, not taken as now")
+        if p.kind in ("R", "C", "L"):
+            self.first_live = True
         if p.plain is not None and self.drive_limit is not None:
             # On a node that may be driven, its own words on arming, stops and the handover go in the record:
             # our `x` can follow its stop so closely that `stop=` only ever shows the `x`.

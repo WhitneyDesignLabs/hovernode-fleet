@@ -12,7 +12,8 @@ No port and no thread here.
 """
 from __future__ import annotations
 
-OLD_S = 0.5            # a line this much later than its own clock says is history
+OLD_S = 0.8            # a line this much later than its own clock says is history. Not 0.5: now and then a chip keeps one
+                       # line back until its next one pushes it out, 0.5 s later in radio mode (bench, 27 Dec 2026)
 QUIET_S = 0.15         # after an open, a line that comes this long after the last byte was not stored
 HOLD_MAX_S = 0.7
 DRIFT = 0.0002         # the base may rise this much per second: the chips' clocks run about 50 ppm off the Pi's
