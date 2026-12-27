@@ -15,7 +15,8 @@ from collections import deque
 from dataclasses import dataclass, field
 
 from . import protocol
-from .drive import BEAT_MAX_S, SEND_EVERY_S, START_LIMIT_S, Drive, DriveRefused, blocked, switch_on
+from .drive import BEAT_MAX_S, CHAT, SEND_EVERY_S, SEND_STEP, START_LIMIT_S, Drive, DriveRefused, blocked, switch_on
+from .lineage import LineAge
 from .protocol import (Parser, RUNAWAY_PART, RX_BAD, RefusedLine, STOP_LINE, build_line, cfg_set_text, fault_words, rx_text, stop_words, v_line)
 from .transport import LineSplitter, Transport, TransportClosed
 
@@ -32,6 +33,9 @@ DEAD_S = 10.0            # attached but no byte for this long: a dead link (Task
 #                          stop delivering anything without an error). Closed, an event written, picked up again.
 NOT_MATCHED = ("other", "torn", "unsupported")   # kinds that do not prove the reader is in step with the node
 EVENTS_KEPT = 50
+BRAKES_KEPT = 20         # the automatic brake's on and off have a list of their own: hundreds came in 5 min of driving
+BRAKE_EVENTS = ("brake on", "brake off")
+AGED_KINDS = ("R", "C", "L", "stop_logged", "other")     # what can be history; replies and a boot are always taken
 
 # What the core reads at attach and after every restart: identity, then the settings for placing and labelling.
 ATTACH_READS = ("id",) + tuple(f"cfg get {k}" for k in protocol.CFG_READ_KEYS)
@@ -154,6 +158,9 @@ class NodeState:
     last_plain: tuple | None = None           # (wall time, text) of the last plain `#` line that passed the filter
     last_reply: tuple | None = None           # (wall time, text) of the last reply to a configure command
     events: deque = field(default_factory=lambda: deque(maxlen=EVENTS_KEPT))   # (wall time, text), oldest first
+    brake_events: deque = field(default_factory=lambda: deque(maxlen=BRAKES_KEPT))
+    brake_changes: int = 0                    # brake on/off since this program started
+    old_lines: int = 0                        # lines the chip had stored while its port was closed: history, not used
     report_id: bool = True                    # put the next id reply in the events (after attach, restart, change)
     report_r: bool = True                     # put the next R line's boot facts in the events
     attach_error: str | None = None           # why the last try to attach failed (cleared by the first good line)
@@ -205,6 +212,13 @@ class NodeState:
         if a is None:
             return self.attached_at is not None and now - self.attached_at > STALE_S
         return a > STALE_S
+
+    def history(self, p: protocol.Parsed, now: float):
+        """A line about the past (lineage.py): counted, and it shows the link is alive. Nothing else is taken from it."""
+        self.lines += 1
+        self.old_lines += 1
+        self.last_line_at = now
+        self.by_kind[p.first or p.kind] = self.by_kind.get(p.first or p.kind, 0) + 1
 
     def c_fresh(self, now: float) -> bool:
         return self.c_at is not None and now - self.c_at <= C_FRESH_S
@@ -500,7 +514,9 @@ class NodeLink:
         self.beats = beats if beats is not None else {}   # page -> when it was last heard from (kept by the fleet)
         self.drive_seconds = drive_seconds                # one Start drives this long at most
         self.drive_hold = drive_hold or (lambda: None)    # the machine's own reason not to drive (the dead-encoder mark)
-        self.on_line = on_line or (lambda chip, text, now, wall: None)    # every whole R and C line (the recorder)
+        self.on_line = on_line or (lambda chip, text, now, wall, old: None)    # every whole R and C line (the recorder)
+        self.ages = LineAge()
+        self.stored = [0, 0.0]           # the burst being read: how many old lines, the oldest one's age
         self.on_settings = on_settings or (lambda chip: None)             # identity and settings have been read
         self.stops_want: float | None = None      # ask for the stop list from this time on; None: not wanted
         self.stops_tries = 0
@@ -508,6 +524,7 @@ class NodeLink:
         self.drive: Drive | None = None
         self.stop_asked: str | None = None
         self.node_refused: str | None = None
+        self.node_stopped: str | None = None      # the node's own announcement of a stop: quicker than its next R line
         self.last_x_at: float | None = None
 
     # -------------------------------------------------------------- what the page may ask for
@@ -586,7 +603,7 @@ class NodeLink:
                 wire = target * self.state.machine_factor()
                 d = Drive(target, wire, owner, self.state.stops, self.state.restarts, now)
             build_line(v_line(wire), drive_limit=self.drive_limit)
-            self.node_refused = None
+            self.node_refused = self.node_stopped = None
             self.drive = d
             self.on_event(self.state.chip, f"brain drive: start, target {target:+.3f} turns/s (+ is forward for the "
                                            f"machine; on the wire: {v_line(wire)})")
@@ -607,18 +624,20 @@ class NodeLink:
                 return "the node restarted"
             if st.stops != d.stops:
                 return f"the node stopped: {stop_words(st.stop)} (code {st.stop})"
+            if d.move is not None and self.node_stopped:
+                return f"the node stopped: {self.node_stopped}"
             hold = self.drive_hold()
             if hold:
                 return hold
-            if now - d.started >= self.drive_seconds:
+            if d.move is None and now - d.started >= self.drive_seconds:
                 return f"the time limit of {self.drive_seconds:g} s for one Start is up"
-            if now - self.beats.get(d.owner, -math.inf) > BEAT_MAX_S:
+            if d.owner != CHAT and now - self.beats.get(d.owner, -math.inf) > BEAT_MAX_S:
                 return "the page that started it is gone (closed, hidden or cut off)"
             if self.node_refused:
                 return f"the node did not take the speed: {self.node_refused}"
             if self.need_reads:
                 return "the node's settings are being read again"
-            return blocked(st, now, d.target)
+            return blocked(st, now, d.target or None)
 
     def _drive_write(self, cmd: str, now: float):
         line = build_line(cmd, drive_limit=self.drive_limit)
@@ -633,13 +652,32 @@ class NodeLink:
         with self.dlock:
             d, asked = self.drive, self.stop_asked
             self.stop_asked = None
-            why = asked or (self._drive_over(d, now) if d else None)
+            mv = d.move if d else None
+            # a move that another wheel, STOP or the clock has ended: its reason, not what this wheel sees because of it
+            why = asked or (mv.why if mv is not None else None)
+            if not why and d:
+                if mv is not None:
+                    with self.lock:
+                        d.target = mv.speed_for(self.state.chip, self.state, now)
+                    d.wire = d.target * (self.state.machine_factor() or 0)
+                why = self._drive_over(d, now)
+                if mv is not None:
+                    if why:                  # say which wheel, unless the reason is not one wheel's
+                        shared = why.startswith(("the page that started it", f"{self.state.machine} "))
+                        why = why if shared else f"{self.state.position}: {why}"
+                    else:
+                        with self.lock:
+                            why = mv.over(self.state.chip, self.state, now)
+                    if why:
+                        mv.finish(why, now)
+                        why = mv.why
             if why:
                 self.drive = None
                 self._drive_x(why, d, now)
-            elif d and (d.last_sent is None or now - d.last_sent >= SEND_EVERY_S):
+            elif d and (d.last_sent is None or now - d.last_sent >= SEND_EVERY_S or mv is not None and (
+                    abs(d.target - d.sent_target) >= SEND_STEP or not d.target and d.sent_target)):
                 self._drive_write(v_line(d.wire), now)
-                d.last_sent = now
+                d.last_sent, d.sent_target = now, d.target
 
     def _drive_x(self, why: str, d: Drive | None, now: float):
         was = f"was {d.target:+.3f} turns/s for {now - d.started:.1f} s" if d else "nothing was being driven from here"
@@ -669,6 +707,8 @@ class NodeLink:
     def open(self):
         self.t.open()
         self.splitter.reset()
+        self.ages.opened()
+        self.stored = [0, 0.0]
         self.matched = self.got_line = False
         self.opened_at = self.last_data_at = self.clock()
         echo = getattr(self.t, "echo_at_open", None)
@@ -730,6 +770,63 @@ class NodeLink:
             self.pending = None
             self.on_event(self.state.chip, f"reply: {p.text}")
 
+    def _take(self, p: protocol.Parsed, text: str, now: float, wall: float, old: float):
+        """Use one line. now, wall: when it arrived. old: its age in seconds if the chip had stored it (0.0: live)."""
+        if old:
+            with self.lock:
+                self.state.history(p, now)
+            self.stored = [self.stored[0] + 1, max(self.stored[1], old)]
+            if p.kind in ("R", "C"):
+                self.on_line(self.state.chip, text, now, wall, old)
+            elif p.kind == "stop_logged":
+                self.on_event(self.state.chip, f"in its stored lines, {old:.0f} s old: {text[2:]}")
+                self._want_stops(now + STOPS_AFTER_S)
+            return
+        if self.stored[0] and p.kind in ("R", "C", "L"):
+            n, age = self.stored
+            self.stored = [0, 0.0]
+            self.on_event(self.state.chip, f"{n} stored line(s), up to {age:.1f} s old, came first: kept as history, "
+                                           f"not taken as now")
+        if p.plain is not None and self.drive_limit is not None:
+            # On a node that may be driven, its own words on arming, stops and the handover go in the record:
+            # our `x` can follow its stop so closely that `stop=` only ever shows the `x`.
+            if text.startswith(("# drive:", "# handover:", "# stop (watchdog)")):
+                self.on_event(self.state.chip, f"node: {text}")
+            self._drive_reply(p, text)
+        with self.lock:
+            restarted, evs = self.state.apply(p, now, wall)
+            if p.kind == "id":
+                self.parser.iface = self.state.iface
+        if p.kind in ("R", "C"):
+            self.on_line(self.state.chip, text, now, wall, 0.0)
+        reading = bool(self.need_reads)
+        if p.kind == "id":
+            if "id" in self.need_reads and self.state.iface in protocol.STOP_LIST_IFACES:
+                self.need_reads |= set(V7_READS)
+                self._want_stops(now)
+            self.need_reads.discard("id")
+        elif p.kind == "cfg" and not p.fields.get("set"):
+            self.need_reads.discard(f"cfg get {p.fields['key']}")
+        elif p.kind == "stops_end":
+            self.stops_want = None if self.state._list_whole else now
+        elif p.kind == "stop_logged" or any(e.startswith("stop: ") for e in evs):
+            if p.kind == "stop_logged":
+                self.node_stopped = text[2:]
+            self._want_stops(now + STOPS_AFTER_S)
+        if reading and not self.need_reads:
+            self.on_settings(self.state.chip)
+        # Settings changed on the node's own page are not told to us: read them again after it was used.
+        if restarted or any(e == "setup mode off" or e.startswith("stop: settings changed") for e in evs):
+            self.need_reads = set(ATTACH_READS)
+            self.asked_at = None
+        for e in evs:
+            self.on_event(self.state.chip, e)
+        if p.kind in ("identify", "set_refused", "saved", "save_refused", "cfg"):
+            self._reply(p, now)
+        if p.kind == "cfg" and not p.fields.get("set") and p.fields["key"] in self.readback:
+            del self.readback[p.fields["key"]]
+            self.on_event(self.state.chip, f"read back: {p.fields['key']}=\"{p.fields['value']}\"")
+
     def service(self) -> None:
         """Read what has arrived, apply it, and send what is due. Raises TransportClosed."""
         data = self.t.read()
@@ -749,43 +846,17 @@ class NodeLink:
                         self.state.attach_error, self.state.attach_tries = None, 0
                 if p.kind == "other" and text.startswith("# ? "):
                     self._unasked(text[4:], p, now)
-                elif p.plain is not None and self.drive_limit is not None:
-                    # On a node that may be driven, its own words on arming, stops and the handover go in the record:
-                    # our `x` can follow its stop so closely that `stop=` only ever shows the `x`.
-                    if text.startswith(("# drive:", "# handover:", "# stop (watchdog)")):
-                        self.on_event(self.state.chip, f"node: {text}")
-                    self._drive_reply(p, text)
-                with self.lock:
-                    restarted, evs = self.state.apply(p, now)
-                    if p.kind == "id":
-                        self.parser.iface = self.state.iface
-                if p.kind in ("R", "C"):
-                    self.on_line(self.state.chip, text, now, time.time())
-                reading = bool(self.need_reads)
-                if p.kind == "id":
-                    if "id" in self.need_reads and self.state.iface in protocol.STOP_LIST_IFACES:
-                        self.need_reads |= set(V7_READS)
-                        self._want_stops(now)
-                    self.need_reads.discard("id")
-                elif p.kind == "cfg" and not p.fields.get("set"):
-                    self.need_reads.discard(f"cfg get {p.fields['key']}")
-                elif p.kind == "stops_end":
-                    self.stops_want = None if self.state._list_whole else now
-                elif p.kind == "stop_logged" or any(e.startswith("stop: ") for e in evs):
-                    self._want_stops(now + STOPS_AFTER_S)
-                if reading and not self.need_reads:
-                    self.on_settings(self.state.chip)
-                # Settings changed on the node's own page are not told to us: read them again after it was used.
-                if restarted or any(e == "setup mode off" or e.startswith("stop: settings changed") for e in evs):
-                    self.need_reads = set(ATTACH_READS)
-                    self.asked_at = None
-                for e in evs:
-                    self.on_event(self.state.chip, e)
-                if p.kind in ("identify", "set_refused", "saved", "save_refused", "cfg"):
-                    self._reply(p, now)
-                if p.kind == "cfg" and not p.fields.get("set") and p.fields["key"] in self.readback:
-                    del self.readback[p.fields["key"]]
-                    self.on_event(self.state.chip, f"read back: {p.fields['key']}=\"{p.fields['value']}\"")
+                if p.kind == "boot":
+                    self.ages.restarted()
+                wall = time.time()
+                if p.kind in AGED_KINDS and not (p.fields and "setup" in p.fields):
+                    ms = int(p.fields["ms"]) if p.kind in ("R", "C", "L") else None
+                    for (q, qtext, qwall), old, at in self.ages.add((p, text, wall), ms, now):
+                        self._take(q, qtext, at, qwall, old)
+                else:
+                    self._take(p, text, now, wall, 0.0)
+        for (q, qtext, qwall), old, at in self.ages.tick(now):
+            self._take(q, qtext, at, qwall, old)
         if self.pending is not None and now - self.pending["at"] > REPLY_WAIT_S:
             self.on_event(self.state.chip, f"no reply to: {self.pending['cmd']}")
             self.pending = None
@@ -845,6 +916,8 @@ class NodeLink:
         finally:
             d, self.drive = self.drive, None
             if d is not None:
+                if d.move is not None:
+                    d.move.finish(f"the link to {self.state.position} was lost", self.clock())
                 self.on_event(self.state.chip, "brain drive: stop: the link to the node was lost. x COULD NOT BE SENT: "
                                                "the node's own 1 s watchdog stops the wheel")
             try:

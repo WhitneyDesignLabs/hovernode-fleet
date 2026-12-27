@@ -19,12 +19,14 @@ from .protocol import CHIP, RX_BAD, fault_words, rx_text
 from .transmitter import RANGE_HI_US, RANGE_LO_US, sw_on_of
 
 SEND_EVERY_S = 0.25      # a `v` this often while driving (the node stops itself after 1 s without one)
+SEND_STEP = 0.02         # turns/s: during a move a change of speed this large is sent at once, not at the next `v`
 BEAT_MAX_S = 1.0         # the page that started the drive must have been heard from this recently
 C_MAX_S = 1.6            # a C line comes every 0.5 s: three missed is a node gone quiet
 R_MAX_S = 2.6            # an R line comes at least every 2 s
 NEUTRAL = 0.02           # the node takes a command under this share of (top speed x range share) as neutral
 START_LIMIT_S = 30.0     # one Start drives this long at most, unless config/drive.json says otherwise (Task 10)
 START_LIMIT_MAX_S = 300.0
+CHAT = "chat"            # the owner of a move asked for through the MCP face: it has no page to be heard from (moves.py)
 CONFIG_LIMIT_MAX = 3.0   # no config may ask for more: nothing above 3 turns/s has been tuned (contract section 13)
 
 
@@ -77,6 +79,8 @@ class Drive:
     started: float
     last_sent: float | None = None
     replied: bool = False    # the node's reply to the first `v` has been written as an event
+    move: object = None      # the machine move this is one wheel of (moves.py): it sets the target at every pass
+    sent_target: float | None = None      # the target of the last `v`
 
 
 def range_share(st) -> float | None:

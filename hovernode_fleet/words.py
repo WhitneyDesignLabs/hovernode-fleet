@@ -67,7 +67,9 @@ def facts(n: dict, wall: float) -> dict[str, tuple[str, bool]]:
     out["duty"] = (f"{fmt(n.get('duty'), 1, False)} %  (limit in force {fmt(n.get('cap'), 0, False)}" +
                    (f", saved {saved:g})" if isinstance(saved, (int, float)) else ")"), False)
     brake = n.get("brake")
-    out["brake"] = ("-" if brake is None else ("ON" if brake else "off"), False)
+    changes = n.get("brake_changes")
+    out["brake"] = (("-" if brake is None else ("ON" if brake else "off")) +
+                    (f"  ({changes} times on or off since this program started)" if changes else ""), False)
     out["fault"] = (fault_words(n.get("flt")), bool(n.get("flt")))
     stops = n.get("stops")
     if stops is None:
@@ -140,6 +142,7 @@ def counters(n: dict) -> str:
         return "no line yet"
     return (f"last line {age:.1f} s ago · lines {n.get('lines', 0)} · dropped {n.get('dropped', 0)} · "
             f"other {n.get('unknown', 0)}"
+            + (f" · stored, not used {n['old_lines']}" if n.get("old_lines") else "")
             + (f" · withheld {n['secret']}" if n.get("secret") else "")
             + (f" · unsupported {n['unsupported']}" if n.get("unsupported") else "")
             + (f" · got input not sent {n['echoes']}" if n.get("echoes") else "")

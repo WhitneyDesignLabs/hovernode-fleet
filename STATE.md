@@ -350,3 +350,43 @@ page on port 8080. On the Pi it runs as `hovernode-fleet.service`.
 - Echo (request 005) now also seen on running chips. After a replug a chip sends its stored lines, up to 27 s old.
 - The Pi does not notice a pulled Ethernet cable; it now prefers Wi-Fi (`deploy/README.md`).
 - Scott still to do: run `tools/REGISTER-FLEET-MCP.bat` with the Claude app fully quit, so its fleet tool uses the name.
+
+## Task 11 read; three things open before the Pi rides and the robot drives (chat, 26 Dec 17:45)
+- Read `handoff/task11_from_code.md` (commit `9c83df7`). No wheel moved unasked. Four real version 7 chips read
+  correctly; a 5:22 four-wheel recording with 0 lines lost; chips ran through USB unplugs, a service restart and
+  a Pi restart with batteries in and enable off; Wi-Fi works and `fleet-brain.local` is the address to use.
+- Open: (1) the boards back-feed the Pi through USB with batteries in: request 009 to the node side;
+  (2) the Pi's supply on the robot: the Anker power bank gave under-voltage on two cables, so the Pi is on its
+  wall supply; a 36/48 V to 5 V 3 A converter rated 60 V or more is the plan; (3) echo reaches running chips:
+  request 005 stands, handover switch off.
+- The power rule is unchanged: batteries out first. The two restarts were tried once each, never with enable on.
+- Fleet-side fixes for the next task: mark lines that arrive old by `ms=` (page, recorder, dead-encoder rule);
+  keep automatic brake events from crowding the 50-event list. Still owed: the four radio-wins stops.
+- Left for the night: Pi on the robot on its wall supply, four chips on its USB power, both battery plugs out.
+
+## Scott approves bounded moves by chat; the Pi's supply; Task 12 written (chat, 27 Dec 07:45)
+- Overnight: four real chips 13.8 h, about 124,000 lines each, 0 dropped, 0 timeouts. RF now on Scott's short
+  cable (a new white cable gave power but no USB device: set aside as charge-only).
+- The Anker power bank gave under-voltage at start on a third cable. Decided: a two-stage supply from parts on
+  hand, XL7015 to 15 V then LM2596 to 5.1 V, fed from the LEFT REAR motor controller's terminals (rear pack),
+  into the Pi's micro-USB jack. So the Pi starts when the rear battery goes in.
+- **Scott, 27 Dec, to chat: "I'm making it now explicitly. You would have bounded move capability."** The MCP
+  face may ask for bounded machine moves. Still no raw line, duty or per-wheel command. Direction: hybrid now
+  (inference on Anthropic's servers, execution and reflexes on the Pi), all inference on the robot later; this
+  robot is the prototype for a better chassis in Prescott.
+- Ideas held for later, not tasks: a Pi camera on the ribbon connector for snapshots on request; a gyro or
+  compass module for heading in pivots; a square as the first route; tags on the walls.
+- **Task 12 written: `handoff/task12_to_code.md`.** Request 010 to the node side: fix 005 sooner, which rules
+  apply in handover, `ibus_auto` on four chips.
+
+## Who plans what (Scott, 27 Dec 07:22)
+- This session (fleet chat) now holds the larger scope and longer-range planning for the robot, taking that
+  over from the node side's chat. For now it is the top of the chain.
+- Four sessions: fleet chat and fleet Code; node chat and node Code. A third pair may come later for the whole
+  robot or a fleet of robots, once nodes and fleet are frozen.
+- A change the fleet side wants in a node (firmware, settings, boards) goes from this session to the NODE
+  CHAT, as a numbered file in `requests-to-node/` that Scott points it at. The node chat keeps its own media
+  and housekeeping, flags what needs attention, and writes the directive for node Code. This session never
+  writes for node Code and never edits the node repo.
+- Open with the node side now: 004 (information), 005 (wanted before the first ground move), 008 (two
+  findings), 009 (the boards power the Pi backwards), 010 (handover rules; `ibus_auto` on four chips).

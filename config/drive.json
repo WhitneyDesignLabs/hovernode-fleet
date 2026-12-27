@@ -1,6 +1,7 @@
 {
-  "_note": "Which chips the fleet program may drive, how fast (turns/s), and for how long after one Start (seconds; the page counts down, and at 0 the program stops as it does for STOP). Read only when the program is started with --drive. A chip not in the list cannot be sent a speed by any path. Task 9: S3-02 (EFFC) only; the four skid4 chips are not on the list.",
+  "_note": "Which chips the fleet program may drive, how fast (turns/s), and for how long after one Start (seconds; the page counts down, and at 0 the program stops as it does for STOP). Read only when the program is started with --drive. A chip not in the list cannot be sent a speed by any path. Task 9: S3-02 (EFFC). Task 12: the four skid4 chips LF, RF, LR, RR, which can only be driven together, as a bounded move (config/moves.json): a machine move needs all four here.",
   "limit_turns_s": 0.50,
   "start_limit_s": 30,
-  "chips": ["D4:05:92:40:EF:FC"]
+  "chips": ["D4:05:92:40:EF:FC",
+            "D4:05:92:48:BD:30", "D4:05:92:4B:5C:74", "D4:05:92:41:96:54", "D4:05:92:40:13:CC"]
 }

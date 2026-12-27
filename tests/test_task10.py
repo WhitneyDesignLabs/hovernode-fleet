@@ -89,7 +89,7 @@ def test_versions_spoken_are_5_and_7_and_nothing_else():
         link = NodeLink(Lines(["", ID7.replace("iface=7", f"iface={iface}"), r7()]), st, clock=clk)
         link.open()
         link.splitter.synced = True
-        run(clk, link, 0.2)
+        run(clk, link, 1.0)                    # Task 12: lines are held for up to 0.7 s until one is certainly live
         assert st.iface_ok is ok and (st.mode == "ibus") is ok and st.unsupported == (0 if ok else 1), iface
 
 
@@ -585,7 +585,7 @@ def test_one_start_ends_by_itself_as_stop_does(monkeypatch, tmp_path):
 
 def test_the_limit_is_in_the_config_file(tmp_path):
     c = load_config(ROOT / "config" / "drive.json")
-    assert c.seconds == 30 and c.limit == 0.5 and c.chips == frozenset({"D4:05:92:40:EF:FC"})
+    assert c.seconds == 30 and c.limit == 0.5 and len(c.chips) == 5
     base = {"limit_turns_s": 0.5, "chips": []}
     f = tmp_path / "d.json"
     f.write_text(json.dumps(base))

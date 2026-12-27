@@ -16,6 +16,11 @@ Brain drive (Task 9, bench only) is off in the service. `sh deploy/drive-session
 chips, and the limit: `config/drive.json`. **Every battery plug out, and the transmitter's handover switch off, before
 `on`, `off`, or any other restart of the service or the Pi.**
 
+With the drive on, a machine whose geometry is in `machines/*.json` has bounded moves (Task 12): a straight distance or a
+pivot angle for all its wheels together, from the page's Moves panel, and from chat only while the switch "Chat may ask for
+moves" on that panel is on (off at every start). Limits: `config/moves.json`; more is refused. Its wheels are never driven one
+by one. Each move and its end is in the event record under the machine's name.
+
 ## Wi-Fi beside Ethernet (Task 11)
 The Pi 3B does not notice when its Ethernet cable is pulled (seen with `dwc_otg.speed=1`; not tried without): the network
 chip reports no link, the kernel goes on saying "connected", and every answer leaves through the dead port. So Wi-Fi alone

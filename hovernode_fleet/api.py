@@ -1,8 +1,10 @@
 """A small JSON face on the fleet program, for the MCP server on the workstation (faces/fleet_mcp.py).
 
 Every route answers {"ok": bool, "text": str}: short texts in the page's words (hovernode_fleet/report.py), never a
-raw node line. Reads, plus Identify. Nothing here can move a wheel, also not with --drive: the only thing it can send a node is `identify`
-(flash the LED for 10 s), and with --read-only not even that.
+raw node line. Reads, plus Identify (not with --read-only), plus the bounded moves of Task 12: a distance or an angle and a
+speed, each under config/moves.json, through moves.Moves.start as the page's own. The move routes exist only when the
+program runs with --drive, and a move is refused unless the switch "chat may ask" on the page is on. There is no route that
+takes a raw line, a duty, a speed for one wheel, or anything without a limit.
 
   GET  /api/fleet/info                     {"read_only": bool, "ifaces": [5, 7], ...}
   GET  /api/fleet/status
@@ -13,18 +15,28 @@ raw node line. Reads, plus Identify. Nothing here can move a wheel, also not wit
   GET  /api/fleet/recordings               the list; ?name=... a summary of one
   GET  /api/fleet/recordings/<name>        the file itself
   POST /api/fleet/identify?node=LF         (refused with --read-only)
+  GET  /api/fleet/move                     limits, whether chat may ask, what runs, the last moves
+  POST /api/fleet/move/straight?distance_m=0.3&speed=0.2     (with --drive only, as the two below)
+  POST /api/fleet/move/pivot?angle_deg=90&speed=0.2
+  POST /api/fleet/move/stop                always taken, whatever the switch says
+The two that start a move need the header X-Fleet-Face: a web page of another site cannot send it, so it cannot ask for a move
+through a browser that is open on the LAN.
 """
 from __future__ import annotations
 
 import subprocess
 import time
 
+from starlette.requests import Request
+
 from . import report, usbview
+from .drive import CHAT, DriveRefused
 from .fleet import Fleet
 from .protocol import IFACE_WORDS, SUPPORTED_IFACES
 from .recorder import RecordError
 
 STARTED = time.time()
+FACE_HEADER = "X-Fleet-Face"
 IDENTIFY_WAIT_S = 2.0      # how long to wait for the node's own reply before answering
 
 
@@ -71,9 +83,10 @@ def read_health() -> dict:
 # ------------------------------------------------------------------------- handlers (plain functions, tested)
 def info(fleet: Fleet) -> dict:
     drive = ("brain drive off" if not fleet.drive else
-             f"BRAIN DRIVE ON for {len(fleet.drive.chips)} chip(s), limit {fleet.drive.limit:.2f} turns/s (page only)")
+             f"BRAIN DRIVE ON for {len(fleet.drive.chips)} chip(s), limit {fleet.drive.limit:.2f} turns/s; chat may ask for "
+             f"bounded moves: {'YES' if fleet.moves and any(fleet.moves.chat_may.values()) else 'no'}")
     return {"ok": True, "read_only": fleet.read_only, "ifaces": list(SUPPORTED_IFACES), "nodes": len(fleet.nodes),
-            "drive": bool(fleet.drive),
+            "drive": bool(fleet.drive), "moves": fleet.moves is not None,
             "text": f"fleet program: {len(fleet.nodes)} node(s) seen, interface {IFACE_WORDS}, "
                     f"{'read-only' if fleet.read_only else 'configure on (page only)'}, {drive}"}
 
@@ -145,6 +158,37 @@ def identify(fleet: Fleet, node: str, wait_s: float = IDENTIFY_WAIT_S, sleep=tim
                                 f"node_events for {report.label(n)} will show it."}
 
 
+NO_MOVES = ("the fleet program runs without --drive, so no move can be asked for (Scott starts it that way for a bench "
+            "session only)")
+
+
+def move_status(fleet: Fleet) -> dict:
+    if fleet.moves is None:
+        return {"ok": True, "text": f"No moves: {NO_MOVES}."}
+    return {"ok": True, "text": "\n\n".join(report.moves_text(fleet.moves.view(m)) for m in fleet.moves.geometries)}
+
+
+def move(fleet: Fleet, kind: str, amount: float, speed: float) -> dict:
+    """A move asked for by chat: the same function and the same checks as the page's."""
+    if fleet.moves is None:
+        return {"ok": False, "text": NO_MOVES}
+    try:
+        d = fleet.moves.start(kind, amount, speed, CHAT, CHAT)
+    except DriveRefused as e:
+        return {"ok": False, "text": f"refused, nothing was sent: {e}"}
+    return {"ok": True, "text": f"Move {d['number']} started: {d['ask']}, about {d['seconds']:.0f} s. It ends by itself; "
+                                f"move_status says how it ended, move_stop ends it now."}
+
+
+def move_stop(fleet: Fleet) -> dict:
+    if fleet.moves is None:
+        return {"ok": False, "text": f"{NO_MOVES}; nothing is being driven from here"}
+    try:
+        return {"ok": True, "text": fleet.moves.stop(CHAT)}
+    except DriveRefused as e:
+        return {"ok": False, "text": f"STOP NOT SENT: {e}"}
+
+
 # ------------------------------------------------------------------------------------- routes on NiceGUI's app
 def register(app, fleet: Fleet) -> None:
     from fastapi.responses import FileResponse, JSONResponse
@@ -191,6 +235,28 @@ def register(app, fleet: Fleet) -> None:
         except RecordError as e:
             return answer({"ok": False, "text": str(e)})
         return FileResponse(path, media_type="application/x-ndjson", filename=name)
+
+    @app.get("/api/fleet/move")
+    def _move_status():
+        return answer(move_status(fleet))
+
+    if fleet.moves is not None:
+        def faced(request: Request, do) -> JSONResponse:
+            if not request.headers.get(FACE_HEADER):
+                return answer({"ok": False, "text": f"refused: a move is asked for with the header {FACE_HEADER}"})
+            return answer(do())
+
+        @app.post("/api/fleet/move/straight")
+        def _straight(request: Request, distance_m: float, speed: float):
+            return faced(request, lambda: move(fleet, "straight", distance_m, speed))
+
+        @app.post("/api/fleet/move/pivot")
+        def _pivot(request: Request, angle_deg: float, speed: float):
+            return faced(request, lambda: move(fleet, "pivot", angle_deg, speed))
+
+        @app.post("/api/fleet/move/stop")
+        def _move_stop():                       # no header asked: a stop is never turned away
+            return answer(move_stop(fleet))
 
     if not fleet.read_only:
         @app.post("/api/fleet/identify")

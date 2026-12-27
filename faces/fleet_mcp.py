@@ -6,10 +6,16 @@ page's words (hovernode_fleet/api.py). Built like Scott's other local servers (C
 file, the official MCP Python SDK (mcp >= 2, MCPServer), stdio, every call logged.
 
 Rules enforced HERE and on the Pi, not in the chat:
-  - NO TOOL CAN MOVE A WHEEL. There is no tool that takes a raw line, a speed, a mode or a setting. The only thing
-    any tool can make a node do is flash its LED white for 10 s (identify).
+  - NO TOOL TAKES A RAW LINE, A DUTY, A SPEED FOR ONE WHEEL, A MODE OR A SETTING, or anything without a limit.
+  - move_straight and move_pivot (Task 12, Scott's decision of 27 Dec 2026) ask the fleet program for one bounded move:
+    a distance or an angle, and a speed. The limits (config/moves.json) and every check are on the Pi, the same as for
+    the page. The Pi takes them only when it runs with --drive and Scott has the switch "chat may ask" on; both are off
+    after every start. The tools are always listed, because a chat app reads the list once, long before a bench
+    session: while either is off they say so and nothing is sent. The transmitter's handover switch is Scott's hand on
+    every move.
+  - every other tool only reads, but for identify, which flashes a node's LED white for 10 s.
   - no configure tools: name, machine, position and save stay on the page, where a person confirms.
-  - --read-only (here, or on the fleet program) removes identify.
+  - --read-only (here, or on the fleet program) removes identify and the moves.
   - every tool call is logged to faces/logs/fleet_mcp.log. Nothing is ever printed to stdout (it is the MCP channel).
 
     python faces/fleet_mcp.py [--url http://fleet-brain.local:8080] [--read-only]
@@ -48,7 +54,7 @@ URL = (_arg("--url") or os.environ.get("HOVERNODE_FLEET_URL") or DEFAULT_URL).rs
 READ_ONLY_HERE = "--read-only" in sys.argv
 
 INSTRUCTIONS = (
-    "HoverNode fleet (skid4 robot, Scott's wheel nodes on the Pi 'fleet-brain'). Read-only views of the fleet program "
+    "HoverNode fleet (skid4 robot, Scott's wheel nodes on the Pi 'fleet-brain'). Views of the fleet program "
     "that runs on the Pi, in the same words as its web page (http://fleet-brain.local:8080): fleet_status for every node, "
     "node_events for one node's recent events, transmitter for the radio as the nodes see it, pi_health for the Pi's "
     "power and the program's memory, usb_ports for what the Pi's USB sees in each wheel's port (use it when a chip "
@@ -56,7 +62,12 @@ INSTRUCTIONS = (
     "wheel is marked 'pushed but no counts', tell Scott plainly: enable OFF before anyone lifts the robot or reaches near "
     "that wheel. If a HANG is marked, tell Scott to tell the node side. identify flashes one node's LED white for 10 s so "
     "Scott can see which board it "
-    "is. NO TOOL HERE CAN MOVE A WHEEL, change a setting or send a raw line. Names, machine, position and saving stay "
+    "is. ONLY move_straight AND move_pivot CAN MOVE THE ROBOT: one bounded move each, up to 2 m, 180 degrees and 0.5 turns/s "
+    "at the wheel, refused unless the program runs with --drive, Scott has turned on 'chat may ask' on the page and the "
+    "transmitter's handover and enable switches are on. Ask for a move only when Scott has asked for that move in this "
+    "conversation; say what you will ask before you do, never repeat a move by yourself after it stopped, and call "
+    "move_stop at once if Scott says stop or anything looks wrong. move_status says how a move ended. A pivot's angle "
+    "is what the wheels say; the true heading is not measured. No tool here can change a setting or send a raw line. Names, machine, position and saving stay "
     "on the page. Speeds use the machine sign (+ is forward for the machine). 'link ok' means radio frames are "
     "changing, not that someone is driving. If pi_health shows under-voltage, tell Scott plainly.")
 
@@ -97,7 +108,8 @@ def _open(req, timeout: float):
 def fetch(path: str, method: str = "GET", query: dict | None = None, timeout: float = TIMEOUT_S) -> dict:
     """One request to the fleet program. Returns its {"ok", "text"} answer, or an error text."""
     url = URL + path + ("?" + urllib.parse.urlencode(query) if query else "")
-    req = urllib.request.Request(url, method=method, data=b"" if method == "POST" else None)
+    req = urllib.request.Request(url, method=method, data=b"" if method == "POST" else None,
+                                 headers={"X-Fleet-Face": "mcp"})
     try:
         with _open(req, timeout) as r:
             return json.loads(r.read().decode("utf-8"))
@@ -200,6 +212,44 @@ def identify(node: str) -> str:
     return _text(fetch("/api/fleet/identify", method="POST", query={"node": node}))
 
 
+@logged
+def move_straight(distance_m: float, speed: float) -> str:
+    """MOVES THE ROBOT: one bounded straight move of all four wheels, then it stops by itself. distance_m: metres, + is
+    forward, at most 2.0. speed: turns/s at the wheel, above 0 and at most 0.5 (0.5 is about 0.25 m/s). A larger ask is
+    refused, not shortened. It answers as soon as the move has started or was refused; move_status says how it ended.
+    It cannot steer, see an obstacle, or do anything without a limit. It is taken only when the fleet program runs with
+    --drive, Scott has the switch "chat may ask" on, all four nodes are live and at rest, and the transmitter's enable
+    and handover switches are on. The handover switch is Scott's hand on it: off stops all four wheels at once, as does
+    enable off. Call it only for a move Scott has asked for. It never starts again by itself, and neither do you."""
+    return _text(fetch("/api/fleet/move/straight", method="POST", query={"distance_m": distance_m, "speed": speed}))
+
+
+@logged
+def move_pivot(angle_deg: float, speed: float) -> str:
+    """MOVES THE ROBOT: turns it on the spot by one bounded angle, then it stops by itself. angle_deg: + is left
+    (anticlockwise from above), at most 180 either way. speed: turns/s at the wheel, above 0 and at most 0.5. The angle
+    is worked out from tyre travel; the tyres scrub, so the true heading is NOT measured and will differ: say so when
+    you report it. The same conditions, limits and stops as move_straight: --drive, "chat may ask", enable and handover on,
+    and Scott's handover switch ends it at once. Call it only for a turn Scott has asked for."""
+    return _text(fetch("/api/fleet/move/pivot", method="POST", query={"angle_deg": angle_deg, "speed": speed}))
+
+
+@logged
+def move_stop() -> str:
+    """STOPS the robot: ends a running move and sends a stop to all four wheels, whoever asked for the move, also when
+    none is running. Taken whatever the "chat may ask" switch says; it cannot start anything. The faster stop is always
+    Scott's: handover or enable off on the transmitter."""
+    return _text(fetch("/api/fleet/move/stop", method="POST"))
+
+
+@logged
+def move_status() -> str:
+    """Read-only. The bounded moves: the limits, whether chat may ask, whether one is running and how far each wheel is,
+    why a move would be refused now, and the last ten moves: who asked, what was asked, what each wheel did, the stopping
+    error and why it ended. Cannot move a wheel or change anything."""
+    return _text(fetch("/api/fleet/move"))
+
+
 def service_read_only() -> bool | None:
     d = fetch("/api/fleet/info")
     return d.get("read_only") if d.get("ok") else None
@@ -209,5 +259,8 @@ if __name__ == "__main__":
     ro = READ_ONLY_HERE or service_read_only() is True
     if not ro:
         server.tool()(identify)
-    _log(f"SERVER START pid={os.getpid()} python={sys.executable} url={URL} identify={'off' if ro else 'on'}")
+        for tool in (move_straight, move_pivot, move_stop):
+            server.tool()(tool)
+    server.tool()(move_status)
+    _log(f"SERVER START pid={os.getpid()} python={sys.executable} url={URL} identify and moves={'off' if ro else 'on'}")
     server.run("stdio")

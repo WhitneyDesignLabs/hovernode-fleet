@@ -17,6 +17,7 @@ from . import layout
 from .deadwheel import Rule, RuleError, load_rule
 from .drive import DriveConfigError, load_config
 from .fleet import Fleet, Found, load_standins, scan_standins_pty, scan_usb
+from .moves import MoveConfigError, load_geometry, load_limits
 from .recorder import Recorder, program_commit
 
 
@@ -45,6 +46,8 @@ def main(argv=None):
                     help="allow the page to drive the chips in --drive-config through the radio's handover switch "
                          "(off by default; off with --read-only)")
     ap.add_argument("--drive-config", metavar="FILE", default="config/drive.json")
+    ap.add_argument("--moves-config", metavar="FILE", default="config/moves.json",
+                    help="limits of the bounded moves of a whole machine (with --drive only)")
     ap.add_argument("--dead-wheel-config", metavar="FILE", default="config/deadwheel.json",
                     help="the numbers of the dead-encoder cross-check")
     ap.add_argument("--recordings", metavar="DIR",
@@ -80,6 +83,19 @@ def main(argv=None):
                             ", ".join(sorted(drive.chips)), drive.limit, drive.seconds)
         except DriveConfigError as e:       # the page still runs; nothing can be driven
             logging.error("BRAIN DRIVE STAYS OFF: %s", e)
+    move_limits, geometries = None, {}
+    if drive is not None:
+        try:
+            move_limits = load_limits(a.moves_config)
+            geometries = {g.machine: g for p in sorted(Path(a.machines).glob("*.json")) if (g := load_geometry(p))}
+            logging.warning("BOUNDED MOVES for %s: %g m, %g degrees, %g turns/s, %g s at most; \"chat may ask\" is off",
+                            ", ".join(geometries) or "no machine", move_limits.distance_m, move_limits.angle_deg,
+                            move_limits.speed_turns_s, move_limits.seconds)
+        except (MoveConfigError, KeyError) as e:       # never a guess: then a machine cannot be moved at all
+            move_limits, geometries = None, {}
+            logging.error("NO BOUNDED MOVES: %s", e)
+            drive = None
+            logging.error("BRAIN DRIVE STAYS OFF: without them the wheels of a machine could be driven one by one")
     try:
         rule = load_rule(a.dead_wheel_config)
     except RuleError as e:                  # a bad file never switches the warning off
@@ -88,7 +104,7 @@ def main(argv=None):
     folder = a.recordings or (Path(a.event_log).parent / "recordings" if a.event_log else None)
     recorder = Recorder(folder, program_commit()) if folder else None
     fleet = Fleet(scanners, read_only=a.read_only, event_log=a.event_log, port_names=port_names, drive=drive, rule=rule,
-                  recorder=recorder)
+                  recorder=recorder, move_limits=move_limits, geometries=geometries)
     fleet.start()
     if a.stats_log:
         from .stats import StatsLogger
@@ -102,7 +118,7 @@ def main(argv=None):
     power = (lambda action: request(fleet, action)) if on_a_pi() and not a.no_usb else None
     build(fleet, layout.load_all(a.machines), power=power)
     from .api import register
-    register(app, fleet)            # JSON for the MCP face (faces/fleet_mcp.py): reads and Identify
+    register(app, fleet)            # JSON for the MCP face (faces/fleet_mcp.py): reads, Identify, bounded moves
     app.on_shutdown(fleet.stop)
     ui.run(host=a.host, port=a.port, title="hovernode-fleet", reload=False, show=False,
            show_welcome_message=True)

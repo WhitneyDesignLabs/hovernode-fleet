@@ -103,10 +103,10 @@ def test_v_line_form():
 
 
 # ------------------------------------------------------------------------------------------- A2 the chips, the limit
-def test_the_config_in_the_repo_is_effc_only_at_half_a_turn():
+def test_the_config_in_the_repo_is_effc_and_the_four_of_skid4_at_half_a_turn():
     c = load_config("config/drive.json")
-    assert c.chips == {EFFC} and c.limit == 0.5
-    assert all(c.limit_for(s) is None for s in SKID4) and c.limit_for(EFFC.lower()) == 0.5
+    assert c.chips == {EFFC, *SKID4} and c.limit == 0.5              # Task 12: a machine move needs all four listed
+    assert c.limit_for(EFFC.lower()) == 0.5 and c.limit_for("D4:05:92:00:00:00") is None
 
 
 @pytest.mark.parametrize("bad", ["", "[]", "{}", '{"limit_turns_s": 0.5}', '{"limit_turns_s": 0.5, "chips": "all"}',

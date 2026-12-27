@@ -2,6 +2,7 @@
 them against the stand-ins. Never a raw node line: the `#` line shown is the one the password filter let through."""
 from __future__ import annotations
 
+from .moves import did_words, so_far_words, wheel_words
 from . import transmitter
 from .protocol import IFACE_WORDS
 from .recorder import hms, size_words
@@ -119,6 +120,10 @@ def node_events(nodes: list[dict], key: str, count: int) -> str:
     count = max(1, min(int(count), EVENTS_MAX))
     evs = (n.get("events") or [])[-count:]
     kept = f"\n{stop_list_head(n)}\n" + "\n".join(f"  {ln}" for ln in stop_list_lines(n))
+    if n.get("brake_events"):
+        t, what = n["brake_events"][-1]
+        kept = (f"\nautomatic brake: {n['brake_changes']} times on or off since this program started, last {what} at "
+                f"{clock(t)} (kept apart from the events)") + kept
     if not evs:
         return f"{label(n)} ({n['chip']}): no events yet." + kept
     return (f"{label(n)} ({n['chip']}): last {len(evs)} event(s), oldest first "
@@ -159,9 +164,34 @@ def recording_text(s: dict) -> str:
         if len(d["stops"]) > 12:
             lines.append(f"    ... and {len(d['stops']) - 12} more")
         lines += [f"    {t:.1f} s: DEAD-ENCODER MARK: {text}" for t, text in d["marks"][:12]]
+        if d.get("old"):
+            lines.append(f"    {d['old']} stored line(s) from while its port was closed: in the file as old, not counted here")
         if d["hangs"]:
             lines.append(f"    HANG seen {d['hangs']} time(s): tell the node side")
+    if s.get("moves"):
+        lines.append("moves:")
+        lines += [f"    {t:.1f} s: {text}" for t, text in s["moves"][:40]]
     lines.insert(2, f"  {stops} stop(s), {marks} dead-encoder mark(s) in all")
+    return "\n".join(lines)
+
+
+def moves_text(v: dict) -> str:
+    """One machine's moves (Moves.view), for the MCP face."""
+    lim, run = v["limits"], v["running"]
+    lines = [f"{v['machine']}: bounded moves. Limits: {lim.distance_m:g} m, {lim.angle_deg:g} degrees, "
+             f"{lim.speed_turns_s:g} turns/s at the wheel, {lim.seconds:g} s for a whole move; more is refused.",
+             f"Chat may ask: {'YES' if v['chat_may'] else 'no (Scott turns the switch on, on the page)'}"]
+    if run:
+        lines.append(f"RUNNING: move {run['number']}, {run['who']} asked {run['ask']}, {run['ran']:.1f} s so far, "
+                     f"stops by itself in {run['left']:.0f} s at most" + (f"; ending: {run['why']}" if run["why"] else ""))
+        lines.append(f"  so far: {so_far_words(run)}")
+    else:
+        lines.append("Not moving. " + (f"A move would be refused now: {v['refusal']}" if v["refusal"] else
+                                       "A move would be taken now, if its size fits and the speed range allows its speed."))
+    lines.append("Last moves, newest first:" if v["history"] else "No move since the program started.")
+    for d in v["history"]:
+        lines.append(f"  {clock(d['wall'])} move {d['number']}: {d['who']} asked {d['ask']}; ended after {d['seconds']:.1f} s: "
+                     f"{d['why']}. {did_words(d)}. {wheel_words(d)}")
     return "\n".join(lines)
 
 

@@ -1,0 +1,62 @@
+"""Task 12: the real page with bounded moves against four stand-ins, on this PC only (127.0.0.1). NO REAL NODE.
+    python tools/task12_standin_page.py [port] [data folder]
+http://127.0.0.1:<port>/       skid4 with a Moves panel; the limits and the geometry are the repo's own files
+http://127.0.0.1:<port>/act?auto=1&enable=1&on=1&stuck=RF&heal=RF&hang=LF   (any of them; answers the state)"""
+import logging
+import sys
+import tempfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+
+from nicegui import app, ui  # noqa: E402
+
+from hovernode_fleet import api, layout, page  # noqa: E402
+from hovernode_fleet.drive import DriveConfig  # noqa: E402
+from hovernode_fleet.fleet import Fleet, Found  # noqa: E402
+from hovernode_fleet.moves import load_geometry, load_limits  # noqa: E402
+from hovernode_fleet.recorder import Recorder, program_commit  # noqa: E402
+from hovernode_fleet.standin import InProcessTransport, StandIn  # noqa: E402
+
+WHEELS = [("LF", "left", "F"), ("RF", "right", "R"), ("LR", "left", "F"), ("RR", "right", "R")]
+
+
+def main():
+    port = int(sys.argv[1]) if len(sys.argv) > 1 else 8098
+    data = Path(sys.argv[2] if len(sys.argv) > 2 else tempfile.mkdtemp(prefix="fleet-task12-"))
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s", stream=sys.stdout)
+    sds = {p: StandIn(f"FF:FF:00:00:00:0{i}", name=f"standin-{p}", machine="skid4", position=p, side=s, fwd_dir=f,
+                      script="idle", iface=7, settings={"ibus_auto": "6", "speed_max": "2", "ibus_range": "7"})
+           for i, (p, s, f) in enumerate(WHEELS, 1)}
+    found = [Found(s.chip, (lambda s=s: InProcessTransport(s)), standin=True) for s in sds.values()]
+    fleet = Fleet([lambda: found], drive=DriveConfig(frozenset(s.chip for s in sds.values()), 0.5),
+                  event_log=data / "events.jsonl", recorder=Recorder(data / "recordings", program_commit()),
+                  move_limits=load_limits(ROOT / "config" / "moves.json"),
+                  geometries={"skid4": load_geometry(ROOT / "machines" / "skid4.json")})
+    fleet.start()
+    page.build(fleet, layout.load_all(ROOT / "machines"))
+    api.register(app, fleet)
+
+    @app.get("/act")
+    def act(auto: int | None = None, enable: int | None = None, on: int | None = None, stuck: str = "", heal: str = "",
+            hang: str = ""):
+        for s in sds.values():
+            for name, v in (("tx_auto", auto), ("tx_enable", enable), ("tx_on", on)):
+                if v is not None:
+                    setattr(s, name, bool(v))
+        if stuck in sds:
+            sds[stuck].stuck = True
+        if heal in sds:
+            sds[heal].stuck = False
+        if hang in sds:
+            sds[hang].hang()
+        return {p: {"v": round(s.v, 2), "push": round(s.push, 1), "stop": s.stop_code, "stops": s.stops, "src": s.src}
+                for p, s in sds.items()}
+
+    app.on_shutdown(fleet.stop)
+    ui.run(host="127.0.0.1", port=port, title="stand-in", reload=False, show=False)
+
+
+if __name__ in ("__main__", "__mp_main__"):
+    main()

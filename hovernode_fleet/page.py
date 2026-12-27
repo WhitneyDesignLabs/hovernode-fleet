@@ -5,7 +5,8 @@ stop with its age, the stops kept in the chip (firmware v2.14a), the node's last
 settings and a Save that asks first. Per machine: one transmitter panel from the nodes' C lines, a recorder (it only
 listens), and a red banner when a wheel is pushed but shows no counts (deadwheel.py).
 With --drive, a chip on config/drive.json also has a "Brain drive" panel (Task 9); the page that presses Start must
-keep being heard from (BEAT_JS), or the drive stops.
+keep being heard from (BEAT_JS), or the drive stops. A machine whose geometry is known has a "Moves" panel instead (Task
+12): a bounded straight or pivot of all its wheels, and the switch that lets chat ask for one.
 Plain and readable from across a bench. NiceGUI.
 """
 from __future__ import annotations
@@ -20,6 +21,7 @@ from . import pipower, transmitter
 from .drive import DriveRefused
 from .fleet import Fleet
 from .layout import Layout, place
+from .moves import did_words, so_far_words, wheel_words
 from .protocol import IFACE_WORDS, RefusedLine, text_problem
 from .recorder import RecordError, hms, size_words
 from .words import (FROZEN_MARK, ago, clock, counters, facts, fmt, frozen_stops, hang_mark, label, stop_list_head,
@@ -90,6 +92,9 @@ body { background:#f4f4f2; }
 .b-dead, .b-hang { background:#c62828; font-size:.95rem !important; }
 .b-frozen { background:#8d6e00; }
 .b-handover { background:#d50000; font-size:.95rem !important; }
+.hn-moves table { font-size:.9rem; font-variant-numeric:tabular-nums; } .hn-moves td { padding:2px 12px 2px 0; vertical-align:top; }
+.hn-moves .big { font-size:1.5rem; font-weight:800; font-variant-numeric:tabular-nums; }
+.hn-moves .chaton { background:#ffcc80; border-radius:6px; padding:2px 8px; font-weight:700; }
 .hn-foot { font-size:.85rem; color:#555; }
 @media (max-width: 640px) { .hn-speed { font-size:1.6rem; } .hn-tread { height:80px; width:36px; } }
 """
@@ -194,7 +199,8 @@ class NodeCard:
                 for k in self.FACTS:
                     ui.label(k).classes("hn-k")
                     self.facts[k] = ui.label("").classes("hn-v")
-            self.drive = DrivePanel(chip, fleet, page) if fleet.drive_limit(chip) is not None else None
+            alone = fleet.drive_limit(chip) is not None and not fleet.has_moves(chip)
+            self.drive = DrivePanel(chip, fleet, page) if alone else None
             self.hashline = ui.label("").classes("hn-hash")
             self.reply = ui.label("").classes("hn-small")
             self.events = ui.html("", sanitize=False).classes("hn-events")
@@ -416,6 +422,98 @@ class NodeCard:
         self._set("small", self.small, counters(n))
 
 
+class MovesPanel:
+    """Bounded moves of one machine. It only asks, as chat does: every rule is in moves.py, which checks again."""
+
+    def __init__(self, machine: str, fleet: Fleet, page: str):
+        self.machine, self.moves, self.page, self.last = machine, fleet.moves, page, {}
+        lim = fleet.moves.limits
+        with ui.element("div").classes("hn-drive hn-moves w-full") as self.box:
+            ui.label("Moves: all four wheels together, a bounded distance or angle").classes("t")
+            # The text that comes and goes is below the buttons: STOP must not shift when a move starts.
+            with ui.row().classes("w-full items-stretch gap-4"):
+                with ui.column().classes("grow gap-1"):
+                    self.fields, self.gos = {}, []
+                    for kind, what, step, value, big in (("straight", "distance, m (+ forward)", 0.1, 0.3, lim.distance_m),
+                                                         ("pivot", "angle, degrees (+ left)", 5, 90, lim.angle_deg)):
+                        with ui.row().classes("items-center gap-3"):
+                            ui.label(kind.capitalize()).classes("font-bold w-16")
+                            a = ui.number(label=what, value=value, min=-big, max=big, step=step).classes("w-44")
+                            v = ui.number(label="speed, turns/s", value=0.2, min=0, max=lim.speed_turns_s, step=0.05,
+                                          format="%.2f").classes("w-32")
+                            go = ui.button("Start", on_click=lambda kind=kind: self.start(kind)).props("no-caps color=green-8")
+                        self.fields[kind] = (a, v)
+                        self.gos.append(go)
+                ui.button("STOP", on_click=self.stop).props("no-caps color=red-9 size=xl").classes("grow min-h-[6rem]")
+            self.state = ui.label("").classes("big")
+            self.wheels = ui.label("").classes("hn-small")
+            self.why = ui.label("").classes("font-bold")
+            ui.label(f"At most {lim.distance_m:g} m, {lim.angle_deg:g}°, {lim.speed_turns_s:g} turns/s at the wheel (about "
+                     f"{lim.speed_turns_s * fleet.moves.geometries[machine].circumference_m:.2f} m/s) and {lim.seconds:g} s for "
+                     f"a whole move. More is refused. A pivot's angle is what the wheels say: the true heading is not "
+                     f"measured.").classes("hn-small")
+            ui.label("The transmitter always wins: handover switch off, or enable off, stops all four wheels.").classes("law")
+            with ui.row().classes("items-center gap-3"):
+                self.chat = ui.switch("Chat may ask for moves", value=fleet.moves.chat_may[machine],
+                                      on_change=lambda e: self.moves.set_chat(machine, e.value))
+                self.chat_text = ui.label("")
+            with ui.expansion("last ten moves", value=True).classes("w-full text-sm"):
+                self.table = ui.html("", sanitize=False)
+
+    def start(self, kind: str):
+        a, v = self.fields[kind]
+        try:
+            self.moves.start(kind, a.value, v.value, "the page", self.page, self.machine)
+        except DriveRefused as e:
+            ui.notify(f"Not started: {e}", type="warning", multi_line=True)
+
+    def stop(self):
+        try:
+            text = self.moves.stop("the page", self.machine)
+            if "NOT TO" in text:
+                ui.notify(f"{text}. Use the transmitter's enable switch.", type="negative", multi_line=True)
+        except DriveRefused as e:
+            ui.notify(f"STOP NOT SENT: {e}. Use the transmitter's enable switch.", type="negative", multi_line=True)
+
+    def _set(self, key, el, text):
+        if self.last.get(key) != text:
+            self.last[key] = text
+            el.set_content(text) if isinstance(el, ui.html) else el.set_text(text)
+
+    def update(self):
+        v = self.moves.view(self.machine)
+        r, on = v["running"], v["running"] is not None
+        if self.last.get("on") != on:
+            self.last["on"] = on
+            self.box.classes(replace=f"hn-drive hn-moves w-full{' on' if on else ''}")
+        if r:
+            self._set("state", self.state, f"{'STOPPING' if r['why'] else 'MOVING'}: {r['ask']}, asked by "
+                      f"{'chat' if r['who'] == 'chat' else 'this page' if r['owner'] == self.page else 'another page'} · "
+                      f"stops by itself in {r['left']:.0f} s at most")
+            self._set("wheels", self.wheels, r["why"] or so_far_words(r))
+        else:
+            self._set("state", self.state, "Not moving")
+            self._set("wheels", self.wheels, "")
+        ready = not on and v["refusal"] is None
+        if self.last.get("ready") != ready:
+            self.last["ready"] = ready
+            for go in self.gos:
+                go.set_enabled(ready)
+        self._set("why", self.why, "" if on else "Ready" if ready else f"Start is off: {v['refusal']}")
+        if self.chat.value != v["chat_may"]:
+            self.chat.set_value(v["chat_may"])
+        if self.last.get("chat") != v["chat_may"]:
+            self.last["chat"] = v["chat_may"]
+            self.chat_text.classes(replace="chaton" if v["chat_may"] else "")
+        self._set("chat_text", self.chat_text, "CHAT MAY MOVE THIS ROBOT, with the same limits and checks" if v["chat_may"] else
+                  "off: chat can only look (off at every start of the program)")
+        e = html.escape
+        rows = "".join(f"<tr><td>{clock(d['wall'])}</td><td><b>{e(d['who'])}</b></td><td>{e(d['ask'])}</td><td>{d['seconds']:.1f} s"
+                       f"</td><td>{e(d['why'])}</td><td>{e(did_words(d))}<br><small>{e(wheel_words(d))}</small></td></tr>"
+                       for d in v["history"])
+        self._set("table", self.table, f"<table>{rows}</table>" if rows else "none since the program started")
+
+
 class RecPanel:
     """Record a drive of one machine: Start, Stop, and the files. The Pi only listens."""
 
@@ -539,6 +637,10 @@ def drive_words(fleet: Fleet) -> str:
     if not fleet.drive:
         return "this program sends no motion commands"
     chips = ", ".join(sorted(c.replace(":", "")[-4:] for c in fleet.drive.chips)) or "no chip"
+    if fleet.moves:
+        lim = fleet.moves.limits
+        return (f"BOUNDED MOVES ARE ON for {', '.join(fleet.moves.geometries)}: at most {lim.distance_m:g} m, {lim.angle_deg:g}°, "
+                f"{lim.speed_turns_s:g} turns/s, {lim.seconds:g} s. Brain drive list: {chips}")
     return f"BRAIN DRIVE IS ON for {chips}, limit {fleet.drive.limit:.2f} turns/s, {fleet.drive.seconds:g} s for one Start"
 
 
@@ -590,13 +692,13 @@ def build(fleet: Fleet, layouts: list[Layout], power=None):
                     ui.button("Restart the Pi…", on_click=lambda: power_ask("restart", power)).props(
                         "dense no-caps outline color=red-9")
             foot = ui.label("").classes("hn-foot")
-        state = {"sig": None, "cards": {}, "tx": {}, "rec": {}, "dead": {}, "t": time.monotonic(), "n": 0, "busy": 0.0, "worst": 0.0,
+        state = {"sig": None, "cards": {}, "tx": {}, "rec": {}, "moves": {}, "dead": {}, "t": time.monotonic(), "n": 0, "busy": 0.0, "worst": 0.0,
                  "since": time.monotonic(), "foot": None}
 
         def rebuild(nodes):
             placed, unplaced = place(nodes, layouts)
             body.clear()
-            cards, txs, recs, deads = {}, {}, {}, {}
+            cards, txs, recs, deads, moves = {}, {}, {}, {}, {}
             kept = {d["machine"] for d in fleet.recorder.items()} if fleet.recorder is not None else set()
             with body:
                 for lay in layouts:
@@ -608,6 +710,8 @@ def build(fleet: Fleet, layouts: list[Layout], power=None):
                         continue
                     ui.label(lay.title).classes("text-lg font-bold")
                     deads[lay.machine] = DeadBanner()
+                    if fleet.moves and lay.machine in fleet.moves.geometries:
+                        moves[lay.machine] = MovesPanel(lay.machine, fleet, client.id)
                     if fleet.recorder is not None:
                         recs[lay.machine] = RecPanel(lay.machine, fleet)
                     txs[lay.machine] = TxPanel()
@@ -630,6 +734,7 @@ def build(fleet: Fleet, layouts: list[Layout], power=None):
                 if not nodes:
                     ui.label("No nodes found yet.").classes("text-lg")
             state["cards"], state["tx"], state["rec"], state["dead"] = cards, txs, recs, deads
+            state["moves"] = moves
 
         def tick():
             now = time.monotonic()
@@ -648,6 +753,8 @@ def build(fleet: Fleet, layouts: list[Layout], power=None):
                 tx.update([n for n in nodes if n.get("machine") == machine], now)
             for machine, banner in state["dead"].items():
                 banner.update([n for n in nodes if n.get("machine") == machine])
+            for mp in state["moves"].values():
+                mp.update()
             for rec in state["rec"].values():
                 rec.update()
             browsers = sum(1 for c in Client.instances.values() if c.has_socket_connection)

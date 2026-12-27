@@ -10,8 +10,9 @@ from pathlib import Path
 from typing import Callable
 
 from .deadwheel import Rule, Watch
-from .drive import DriveConfig, START_LIMIT_S
-from .node import NodeLink, NodeState
+from .drive import DriveConfig, DriveRefused, START_LIMIT_S
+from .moves import Geometry, Limits, Moves
+from .node import BRAKE_EVENTS, NodeLink, NodeState
 from .recorder import DEAD_EVENT, Recorder
 from .transport import SerialTransport, Transport, by_id_path
 
@@ -69,7 +70,8 @@ class Fleet:
     def __init__(self, scanners: list[Callable[[], list[Found]]], clock=time.monotonic, scan_every=1.0,
                  read_only: bool = False, event_log: str | Path | None = None, port_names: dict | None = None,
                  dead_s: float | None = None, drive: DriveConfig | None = None, rule: Rule | None = None,
-                 recorder: Recorder | None = None):
+                 recorder: Recorder | None = None, move_limits: Limits | None = None,
+                 geometries: dict[str, Geometry] | None = None):
         self.scanners = scanners
         self.clock = clock
         self.scan_every = scan_every
@@ -78,6 +80,8 @@ class Fleet:
         self.port_names = dict(port_names or {})   # USB port -> the wheel it is for, by Scott's layout
         self.dead_s = dead_s                       # None: node.DEAD_S
         self.drive = None if read_only else drive  # None: no speed can be sent to any node (no --drive)
+        # bounded moves (moves.py): only with --drive, good limits and a machine whose geometry is known
+        self.moves = Moves(self, move_limits, geometries) if self.drive and move_limits and geometries else None
         self.watch = Watch(rule)                   # the dead-encoder cross-check (deadwheel.py)
         self.recorder = recorder                   # None: no folder to record into
         if recorder is not None:
@@ -98,10 +102,14 @@ class Fleet:
         t = time.time()
         st = self.nodes.get(chip)
         with self.lock:
-            self.events.append((t, chip, text))
-            del self.events[:-200]
-            if st is not None:
-                st.events.append((t, text))
+            if st is not None and text in BRAKE_EVENTS:      # the automatic brake: a list of its own, or it pushes the rest out
+                st.brake_events.append((t, text))
+                st.brake_changes += 1
+            else:
+                self.events.append((t, chip, text))
+                del self.events[:-200]
+                if st is not None:
+                    st.events.append((t, text))
         log.info("%s %s", chip, text)
         if self.recorder is not None and st is not None:
             self.recorder.event(st, text, t)
@@ -157,6 +165,16 @@ class Fleet:
         """An event of a machine rather than of one node: in the log and the event file under the machine's name."""
         self.event(machine, text)
 
+    def machine_event(self, machine: str, text: str):
+        """The same, and in the machine's running recording too."""
+        self.event(machine, text)
+        if self.recorder is not None:
+            self.recorder.machine_event(machine, text, time.time())
+
+    def has_moves(self, chip: str) -> bool:
+        st = self.nodes.get(chip)
+        return bool(self.moves and st is not None and st.machine in self.moves.geometries)
+
     def record_start(self, machine: str) -> str:
         if self.recorder is None:
             raise LookupError("this program was started with no folder for recordings")
@@ -169,9 +187,9 @@ class Fleet:
             raise LookupError("this program was started with no folder for recordings")
         self.recorder.stop(machine)
 
-    def _line(self, chip: str, text: str, now: float, wall: float):
+    def _line(self, chip: str, text: str, now: float, wall: float, old: float):
         if self.recorder is not None:
-            self.recorder.line(self.nodes[chip], text, now, wall)
+            self.recorder.line(self.nodes[chip], text, now, wall, old)
 
     def _settings(self, chip: str):
         if self.recorder is not None:
@@ -206,6 +224,8 @@ class Fleet:
         """target: turns/s in the machine's sign; owner: the page. Raises DriveRefused, LookupError, PermissionError."""
         if self.drive_limit(chip) is None:
             raise PermissionError("this chip may not be driven (no --drive, or not in config/drive.json)")
+        if self.has_moves(chip):
+            raise DriveRefused("this wheel is part of a machine that has moves: no wheel of it is driven alone")
         self._link(chip).drive_start(target, owner)
 
     def drive_stop(self, chip: str, why: str):
@@ -327,6 +347,11 @@ class Fleet:
                 self.watch_once()
             except Exception:  # noqa: BLE001  (a warning must not die of one odd reading)
                 log.exception("the wheel cross-check failed this once")
+            try:
+                if self.moves is not None:
+                    self.moves.step(self.clock())
+            except Exception:  # noqa: BLE001  (the links stop a move by themselves; this only writes it down)
+                log.exception("looking after the move failed this once")
 
     def _run(self):
         while not self._stop.is_set():
@@ -363,6 +388,7 @@ class Fleet:
                 d["recent"] = list(st.recent)
                 with self.lock:               # events are appended under the fleet's lock
                     d["events"] = list(st.events)
+                    d["brake_events"] = list(st.brake_events)
                 d["cfg"] = dict(st.cfg)
                 d["ch"] = list(st.ch) if st.ch else None
                 d["stop_list"] = list(st.stop_list) if st.stop_list is not None else None

@@ -3,6 +3,9 @@
 The Pi only listens: nothing here sends anything. One file per recording, one JSON object per line:
   {"k": "header", ...}                  machine, start, the program's commit, the nodes with firmware and settings
   {"m": 5021.3312, "w": 1798..., "n": "LF", "l": "R ms=..."}     a node's line, exactly as it came
+  {"m": ..., "w": ..., "n": "LF", "l": "R ms=...", "old": 27.3}   the same, but the chip had stored it that many seconds: it
+                                        came in a burst after its port was opened. History: `m` is not when it was so
+  {"k": "machine", "m": ..., "w": ..., "e": "move 3: chat asked ..."}   the machine's own events (Task 12)
   {"m": ..., "w": ..., "n": "LF", "e": "stop: ..."}              an event (stops, marks, attached, detached ...)
   {"k": "node", ...}                    a node that joined, or was read again, while recording
   {"k": "end", ...}                     why it ended, and a summary
@@ -58,9 +61,10 @@ class Summary:
     def __init__(self):
         self.m0 = self.m1 = None
         self.nodes: dict[str, dict] = {}
+        self.moves: list = []
 
     def _node(self, n: str) -> dict:
-        return self.nodes.setdefault(n, {"R": 0, "C": 0, "top": 0.0, "stops": [], "marks": [], "hangs": 0,
+        return self.nodes.setdefault(n, {"R": 0, "C": 0, "top": 0.0, "stops": [], "marks": [], "hangs": 0, "old": 0,
                                          "gap_s": 0.0, "_r": None, "_f": None})
 
     def feed(self, d: dict):
@@ -71,6 +75,9 @@ class Summary:
                     self._node(nd["n"])["_f"] = f
             if d["k"] == "header":
                 self.m0 = self.m1 = d.get("mono")
+            return
+        if d.get("k") == "machine" and d.get("e", "").startswith("move"):
+            self.moves.append([round(d["m"] - (self.m0 or d["m"]), 1), d["e"]])
             return
         if "n" not in d or "m" not in d:
             return
@@ -86,6 +93,9 @@ class Summary:
                 nd["marks"].append([round(d["m"] - self.m0, 1), e[len(DEAD_EVENT):]])
             elif e.startswith(HANG_EVENT):
                 nd["hangs"] += 1
+            return
+        if "old" in d:
+            nd["old"] += 1
             return
         line = d.get("l", "")
         if line.startswith("C "):
@@ -103,7 +113,7 @@ class Summary:
             nd["top"] = round(v, 2)
 
     def result(self) -> dict:
-        return {"seconds": round((self.m1 or 0) - (self.m0 or 0), 1),
+        return {"seconds": round((self.m1 or 0) - (self.m0 or 0), 1), "moves": self.moves[:200],
                 "nodes": {n: {k: v for k, v in d.items() if not k.startswith("_")} | {"sign_known": d["_f"] is not None}
                           for n, d in self.nodes.items()}}
 
@@ -277,15 +287,22 @@ class Recorder:
                                f"{size_words(a.bytes)})")
 
     # ---------------------------------------------------------------- what the links and the fleet hand over
-    def line(self, st, text: str, now: float, wall: float):
+    def line(self, st, text: str, now: float, wall: float, old: float = 0.0):
         a = self.active.get(st.machine or "")
         if a is not None:
-            a.put({"m": round(now, 4), "w": round(wall, 3), "n": a.label(st), "l": text})
+            a.put({"m": round(now, 4), "w": round(wall, 3), "n": a.label(st), "l": text} |
+                  ({"old": round(old, 1)} if old else {}))
 
     def event(self, st, text: str, wall: float):
         a = self.active.get(st.machine or "")
         if a is not None:
             a.put({"m": round(self.clock(), 4), "w": round(wall, 3), "n": a.label(st), "e": text})
+
+    def machine_event(self, machine: str, text: str, wall: float):
+        """An event of the machine itself: a move asked for, refused, started, ended."""
+        a = self.active.get(machine)
+        if a is not None:
+            a.put({"k": "machine", "m": round(self.clock(), 4), "w": round(wall, 3), "e": text})
 
     def node(self, st):
         a = self.active.get(st.machine or "")

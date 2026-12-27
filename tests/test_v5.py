@@ -100,7 +100,7 @@ def test_v5_lines_from_a_real_node_apply():
     link = NodeLink(t, st, clock=clk)
     link.open()
     link.splitter.synced = True
-    run(clk, link, 0.3)
+    run(clk, link, 1.0)
     assert st.iface_ok and st.name == "LF" and st.machine == "skid4" and st.unlock is False
     assert st.boot == 27 and st.mode == "serial" and st.vt == 0.0 and st.src is None and st.dropped == 0
 
