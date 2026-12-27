@@ -96,6 +96,7 @@ class StandIn:
         self.stop_recs, self.stop_total, self.start_no = [], 0, 0      # the stop list: kept through a restart
         self.encoder_dead = False            # the wheel turns, its count does not
         self.stuck = False                   # the wheel stands still whatever the push
+        self.slow = 0.0                      # it runs this many turns/s short of its target, as RF did in Task 12
         self.saved = dict(self.cfg)   # what a restart loads
         # the transmitter's switches, as the receiver passes them on
         self.tx_on, self.tx_enable, self.tx_auto, self.tx_range_us = True, True, False, 1000
@@ -416,10 +417,15 @@ class StandIn:
         self._emit(f"# cfg {key}={val} (in use; cfg save to keep)")
 
     def _stop(self, code, why):
-        if abs(self.vt) > 0 or abs(self.v) > 0.005:
+        moving = abs(self.vt) > 0 or abs(self.v) > 0.005
+        if moving or self.src == "usb" and self.armed():      # at rest too, when armed (seen on all four chips, 27 Dec 2026)
             self._count(code)
+        if not moving and self.src == "usb" and self.armed():
+            self.brake_until = self.ms + 500                     # not armed for as long as a fault's brake is held
         self.vt = 0.0
-        self.held = True
+        self.held, self.why = True, why
+        if self.src == "usb":
+            self.armed_after_neutral = False
         self.have_v, self.v_cmd = False, 0.0
 
     # ------------------------------------------------------------------ output
@@ -553,7 +559,8 @@ class StandIn:
             rate = RAMP_UP if abs(ask) > abs(self.vt) else RAMP_DOWN
             self.vt += max(-rate * TICK, min(rate * TICK, ask - self.vt))
             was_moving = abs(self.v) >= 0.003      # the step that crosses 0.003 still counts as moving
-            self.v += (self.vt - self.v) * (TICK / TAU)
+            goal = math.copysign(max(0.0, abs(self.vt) - self.slow), self.vt)
+            self.v += (goal - self.v) * (TICK / TAU)
             if self.encoder_dead or self.stuck:
                 self._blind_step()
             if abs(self.vt) == 0 and abs(self.v) < 0.003:

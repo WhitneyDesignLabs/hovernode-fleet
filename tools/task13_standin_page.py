@@ -1,7 +1,7 @@
-"""Task 12: the real page with bounded moves against four stand-ins, on this PC only (127.0.0.1). NO REAL NODE.
-    python tools/task12_standin_page.py [port] [data folder]
+"""Tasks 12 and 13: the real page with bounded moves and routes against four stand-ins, on this PC only (127.0.0.1). NO REAL NODE.
+    python tools/task13_standin_page.py [port] [data folder]
 http://127.0.0.1:<port>/       skid4 with a Moves panel; the limits and the geometry are the repo's own files
-http://127.0.0.1:<port>/act?auto=1&enable=1&on=1&stuck=RF&heal=RF&hang=LF   (any of them; answers the state)"""
+http://127.0.0.1:<port>/act?auto=1&enable=1&on=1&stuck=RF&heal=RF&hang=LF&slow=RF   (any of them; answers the state)"""
 import logging
 import sys
 import tempfile
@@ -24,7 +24,7 @@ WHEELS = [("LF", "left", "F"), ("RF", "right", "R"), ("LR", "left", "F"), ("RR",
 
 def main():
     port = int(sys.argv[1]) if len(sys.argv) > 1 else 8098
-    data = Path(sys.argv[2] if len(sys.argv) > 2 else tempfile.mkdtemp(prefix="fleet-task12-"))
+    data = Path(sys.argv[2] if len(sys.argv) > 2 else tempfile.mkdtemp(prefix="fleet-task13-"))
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s", stream=sys.stdout)
     sds = {p: StandIn(f"FF:FF:00:00:00:0{i}", name=f"standin-{p}", machine="skid4", position=p, side=s, fwd_dir=f,
                       script="idle", iface=7, settings={"ibus_auto": "6", "speed_max": "2", "ibus_range": "7"})
@@ -40,7 +40,7 @@ def main():
 
     @app.get("/act")
     def act(auto: int | None = None, enable: int | None = None, on: int | None = None, stuck: str = "", heal: str = "",
-            hang: str = ""):
+            hang: str = "", slow: str = ""):
         for s in sds.values():
             for name, v in (("tx_auto", auto), ("tx_enable", enable), ("tx_on", on)):
                 if v is not None:
@@ -49,6 +49,8 @@ def main():
             sds[stuck].stuck = True
         if heal in sds:
             sds[heal].stuck = False
+        if slow in sds:
+            sds[slow].slow = 0.02            # turns/s short, as RF in Task 12
         if hang in sds:
             sds[hang].hang()
         return {p: {"v": round(s.v, 2), "push": round(s.push, 1), "stop": s.stop_code, "stops": s.stops, "src": s.src}

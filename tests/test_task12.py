@@ -311,11 +311,11 @@ def test_a_move_goes_as_far_as_asked_and_ends(bot, kind, amount, speed):
         want = amount if kind == "straight" else math.radians(amount) * GEO.track_m / 2 * (-1 if p[0] == "L" else 1)
         assert w["ask_m"] == pytest.approx(want, abs=0.001)
         assert abs(w["error_m"]) < 0.012, (p, w)
-        # one direction only, never above the asked speed, 0 at the end, then exactly one x
+        # one direction only, never above the asked speed and its trim, 0 first and last, then exactly one x
         vs = bot.sent(p, t0)
         wire = [float(c[2:]) for c in vs if c != "x"]
         sign = math.copysign(1, want) * (-1 if p[0] == "L" else 1)
-        assert all(v * sign >= 0 and abs(v) <= speed for v in wire) and wire[-1] == 0 and abs(wire[0]) <= speed
+        assert all(v * sign >= 0 and abs(v) <= min(speed + LIM.trim_turns_s, 0.5) for v in wire) and wire[0] == wire[-1] == 0
         assert vs.count("x") == 1 and vs[-1] == "x"
     if kind == "pivot":
         assert d["angle_deg"] == pytest.approx(amount, abs=3)
@@ -331,7 +331,7 @@ def test_v_comes_every_250_ms_to_all_four_from_the_same_moment(bot):
     bot.run(3)
     for p in POS:
         ts = [t for t, c in bot.link(p).sent if t >= t0 and c[0] == "v"]
-        assert ts[0] - t0 <= 0.05 and all(0.2 <= b - a <= 0.3 for a, b in zip(ts, ts[1:])), p
+        assert ts[0] - t0 <= 0.05 and all(b - a <= 0.3 for a, b in zip(ts, ts[1:])), p     # sooner when the speed changes
 
 
 def test_one_at_a_time_and_the_next_one_after_it(bot):
@@ -511,8 +511,14 @@ def test_the_time_limit(monkeypatch, tmp_path):
     r.go("straight", 1.0, 0.2)
     for s in r.sds.values():
         s.cfg["range_lo"] = "0.05"                  # the driver holds it back: slower than asked
+    assert "behind the machine's schedule: too slow to keep in step" in r.ended()["why"]
+    r.run(4)
+    for s in r.sds.values():
+        s.cfg["range_lo"] = "0.33"
+    r.go("straight", 1.0, 0.2)
+    r.moves.running["skid4"].limits = Limits(**{**LIM.__dict__, "seconds": 6.0})     # a schedule always fits its limit
     d = r.ended()
-    assert "the time limit of 12 s for one move is up" in d["why"] and d["seconds"] == pytest.approx(12, abs=0.1)
+    assert "the time limit of 6 s for one move is up" in d["why"] and d["seconds"] == pytest.approx(6, abs=0.1)
     assert 0 < d["mean_m"] < 0.9
 
 
@@ -622,7 +628,7 @@ def test_no_tool_takes_a_line_a_duty_or_one_wheel_s_speed(monkeypatch, bot):
              if f"@logged\ndef {n}(" in src}
     assert tools == {"fleet_status": [], "node_events": ["node", "n"], "transmitter": [], "pi_health": [], "usb_ports": [],
                      "recordings": ["name"], "identify": ["node"], "move_straight": ["distance_m", "speed"],
-                     "move_pivot": ["angle_deg", "speed"], "move_stop": [], "move_status": []}
+                     "move_pivot": ["angle_deg", "speed"], "move_route": ["moves"], "move_stop": [], "move_status": []}
 
 
 def routes(fleet):

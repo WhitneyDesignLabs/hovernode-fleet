@@ -169,6 +169,7 @@ class NodeState:
     attach_error_at: float | None = None      # wall time of the last failed try
     echo_open: bool | None = None             # was Linux's echo on when the port was opened (None: not known)
     echoes: int = 0                           # lines the node answered with "# ?" that this program never sent
+    handovers: int = 0                        # times the node said its handover switch moved (`# handover:`)
     handover_check: bool = True               # the handover switch has not been read since the attach or restart
     handover_at_attach: bool = False          # it was on then: echoed text could be taken as a speed (request 005)
 
@@ -699,9 +700,12 @@ class NodeLink:
             if d is None or p.plain is None or not text.startswith(("# v ", "# v:", "# refused v")):
                 return
             no = "refused" in text or " dropped" in text or text.startswith("# v:")
-            if no:
+            early = d.move is not None and d.move.begun is None      # a move's first `v 0`: a node that is just arming
+            if no and not (early and " dropped" in text):            # drops it, and gets the next one
                 self.node_refused = text
-            if no or not d.replied:
+            elif not no and d.move is not None:
+                d.move.taken(self.state.chip, self.clock())
+            if no and not early or not d.replied:
                 d.replied = True
                 self.on_event(self.state.chip, f"reply: {text}")
 
@@ -800,6 +804,9 @@ class NodeLink:
         if p.plain is not None and self.drive_limit is not None:
             # On a node that may be driven, its own words on arming, stops and the handover go in the record:
             # our `x` can follow its stop so closely that `stop=` only ever shows the `x`.
+            if text.startswith("# handover:"):
+                with self.lock:
+                    self.state.handovers += 1
             if text.startswith(("# drive:", "# handover:", "# stop (watchdog)")):
                 self.on_event(self.state.chip, f"node: {text}")
             self._drive_reply(p, text)

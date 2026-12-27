@@ -18,8 +18,9 @@ takes a raw line, a duty, a speed for one wheel, or anything without a limit.
   GET  /api/fleet/move                     limits, whether chat may ask, what runs, the last moves
   POST /api/fleet/move/straight?distance_m=0.3&speed=0.2     (with --drive only, as the two below)
   POST /api/fleet/move/pivot?angle_deg=90&speed=0.2
-  POST /api/fleet/move/stop                always taken, whatever the switch says
-The two that start a move need the header X-Fleet-Face: a web page of another site cannot send it, so it cannot ask for a move
+  POST /api/fleet/move/route               body {"moves": [{"distance_m": 0.5, "speed": 0.2}, {"angle_deg": 90, "speed": 0.2}]}
+  POST /api/fleet/move/stop                always taken, whatever the switch says; ends a whole route
+The three that start something need the header X-Fleet-Face: a web page of another site cannot send it, so it cannot ask for a move
 through a browser that is open on the LAN.
 """
 from __future__ import annotations
@@ -32,6 +33,7 @@ from starlette.requests import Request
 from . import report, usbview
 from .drive import CHAT, DriveRefused
 from .fleet import Fleet
+from .moves import parse_route
 from .protocol import IFACE_WORDS, SUPPORTED_IFACES
 from .recorder import RecordError
 
@@ -180,6 +182,18 @@ def move(fleet: Fleet, kind: str, amount: float, speed: float) -> dict:
                                 f"move_status says how it ended, move_stop ends it now."}
 
 
+def move_route(fleet: Fleet, moves) -> dict:
+    """A route asked for by chat: the same function and the same checks as the page's."""
+    if fleet.moves is None:
+        return {"ok": False, "text": NO_MOVES}
+    try:
+        d = fleet.moves.start_route(parse_route(moves), CHAT, CHAT)
+    except DriveRefused as e:
+        return {"ok": False, "text": f"refused, nothing was sent: {e}"}
+    return {"ok": True, "text": f"Route {d['number']} started: {d['ask']}, about {d['seconds']:.0f} s. It ends by itself, at the "
+                                f"first move that does not end done; move_status says where it is, move_stop ends all of it now."}
+
+
 def move_stop(fleet: Fleet) -> dict:
     if fleet.moves is None:
         return {"ok": False, "text": f"{NO_MOVES}; nothing is being driven from here"}
@@ -191,6 +205,7 @@ def move_stop(fleet: Fleet) -> dict:
 
 # ------------------------------------------------------------------------------------- routes on NiceGUI's app
 def register(app, fleet: Fleet) -> None:
+    from fastapi import Body
     from fastapi.responses import FileResponse, JSONResponse
 
     def answer(d: dict) -> JSONResponse:
@@ -253,6 +268,11 @@ def register(app, fleet: Fleet) -> None:
         @app.post("/api/fleet/move/pivot")
         def _pivot(request: Request, angle_deg: float, speed: float):
             return faced(request, lambda: move(fleet, "pivot", angle_deg, speed))
+
+        @app.post("/api/fleet/move/route")
+        def _route(request: Request, body=Body(None)):
+            only = isinstance(body, dict) and set(body) == {"moves"}
+            return faced(request, lambda: move_route(fleet, body["moves"] if only else None))
 
         @app.post("/api/fleet/move/stop")
         def _move_stop():                       # no header asked: a stop is never turned away

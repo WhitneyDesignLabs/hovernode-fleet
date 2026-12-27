@@ -2,7 +2,7 @@
 them against the stand-ins. Never a raw node line: the `#` line shown is the one the password filter let through."""
 from __future__ import annotations
 
-from .moves import did_words, so_far_words, wheel_words
+from .moves import did_words, route_end_words, so_far_words, step_words, wheel_words
 from . import transmitter
 from .protocol import IFACE_WORDS
 from .recorder import hms, size_words
@@ -180,18 +180,27 @@ def moves_text(v: dict) -> str:
     lim, run = v["limits"], v["running"]
     lines = [f"{v['machine']}: bounded moves. Limits: {lim.distance_m:g} m, {lim.angle_deg:g} degrees, "
              f"{lim.speed_turns_s:g} turns/s at the wheel, {lim.seconds:g} s for a whole move; more is refused.",
+             f"A route: {lim.route_moves:g} moves and {lim.route_seconds:g} s at most, one after another.",
              f"Chat may ask: {'YES' if v['chat_may'] else 'no (Scott turns the switch on, on the page)'}"]
+    rt = v["route"]
+    if rt:
+        lines.append(f"ROUTE {rt['number']} RUNNING: {rt['who']} asked {rt['ask']}; move {rt['at']} of {rt['of']}, {rt['done']} done, "
+                     f"{rt['ran']:.0f} s so far, ends in {rt['left']:.0f} s at most" + (f"; ending: {rt['why']}" if rt["why"] else ""))
     if run:
         lines.append(f"RUNNING: move {run['number']}, {run['who']} asked {run['ask']}, {run['ran']:.1f} s so far, "
                      f"stops by itself in {run['left']:.0f} s at most" + (f"; ending: {run['why']}" if run["why"] else ""))
         lines.append(f"  so far: {so_far_words(run)}")
     else:
-        lines.append("Not moving. " + (f"A move would be refused now: {v['refusal']}" if v["refusal"] else
+        lines.append("Between two moves of the route." if rt else "Not moving. " + (f"A move would be refused now: {v['refusal']}" if v["refusal"] else
                                        "A move would be taken now, if its size fits and the speed range allows its speed."))
+    if v["routes"]:
+        lines.append("Last routes, newest first:")
+        lines += [f"  {clock(d['wall'])} route {d['number']}: {d['who']} asked {d['ask']}; ended after {d['seconds']:.1f} s: "
+                  f"{route_end_words(d)}" for d in v["routes"]]
     lines.append("Last moves, newest first:" if v["history"] else "No move since the program started.")
     for d in v["history"]:
-        lines.append(f"  {clock(d['wall'])} move {d['number']}: {d['who']} asked {d['ask']}; ended after {d['seconds']:.1f} s: "
-                     f"{d['why']}. {did_words(d)}. {wheel_words(d)}")
+        lines.append(f"  {clock(d['wall'])} {d['title']}: {d['who']} asked {d['ask']}; ended after {d['seconds']:.1f} s: "
+                     f"{d['why']}. {did_words(d)}. {step_words(d)}. {wheel_words(d)}")
     return "\n".join(lines)
 
 

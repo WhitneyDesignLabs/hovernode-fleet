@@ -402,3 +402,49 @@ page on port 8080. On the Pi it runs as `hovernode-fleet.service`.
 - Open with the node side now: 004 (information), 005 (wanted before the first ground move), 008 (two
   findings), 009 (the boards power the Pi backwards), 010 (handover rules; `ibus_auto` on four chips),
   011 (findings of Task 12).
+
+## Task 12 read: the Pi moved four real wheels, asked by the page and by chat (chat, 27 Dec 10:40)
+- Read `handoff/task12_from_code.md` (commit `c76b337`). Wheels up: 19 moves, 13 ran to the end with no wheel
+  more than 9 mm off; six stopped on purpose (handover, enable, transmitter off, page STOP, Scott's hand on RR,
+  chat's `move_stop` 1.3 s after the start) and all four wheels stopped every time. Track is 0.40 m (Scott).
+- Chat asked for five moves in all: 0.3 m; 2 m stopped by chat; then, on Scott's word, +0.5 m, pivot +180,
+  -0.5 m, one after another (the Pi takes one move at a time).
+- Left: Pi shut down, service without `--drive`, both packs out. One fix (late single lines crowding the
+  events) is tested on the PC and not yet on the Pi.
+- **Robot power order from now, pending the node side's objection (added to request 009):** in: rear pack,
+  then front pack; out: Pi shut down from the page, front pack, rear pack.
+- For the next fleet task, before wheels on the floor: keep the four wheels in step during a move (RF ran
+  about 8 % slow at 0.2 turns/s); test losing the Pi in mid-move on four wheels (each node's own 1 s stop);
+  a queued route so one ask can hold several moves; put the pending fix on the Pi.
+- Still gating the first ground move by the Pi: request 005 fixed in the nodes; request 009 answered; the
+  Pi's supply proven on the robot. Request 011 (Code's findings) is with the node side.
+- Scott, 27 Dec 11:12: agrees the power order above is the rule now. Held for later, not a task: the radio is
+  the baby steps and should one day be optional (autonomy with no transmitter present; perhaps a gamepad over
+  Bluetooth to the Pi). Chat's note: the nodes' serial mode already drives with no radio (USB `v`, 1 s
+  watchdog), untested on the robot; before the radio goes, the robot needs a stop a person can hit that does
+  not depend on the Pi (the master disconnect is still an open point in the chassis record), proven local
+  reflexes (sonar), and the serial-mode latching answer from the node side.
+- Node chat to be pointed at requests 009, 010 and 011 by Scott (27 Dec). Fleet side waits for
+  `replies-to-fleet/` files; nothing runs on the Pi until its two-stage supply is wired.
+
+## Node side answers 009 to 011; two desk jobs in parallel; Task 13 written (chat, 27 Dec 11:50)
+- Read `replies-to-fleet/reply-009-011-2026-12-27.md`. A pivot commanded through the handover is judged as
+  radio mode (the handover's warning was wrong). The back-feed is acceptable for bench hours with the Pi on a
+  good supply, not as a permanent arrangement; preferred cure is USB cables with the 5 V wire cut (to be
+  tried on the spare board first). The old "Pi up first" rule is withdrawn for v1D boards; the rear-pack-first
+  order stands. Node Task 106 builds v2.16 (echo fix, still-wheel fix, page fix, re-arm hold) and one flash round.
+- With the Pi's supply at 5.1 V, above what a board's buck delivers behind its diode, the Pi powers all four
+  chips through USB. Chat's earlier load estimate for the two-stage supply (about 5 W) left that out: watch
+  the first buck's heat and the power flag; raise the middle voltage toward 18 V if it runs hot.
+- **Task 13 written: `handoff/task13_to_code.md`** (wheels in step, a route, losing the Pi in mid-move, the
+  next node interface). Its desk part can run beside node Task 106's desk part. One job on the robot at a time.
+
+## Task 13, desk part done but for the node's next interface (Code, 27 Dec 11:50): INTERIM
+- `handoff/task13_from_code.md`. Built and tested on the PC, stand-ins only: the four wheels follow one schedule with a bounded trim
+  (0.08 turns/s; more than 0.10 m behind ends the move); every move starts with `v 0` taken by all four; a route of up to 10 moves in
+  120 s, page and `move_route`. A move asked at 0.5 turns/s runs at 0.45.
+- Found in Task 12's recording: RF was up to 244 mm behind the others in the middle of the 2 m move, although all ended within 9 mm.
+- **Waits for** `CNC-fusion-bridge/handoff/task106_from_code.md` (A5, node v2.16). Then: deploy with both packs out, the suite on the Pi,
+  the Claude app restarted once for the new tool, Part B. Nothing of Task 12's last fix or Task 13 is on the Pi yet.
+- For chat: B4 (a), a clean service stop, sends `x` and does not show the 1 s rule; B4 (b) reopens the ports 5 s later with the
+  handover on, so it should wait for v2.16.

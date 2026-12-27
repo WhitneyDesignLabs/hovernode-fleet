@@ -6,7 +6,7 @@ settings and a Save that asks first. Per machine: one transmitter panel from the
 listens), and a red banner when a wheel is pushed but shows no counts (deadwheel.py).
 With --drive, a chip on config/drive.json also has a "Brain drive" panel (Task 9); the page that presses Start must
 keep being heard from (BEAT_JS), or the drive stops. A machine whose geometry is known has a "Moves" panel instead (Task
-12): a bounded straight or pivot of all its wheels, and the switch that lets chat ask for one.
+12): a bounded straight or pivot of all its wheels, a route of up to ten of them, and the switch that lets chat ask.
 Plain and readable from across a bench. NiceGUI.
 """
 from __future__ import annotations
@@ -21,7 +21,7 @@ from . import pipower, transmitter
 from .drive import DriveRefused
 from .fleet import Fleet
 from .layout import Layout, place
-from .moves import did_words, so_far_words, wheel_words
+from .moves import did_words, route_end_words, so_far_words, step_words, wheel_words
 from .protocol import IFACE_WORDS, RefusedLine, text_problem
 from .recorder import RecordError, hms, size_words
 from .words import (FROZEN_MARK, ago, clock, counters, facts, fmt, frozen_stops, hang_mark, label, stop_list_head,
@@ -453,17 +453,54 @@ class MovesPanel:
                      f"a whole move. More is refused. A pivot's angle is what the wheels say: the true heading is not "
                      f"measured.").classes("hn-small")
             ui.label("The transmitter always wins: handover switch off, or enable off, stops all four wheels.").classes("law")
+            # Below STOP, so that adding moves never shifts it.
+            with ui.expansion(f"Route: up to {lim.route_moves:g} moves, one after another").classes("w-full"):
+                self.rows, self.list = [], ui.column().classes("gap-1")
+                with ui.row().classes("items-center gap-3"):
+                    self.add = ui.button("Add a move", on_click=lambda: self.add_row()).props("no-caps outline dense")
+                    self.go_route = ui.button("Start the route", on_click=self.start_route).props("no-caps color=green-8")
+                ui.label(f"Each move has the limits above; the whole route {lim.route_seconds:g} s at most. It rests 1 to 3 s "
+                         f"between moves and ends at the first move that does not end done. STOP, handover off or enable off "
+                         f"end all of it, also between two moves.").classes("hn-small")
+                self.add_row()
             with ui.row().classes("items-center gap-3"):
                 self.chat = ui.switch("Chat may ask for moves", value=fleet.moves.chat_may[machine],
                                       on_change=lambda e: self.moves.set_chat(machine, e.value))
                 self.chat_text = ui.label("")
-            with ui.expansion("last ten moves", value=True).classes("w-full text-sm"):
+            with ui.expansion("last ten moves and last routes", value=True).classes("w-full text-sm"):
                 self.table = ui.html("", sanitize=False)
 
     def start(self, kind: str):
         a, v = self.fields[kind]
         try:
             self.moves.start(kind, a.value, v.value, "the page", self.page, self.machine)
+        except DriveRefused as e:
+            ui.notify(f"Not started: {e}", type="warning", multi_line=True)
+
+    def add_row(self, kind: str = "straight", amount: float = 0.5, speed: float = 0.2):
+        if len(self.rows) >= self.moves.limits.route_moves:
+            return
+        with self.list, ui.row().classes("items-center gap-3") as line:
+            k = ui.select({"straight": "Straight, m", "pivot": "Pivot, degrees"}, value=kind).classes("w-36")
+            a = ui.number(label="how far", value=amount, step=0.1 if kind == "straight" else 5).classes("w-24")
+            v = ui.number(label="speed, turns/s", value=speed, min=0, max=self.moves.limits.speed_turns_s, step=0.05,
+                          format="%.2f").classes("w-28")
+            row = (line, k, a, v)
+            ui.button("Remove", on_click=lambda: self.drop_row(row)).props("no-caps flat dense")
+
+        def other_kind(e):                    # metres are no degrees: never keep the number
+            a.set_value(0.5 if e.value == "straight" else 90)
+            a.props(f"step={0.1 if e.value == 'straight' else 5}")
+        k.on_value_change(other_kind)
+        self.rows.append(row)
+
+    def drop_row(self, row):
+        self.rows.remove(row)
+        self.list.remove(row[0])
+
+    def start_route(self):
+        try:
+            self.moves.start_route([(k.value, a.value, v.value) for _, k, a, v in self.rows], "the page", self.page, self.machine)
         except DriveRefused as e:
             ui.notify(f"Not started: {e}", type="warning", multi_line=True)
 
@@ -482,22 +519,27 @@ class MovesPanel:
 
     def update(self):
         v = self.moves.view(self.machine)
-        r, on = v["running"], v["running"] is not None
+        r, rt = v["running"], v["route"]
+        on = r is not None or rt is not None
+        way = f"ROUTE {rt['number']}, move {rt['at']} of {rt['of']} · " if rt else ""
         if self.last.get("on") != on:
             self.last["on"] = on
             self.box.classes(replace=f"hn-drive hn-moves w-full{' on' if on else ''}")
         if r:
-            self._set("state", self.state, f"{'STOPPING' if r['why'] else 'MOVING'}: {r['ask']}, asked by "
+            self._set("state", self.state, f"{way}{'STOPPING' if r['why'] else 'MOVING'}: {r['ask']}, asked by "
                       f"{'chat' if r['who'] == 'chat' else 'this page' if r['owner'] == self.page else 'another page'} · "
                       f"stops by itself in {r['left']:.0f} s at most")
             self._set("wheels", self.wheels, r["why"] or so_far_words(r))
+        elif rt:
+            self._set("state", self.state, f"{way}done, the next one is about to START · ends by itself in {rt['left']:.0f} s at most")
+            self._set("wheels", self.wheels, rt["why"] or rt["ask"])
         else:
             self._set("state", self.state, "Not moving")
             self._set("wheels", self.wheels, "")
         ready = not on and v["refusal"] is None
         if self.last.get("ready") != ready:
             self.last["ready"] = ready
-            for go in self.gos:
+            for go in (*self.gos, self.go_route):
                 go.set_enabled(ready)
         self._set("why", self.why, "" if on else "Ready" if ready else f"Start is off: {v['refusal']}")
         if self.chat.value != v["chat_may"]:
@@ -509,9 +551,11 @@ class MovesPanel:
                   "off: chat can only look (off at every start of the program)")
         e = html.escape
         rows = "".join(f"<tr><td>{clock(d['wall'])}</td><td><b>{e(d['who'])}</b></td><td>{e(d['ask'])}</td><td>{d['seconds']:.1f} s"
-                       f"</td><td>{e(d['why'])}</td><td>{e(did_words(d))}<br><small>{e(wheel_words(d))}</small></td></tr>"
+                       f"</td><td>{e(d['why'])}</td><td>{e(did_words(d))}<br>{e(step_words(d))}<br><small>{e(wheel_words(d))}</small></td></tr>"
                        for d in v["history"])
-        self._set("table", self.table, f"<table>{rows}</table>" if rows else "none since the program started")
+        routes = "".join(f"<div>{clock(d['wall'])} <b>route {d['number']}</b>, {e(d['who'])}: {e(d['ask'])}: {d['seconds']:.1f} s: "
+                         f"<b>{e(route_end_words(d))}</b></div>" for d in v["routes"])
+        self._set("table", self.table, routes + f"<table>{rows}</table>" if rows else "none since the program started")
 
 
 class RecPanel:

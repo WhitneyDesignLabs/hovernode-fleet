@@ -23,5 +23,21 @@
   "lead_s": 0.1,
   "_lead_s": "The wheel is told 0 this long before its target: a count is up to 20 ms old, the line takes a link pass, and the node ramps down. At the crawl that is 3 counts (4 mm). A first guess, to be set from the bench.",
   "past_m": 0.1,
-  "_past_m": "A wheel this far past its target, or this far the wrong way, ends the move for all four."
+  "_past_m": "A wheel this far past its target, or this far the wrong way, ends the move for all four.",
+  "speed_up_turns_s2": 0.25,
+  "_speed_up_turns_s2": "How fast the schedule speeds up from the crawl, the same as it slows down (Task 13). 0.2 turns/s after half a second. Gentle enough that every wheel can follow from the start.",
+  "trim_turns_s": 0.08,
+  "_trim_turns_s": "The most a wheel is sped up or slowed down to get back to the machine's schedule, 4 cm/s. In Task 12 RF ran up to 0.06 turns/s short for 2 s at a time, so less would not hold it; more would only push harder on a wheel that is stuck.",
+  "trim_per_s": 1.5,
+  "_trim_per_s": "Trim per turn behind the schedule: a wheel 1 cm behind gets 0.03 turns/s more. The wheel follows a new speed after about 0.1 to 0.3 s, and at 1.5 that settles without swinging. A steady 0.02 turns/s shortfall then costs 7 mm and does not grow.",
+  "trim_room_turns_s": 0.05,
+  "_trim_room_turns_s": "The schedule stays this far under the highest speed allowed, or a slow wheel could not be sped up. So a move asked at 0.5 turns/s runs at 0.45. No wheel is ever asked for more than speed_turns_s.",
+  "behind_m": 0.1,
+  "_behind_m": "A wheel this far behind the schedule although it is trimmed is stuck, held or dying, not slow: the move ends for all four. Without any trim the slowest wheel of Task 12 was 0.09 m behind after 4 s. A held wheel gets there in about 1.2 s at 0.2 turns/s, before its node's own stall guard (3 s).",
+  "route_moves": 10,
+  "_route_moves": "Moves in one route at most (Task 13 directive).",
+  "route_seconds": 120,
+  "_route_seconds": "Longest time for a whole route, the stops between its moves included. Four moves of half a metre or a quarter turn need about 30 s; two minutes is as long as Scott should have to keep a thumb on the handover switch.",
+  "route_settle_s": 0.5,
+  "_route_settle_s": "Rest between two moves of a route, after every wheel was seen at rest. The nodes then need up to 2 s more: our x disarms them for 0.5 s, and a node at rest sends its status line only every 2 s."
 }

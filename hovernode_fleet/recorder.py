@@ -76,7 +76,7 @@ class Summary:
             if d["k"] == "header":
                 self.m0 = self.m1 = d.get("mono")
             return
-        if d.get("k") == "machine" and d.get("e", "").startswith("move"):
+        if d.get("k") == "machine" and d.get("e", "").startswith(("move", "route")):
             self.moves.append([round(d["m"] - (self.m0 or d["m"]), 1), d["e"]])
             return
         if "n" not in d or "m" not in d:

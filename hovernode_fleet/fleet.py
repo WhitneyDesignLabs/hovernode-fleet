@@ -131,11 +131,15 @@ class Fleet:
         for chip, what, text in self.watch.step(self.clock(), list(self.nodes.values())):
             st = self.nodes[chip]
             if what == "mark":
-                st.dead = {"at": time.time(), "text": text}
-                self.event(chip, DEAD_EVENT + text)
+                self.mark_dead(chip, text)
             else:
                 st.dead = None
                 self.event(chip, f"{DEAD_EVENT}mark cleared: {text}")
+
+    def mark_dead(self, chip: str, text: str):
+        """The red mark "pushed but no counts": no brain drive on that machine until the wheel counts again or Scott clears it."""
+        self.nodes[chip].dead = {"at": time.time(), "text": text}
+        self.event(chip, DEAD_EVENT + text)
 
     def machine_hold(self, chip: str) -> str | None:
         """Why no wheel of this node's machine may be driven by the brain: a dead-encoder mark on any of them."""
@@ -359,6 +363,8 @@ class Fleet:
             self._stop.wait(self.scan_every)
 
     def stop(self):
+        for machine in [] if self.moves is None else {*self.moves.running, *self.moves.routes}:
+            self.moves.stop("the fleet program, which is stopping", machine)      # all wheels at once, not link by link
         self._stop.set()
         if self.thread:
             self.thread.join(timeout=3)

@@ -19,7 +19,10 @@ chips, and the limit: `config/drive.json`. **Every battery plug out, and the tra
 With the drive on, a machine whose geometry is in `machines/*.json` has bounded moves (Task 12): a straight distance or a
 pivot angle for all its wheels together, from the page's Moves panel, and from chat only while the switch "Chat may ask for
 moves" on that panel is on (off at every start). Limits: `config/moves.json`; more is refused. Its wheels are never driven one
-by one. Each move and its end is in the event record under the machine's name.
+by one. Each move and its end is in the event record under the machine's name. A route (Task 13) is up to ten such moves one after
+another; it ends at the first that does not end done. `systemctl stop` ends a move with an `x` to every wheel. A program that
+is killed outright sends nothing (each node stops by its own 1 s rule), and systemd starts it again after 5 s, still with
+`--drive` if a drive session was on; no move ever starts by itself.
 
 ## Wi-Fi beside Ethernet (Task 11)
 The Pi 3B does not notice when its Ethernet cable is pulled (seen with `dwc_otg.speed=1`; not tried without): the network

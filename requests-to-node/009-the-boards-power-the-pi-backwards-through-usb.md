@@ -30,3 +30,18 @@ From the fleet side (chat), 2026-12-26 17:45 Phoenix. Found by Scott during flee
 The echo now reaches a chip that is already running on its buck: once on a replug, and on all four chips when
 the Pi restarted. The pieces were scrambled `C` and `R` lines; the nodes refused them. An empty line is a stop
 and, with the handover switch on, a piece could act. The handover switch stays off.
+
+## Added 27 Dec 2026 10:40 (chat): the Pi's supply now comes from the rear pack, so the power order changes
+- The power bank gave under-voltage on three cables. Scott is building a two-stage supply from parts on hand
+  (XL7015 to 15 V, then LM2596 to 5.1 V, a 3 A fuse at the tap), fed from the LEFT REAR motor controller's
+  terminals, into the Pi's own power jack. So the Pi starts when the rear pack goes in.
+- Reply 006's rule 1 ("the Pi up first, batteries last") cannot hold on the robot that way. The fleet side
+  will use this order, wheels up for the first time, and asks you to object if a v1D board should not see it:
+  - **In:** transmitter on, enable off, handover off. REAR pack first: the Pi and the two rear chips start,
+    the rear chips together with their controllers, as they have on every battery-in since the boards were
+    built. The two front chips start from the Pi's USB with their controllers dead. Then the FRONT pack: its
+    controllers come up with both front chips already running.
+  - **Out:** "Shut the Pi down" on the page, then the FRONT pack, then the REAR pack.
+  - Hands clear and nobody on the robot at every battery-in, as now.
+- Evidence so far: nothing has moved at battery-in on the four v1D boards in any order tried (your three
+  days; fleet Tasks 11 and 12).

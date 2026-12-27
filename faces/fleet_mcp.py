@@ -8,7 +8,7 @@ file, the official MCP Python SDK (mcp >= 2, MCPServer), stdio, every call logge
 Rules enforced HERE and on the Pi, not in the chat:
   - NO TOOL TAKES A RAW LINE, A DUTY, A SPEED FOR ONE WHEEL, A MODE OR A SETTING, or anything without a limit.
   - move_straight and move_pivot (Task 12, Scott's decision of 27 Dec 2026) ask the fleet program for one bounded move:
-    a distance or an angle, and a speed. The limits (config/moves.json) and every check are on the Pi, the same as for
+    a distance or an angle, and a speed; move_route (Task 13) for up to ten of them, one after another. The limits (config/moves.json) and every check are on the Pi, the same as for
     the page. The Pi takes them only when it runs with --drive and Scott has the switch "chat may ask" on; both are off
     after every start. The tools are always listed, because a chat app reads the list once, long before a bench
     session: while either is off they say so and nothing is sent. The transmitter's handover switch is Scott's hand on
@@ -62,10 +62,10 @@ INSTRUCTIONS = (
     "wheel is marked 'pushed but no counts', tell Scott plainly: enable OFF before anyone lifts the robot or reaches near "
     "that wheel. If a HANG is marked, tell Scott to tell the node side. identify flashes one node's LED white for 10 s so "
     "Scott can see which board it "
-    "is. ONLY move_straight AND move_pivot CAN MOVE THE ROBOT: one bounded move each, up to 2 m, 180 degrees and 0.5 turns/s "
-    "at the wheel, refused unless the program runs with --drive, Scott has turned on 'chat may ask' on the page and the "
+    "is. ONLY move_straight, move_pivot AND move_route CAN MOVE THE ROBOT: one bounded move, or up to ten of them one after "
+    "another in at most 120 s, each up to 2 m, 180 degrees and 0.5 turns/s at the wheel, refused unless the program runs with --drive, Scott has turned on 'chat may ask' on the page and the "
     "transmitter's handover and enable switches are on. Ask for a move only when Scott has asked for that move in this "
-    "conversation; say what you will ask before you do, never repeat a move by yourself after it stopped, and call "
+    "conversation; say what you will ask before you do, never repeat a move or a route by yourself after it stopped, and call "
     "move_stop at once if Scott says stop or anything looks wrong. move_status says how a move ended. A pivot's angle "
     "is what the wheels say; the true heading is not measured. No tool here can change a setting or send a raw line. Names, machine, position and saving stay "
     "on the page. Speeds use the machine sign (+ is forward for the machine). 'link ok' means radio frames are "
@@ -105,11 +105,12 @@ def _open(req, timeout: float):
     return urllib.request.urlopen(req, timeout=timeout)
 
 
-def fetch(path: str, method: str = "GET", query: dict | None = None, timeout: float = TIMEOUT_S) -> dict:
+def fetch(path: str, method: str = "GET", query: dict | None = None, timeout: float = TIMEOUT_S, body: dict | None = None) -> dict:
     """One request to the fleet program. Returns its {"ok", "text"} answer, or an error text."""
     url = URL + path + ("?" + urllib.parse.urlencode(query) if query else "")
-    req = urllib.request.Request(url, method=method, data=b"" if method == "POST" else None,
-                                 headers={"X-Fleet-Face": "mcp"})
+    data = json.dumps(body).encode("utf-8") if body is not None else b"" if method == "POST" else None
+    req = urllib.request.Request(url, method=method, data=data, headers={"X-Fleet-Face": "mcp"} | (
+        {"Content-Type": "application/json"} if body is not None else {}))
     try:
         with _open(req, timeout) as r:
             return json.loads(r.read().decode("utf-8"))
@@ -235,18 +236,31 @@ def move_pivot(angle_deg: float, speed: float) -> str:
 
 
 @logged
+def move_route(moves: list[dict[str, float]]) -> str:
+    """MOVES THE ROBOT: up to 10 bounded moves one after another, with a rest of 1 to 3 s between them. moves: a list, each
+    entry either {"distance_m": 0.5, "speed": 0.2} (straight, + is forward, at most 2.0) or {"angle_deg": 90, "speed": 0.2}
+    (pivot, + is left, at most 180), speed at most 0.5 turns/s. Every move is checked before the first one starts, and the
+    whole route may take at most 120 s; more is refused, not shortened. It ends at the first move that does not end done,
+    and move_status says which. It sees no obstacle, and turning errors add up from move to move: no heading is measured.
+    The same conditions and stops as move_straight: --drive, "chat may ask", enable and handover on; Scott's handover switch
+    ends the whole route at once, also between two moves, and so does move_stop. Call it only for a route Scott has asked
+    for, and tell Scott all its moves before you call it. It never starts again by itself, and neither do you."""
+    return _text(fetch("/api/fleet/move/route", method="POST", body={"moves": moves}))
+
+
+@logged
 def move_stop() -> str:
-    """STOPS the robot: ends a running move and sends a stop to all four wheels, whoever asked for the move, also when
-    none is running. Taken whatever the "chat may ask" switch says; it cannot start anything. The faster stop is always
+    """STOPS the robot: ends a running move, or a whole route, and sends a stop to all four wheels, whoever asked for the move, also when
+    nothing is running. Taken whatever the "chat may ask" switch says; it cannot start anything. The faster stop is always
     Scott's: handover or enable off on the transmitter."""
     return _text(fetch("/api/fleet/move/stop", method="POST"))
 
 
 @logged
 def move_status() -> str:
-    """Read-only. The bounded moves: the limits, whether chat may ask, whether one is running and how far each wheel is,
-    why a move would be refused now, and the last ten moves: who asked, what was asked, what each wheel did, the stopping
-    error and why it ended. Cannot move a wheel or change anything."""
+    """Read-only. The bounded moves and routes: the limits, whether chat may ask, whether one is running and how far each
+    wheel is, why a move would be refused now, the last routes, and the last ten moves: who asked, what was asked, what each
+    wheel did, how far apart the wheels got on the way, the stopping error and why it ended. Cannot move a wheel or change anything."""
     return _text(fetch("/api/fleet/move"))
 
 
@@ -259,7 +273,7 @@ if __name__ == "__main__":
     ro = READ_ONLY_HERE or service_read_only() is True
     if not ro:
         server.tool()(identify)
-        for tool in (move_straight, move_pivot, move_stop):
+        for tool in (move_straight, move_pivot, move_route, move_stop):
             server.tool()(tool)
     server.tool()(move_status)
     _log(f"SERVER START pid={os.getpid()} python={sys.executable} url={URL} identify and moves={'off' if ro else 'on'}")
