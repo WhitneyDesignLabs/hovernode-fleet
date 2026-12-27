@@ -8,6 +8,8 @@ skid-steer yard robot driven by a FlySky radio. The brain is a Raspberry Pi 3B, 
 Where the work stands: `STATE.md`. The machine: `chassis/chassis-01-skid4-crate/`. Running it as a service on the Pi:
 `deploy/README.md`. The nodes themselves: https://github.com/WhitneyDesignLabs/hoverboard-motor-node
 
+The page: `http://fleet-brain.local:8080` from a computer on the same network, whether the Pi is on Wi-Fi or on a cable.
+
 **Battery plugs out before a node's chip is plugged in, unplugged, reset or flashed, and before the Pi or this program
 is started, restarted or shut down.** A wheel can kick when its chip powers up with the motor controller already live
 (`requests-to-node/006-*.md`).

@@ -1,7 +1,7 @@
 # Adds the "hovernode-fleet" MCP server (faces/fleet_mcp.py) to the Claude desktop (Store build) config.
 # Copied from CNC-fusion-bridge/handoff/register_x1_mcp.py (same config search, backup, keep every other server).
 # Run ONLY with the Claude desktop app fully quit (tray icon -> Quit). Keeps every other server; backs up first.
-#   python register_fleet_mcp.py [--config <path>] [--which] [--url http://192.168.1.14:8080]
+#   python register_fleet_mcp.py [--config <path>] [--which] [--url http://fleet-brain.local:8080]
 # Prints server names only, never their settings (another server's entry may hold a token).
 import json, os, shutil, subprocess, sys, time
 
@@ -9,7 +9,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 SERVER = os.path.normpath(os.path.join(HERE, "..", "faces", "fleet_mcp.py"))
 PYTHON = sys.executable          # the interpreter running this script (the .bat calls C:\Python314\python.exe)
 NAME = "hovernode-fleet"
-URL = sys.argv[sys.argv.index("--url") + 1] if "--url" in sys.argv else "http://192.168.1.14:8080"
+URL = sys.argv[sys.argv.index("--url") + 1] if "--url" in sys.argv else "http://fleet-brain.local:8080"
 
 if "--config" in sys.argv:
     path = sys.argv[sys.argv.index("--config") + 1]

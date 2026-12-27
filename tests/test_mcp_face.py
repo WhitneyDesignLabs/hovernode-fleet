@@ -194,6 +194,38 @@ def test_unreachable_service_is_said_plainly(monkeypatch):
     assert out.startswith("NOT DONE: cannot reach the fleet program at http://127.0.0.1:9")
 
 
+def test_a_failed_name_lookup_is_asked_once_more_and_nothing_else_is(monkeypatch):
+    """Task 11: the Pi does not repeat its answer to a .local lookup within a second."""
+    import io
+    import socket
+    import urllib.error
+    monkeypatch.setattr(sys, "argv", ["fleet_mcp.py"])
+    spec = importlib.util.spec_from_file_location("fleet_mcp_lookup", ROOT / "faces" / "fleet_mcp.py")
+    face = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(face)
+    assert face.URL == "http://fleet-brain.local:8080"
+    monkeypatch.setattr(face, "LOOKUP_AGAIN_S", 0)
+    calls = []
+
+    def run(*answers):
+        calls.clear()
+        todo = list(answers)
+
+        def urlopen(req, timeout):
+            calls.append(req.full_url)
+            a = todo.pop(0)
+            if isinstance(a, Exception):
+                raise a
+            return io.BytesIO(a)
+        monkeypatch.setattr(face.urllib.request, "urlopen", urlopen)
+        return face.fetch("/api/fleet/identify", method="POST")
+
+    lookup = urllib.error.URLError(socket.gaierror(11001, "getaddrinfo failed"))
+    assert run(lookup, b'{"ok": true, "text": "here"}') == {"ok": True, "text": "here"} and len(calls) == 2
+    assert not run(lookup, lookup)["ok"] and len(calls) == 2          # once more, not for ever
+    assert not run(urllib.error.URLError(TimeoutError("timed out")))["ok"] and len(calls) == 1   # may have been sent
+
+
 def test_usb_ports_tool(driving, monkeypatch):
     clk, sds, fleet = driving
     face = load_face(monkeypatch, fleet, clk)

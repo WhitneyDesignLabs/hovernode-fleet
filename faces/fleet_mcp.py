@@ -12,14 +12,16 @@ Rules enforced HERE and on the Pi, not in the chat:
   - --read-only (here, or on the fleet program) removes identify.
   - every tool call is logged to faces/logs/fleet_mcp.log. Nothing is ever printed to stdout (it is the MCP channel).
 
-    python faces/fleet_mcp.py [--url http://192.168.1.14:8080] [--read-only]
+    python faces/fleet_mcp.py [--url http://fleet-brain.local:8080] [--read-only]
 """
 from __future__ import annotations
 
 import inspect
 import json
 import os
+import socket
 import sys
+import time
 import traceback
 import urllib.error
 import urllib.parse
@@ -30,8 +32,9 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 LOGDIR = HERE / "logs"
 LOGFILE = LOGDIR / "fleet_mcp.log"
-DEFAULT_URL = "http://192.168.1.14:8080"     # fleet-brain on Scott's LAN (DHCP; see STATE.md)
+DEFAULT_URL = "http://fleet-brain.local:8080"     # the name follows the Pi: Ethernet or Wi-Fi, whatever DHCP gives
 TIMEOUT_S = 6.0
+LOOKUP_AGAIN_S = 1.2
 
 
 def _arg(name: str, default=None):
@@ -46,7 +49,7 @@ READ_ONLY_HERE = "--read-only" in sys.argv
 
 INSTRUCTIONS = (
     "HoverNode fleet (skid4 robot, Scott's wheel nodes on the Pi 'fleet-brain'). Read-only views of the fleet program "
-    "that runs on the Pi, in the same words as its web page (http://192.168.1.14:8080): fleet_status for every node, "
+    "that runs on the Pi, in the same words as its web page (http://fleet-brain.local:8080): fleet_status for every node, "
     "node_events for one node's recent events, transmitter for the radio as the nodes see it, pi_health for the Pi's "
     "power and the program's memory, usb_ports for what the Pi's USB sees in each wheel's port (use it when a chip "
     "is plugged in but not on the page), recordings for the drives recorded on the page (a list, or a summary of one). If a "
@@ -79,12 +82,24 @@ def _log(text: str) -> None:
         pass
 
 
+def _open(req, timeout: float):
+    """urlopen, asked once more when only the name lookup failed. The Pi does not repeat its answer to a .local lookup
+    within a second (Task 11: every second of two quick lookups failed). Nothing was sent, so asking again is safe."""
+    try:
+        return urllib.request.urlopen(req, timeout=timeout)
+    except urllib.error.URLError as e:
+        if not isinstance(e.reason, socket.gaierror):
+            raise
+    time.sleep(LOOKUP_AGAIN_S)
+    return urllib.request.urlopen(req, timeout=timeout)
+
+
 def fetch(path: str, method: str = "GET", query: dict | None = None, timeout: float = TIMEOUT_S) -> dict:
     """One request to the fleet program. Returns its {"ok", "text"} answer, or an error text."""
     url = URL + path + ("?" + urllib.parse.urlencode(query) if query else "")
     req = urllib.request.Request(url, method=method, data=b"" if method == "POST" else None)
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as r:
+        with _open(req, timeout) as r:
             return json.loads(r.read().decode("utf-8"))
     except urllib.error.HTTPError as e:
         try:

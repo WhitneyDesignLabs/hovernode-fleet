@@ -15,3 +15,17 @@ Brain drive (Task 9, bench only) is off in the service. `sh deploy/drive-session
 `--drive`, `off` restarts it without; the switch lives in `/run`, so a Pi restart always comes back without it. Which
 chips, and the limit: `config/drive.json`. **Every battery plug out, and the transmitter's handover switch off, before
 `on`, `off`, or any other restart of the service or the Pi.**
+
+## Wi-Fi beside Ethernet (Task 11)
+The Pi 3B does not notice when its Ethernet cable is pulled (seen with `dwc_otg.speed=1`; not tried without): the network
+chip reports no link, the kernel goes on saying "connected", and every answer leaves through the dead port. So Wi-Fi alone
+looks broken although it is connected. The cure is to prefer Wi-Fi; Ethernet stays as the second way in:
+
+    sudo raspi-config nonint do_wifi_country US     # your country; the radio is off until one is set
+    sudo nmtui                                      # Activate a connection; the password is typed here and nowhere else
+    sudo nmcli con mod "<connection>" ipv4.route-metric 50 ipv6.route-metric 50
+    sudo nmcli dev reapply wlan0
+
+Undo: the same `con mod` line with `-1` for both numbers, then `reapply`.
+Use the name `fleet-brain.local`, not an address: it follows the Pi. A program that looks it up twice within a second gets no
+second answer; ask again after a second (`faces/fleet_mcp.py` does).
