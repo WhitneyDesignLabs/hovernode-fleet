@@ -286,7 +286,7 @@ def test_a_move_goes_as_far_as_asked_and_ends(bot, kind, amount, speed):
     assert d["why"] == "done" and d["still"]
     assert d["seconds"] == pytest.approx(need, abs=2.5)
     for p, w in d["wheels"].items():
-        want = amount if kind == "straight" else math.radians(amount) * 0.22 * (-1 if p[0] == "L" else 1)
+        want = amount if kind == "straight" else math.radians(amount) * GEO.track_m / 2 * (-1 if p[0] == "L" else 1)
         assert w["ask_m"] == pytest.approx(want, abs=0.001)
         assert abs(w["error_m"]) < 0.012, (p, w)
         # one direction only, never above the asked speed, 0 at the end, then exactly one x

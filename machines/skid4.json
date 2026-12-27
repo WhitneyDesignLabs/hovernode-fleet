@@ -12,8 +12,8 @@
     "right": ["RF", "RR"],
     "tyre_circumference_m": 0.508,
     "_tyre_circumference_m": "Scott's measure, 20 Dec 2026: how far the machine goes in one wheel turn.",
-    "track_m": 0.44,
-    "_track_m": "Centre to centre of the tyres, left to right. ABOUT, NOT MEASURED YET: Scott measures it before Part D of Task 12.",
+    "track_m": 0.40,
+    "_track_m": "Centre to centre of the tyres, left to right. Scott's measure, 27 Dec 2026: 40 cm.",
     "scrub": 1.0,
     "_scrub": "Travel really needed for a pivot / travel by plain geometry. Four fixed wheels must slide sideways to pivot, so on a real floor it is above 1. 1.0 is the start value; no heading has been measured."
   }
