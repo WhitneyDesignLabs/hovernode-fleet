@@ -30,8 +30,8 @@ from pathlib import Path
 
 from .deadwheel import ADVICE
 from .drive import BEAT_MAX_S, CHAT, Drive, DriveRefused, NEUTRAL, range_share
-from .protocol import fault_text
-from .words import fault_mark
+from .protocol import fault_text, own_stop_words
+from .words import fault_mark, own_stop_lines
 
 KINDS = ("straight", "pivot")
 MOVES_KEPT = 10
@@ -690,7 +690,7 @@ class Moves:
                     link.drive = Drive(0.0, 0.0, owner, st.stops, st.restarts, now, move=mv)
                 if route is not None:
                     route.move, route.at, route.written = mv, route.at + 1, None
-                    route.before = {link.state.chip: (link.state.stops, link.state.restarts, link.state.handovers)
+                    route.before = {link.state.chip: (link.state.stops, link.state.restarts, link.state.handovers, link.state.own_count)
                                     for link in links}
                 self.running[machine] = mv          # last: step() ends a move whose links do not carry it
             finally:
@@ -884,12 +884,15 @@ class Moves:
                     if (link := self.fleet.links.get(o)) is not None and link.drive_limit is not None:
                         link.drive_stop(why)
                 return rt.finish(why, now)
-        for c, (stops, restarts, handovers) in rt.before.items():
+        for c, (stops, restarts, handovers, own) in rt.before.items():
             st = self.fleet.nodes[c]
             # A move that ends done adds one stop to each node, our own `x` (code 1). A switch flicked off and on again
             # may never show in a channel line, but the node says it or counts it.
             what = ("restarted" if st.restarts != restarts else "saw the handover switch move" if st.handovers != handovers else
-                    f"stopped by itself (code {st.stop})" if st.stops > stops + 1 or st.stops > stops and st.stop != 1 else None)
+                    f"stopped by itself: {st.stop_why()}" if st.stops > stops + 1 or st.stops > stops and st.stop != 1 else None)
+            if st.own_count != own and st.own_stops:                 # from interface 10 on it may be armed again already
+                e = st.own_stops[-1]
+                what = f"stopped by itself: {own_stop_words(e['code'], e['flt'])}"
             if what:
                 return rt.finish(f"{st.position}: the node {what} between two moves", now)
         try:
@@ -919,7 +922,8 @@ class Moves:
     def view(self, machine: str) -> dict:
         now = self.fleet.clock()
         mv, rt = self.running.get(machine), self.routes.get(machine)
-        return {"faults": [t for ns in self.nodes_of(machine).values() for st in ns if (t := fault_mark(st.__dict__))],
+        return {"own_stops": own_stop_lines([st.__dict__ for ns in self.nodes_of(machine).values() for st in ns]),
+                "faults": [t for ns in self.nodes_of(machine).values() for st in ns if (t := fault_mark(st.__dict__))],
                 "route": None if rt is None else {**rt.result(), "ran": now - rt.started,
                                                   "left": max(0.0, rt.seconds - (now - rt.started))},
                 "routes": self.route_history[machine][::-1], "machine": machine, "chat_may": self.chat_may[machine], "refusal": self.refusal(machine, now),

@@ -160,7 +160,7 @@ def test_codes_20_and_21_stop_without_a_fault(code, flt, text):
 
 def test_every_new_code_has_words():
     assert "HUNG" in stop_words(22) and "restarted" in stop_words(23)
-    assert stop_words(24) == "code 24 (not in contract v5, 7 and 9)"      # version 8 is on hold: not planned on
+    assert stop_words(24) == "code 24 (not in contract v5, 7, 9 and 10)"      # version 8 is on hold: not planned on
 
 
 def test_the_stop_list_is_read_whole_at_rest_and_shown():
@@ -556,7 +556,7 @@ def test_the_file_routes(monkeypatch, tmp_path):
     assert web.get("/api/fleet/recordings/nothing.jsonl").status_code == 400
     assert web.get("/api/fleet/recordings/..%2Fevents.jsonl").status_code in (400, 404)
     assert web.get("/api/fleet/recordings", params={"name": name}).json()["ok"]
-    assert web.get("/api/fleet/info").json()["ifaces"] == [5, 7, 9]
+    assert web.get("/api/fleet/info").json()["ifaces"] == [5, 7, 9, 10]
 
 
 # =========================================================================================== Part D: 30 s for one Start

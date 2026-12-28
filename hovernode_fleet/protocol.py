@@ -1,5 +1,5 @@
 """The node's USB text protocol, as far as the fleet program uses it (NODE-INTERFACE.md version 5, v2.12b-t91, version 7,
-v2.14a-t104, and version 9, v2.16-t106).
+v2.14a-t104, version 9, v2.16-t106, and version 10, v2.17-t111).
 
 Two jobs, and nothing else:
 - read: classify each incoming line and parse it against its *full* pattern;
@@ -14,10 +14,12 @@ from dataclasses import dataclass
 
 # The interface versions this core speaks; a node reporting another one is counted, not parsed further. 5: the spare
 # (S3-02, v2.12b). 7: v2.14a. 9: the four skid4 chips since 27 Dec 2026 (v2.16); its data lines are version 7's, its replies
-# have other texts (contract section 16). Not 6: on the chips for a morning only. Not 8: no node will ever answer it.
-SUPPORTED_IFACES = (5, 7, 9)
+# have other texts (contract section 16). 10: v2.17 (section 17): a speed-loop fault stops the wheel without latching, and the R
+# line ends in last= faults= tries=. Not 6: on the chips for a morning only. Not 8: no node will ever answer it.
+SUPPORTED_IFACES = (5, 7, 9, 10)
 IFACE_WORDS = ", ".join(str(v) for v in SUPPORTED_IFACES[:-1]) + f" and {SUPPORTED_IFACES[-1]}"
-STOP_LIST_IFACES = frozenset({7, 9})      # the versions that know `stops`
+STOP_LIST_IFACES = frozenset({7, 9, 10})  # the versions that know `stops`
+FAULT_TAIL_IFACES = frozenset({10})       # the versions whose R line ends in last= faults= tries=
 
 # --------------------------------------------------------------------------------------------------- writing
 # The closed list. No `k`, no duty and no position command can be built at all. A speed (`v`) and a stop (`x`) can be
@@ -142,13 +144,15 @@ PATTERNS = {
     # R ms=%lu duty=%.1f tgt=%.1f cap=%.1f pos=%d cps=%.0f tps=%.2f | A e=%lu d=%s | B e=%lu d=%s | out=%s rst=%s
     #   boot=%lu dir=%c brk=%d in=%s sim=%d flt=%d stop=%d stops=%lu
     #   + formatDriveTail: vt=%+.3f en= arm= ph= rx= rxsame= src=   ('-' where the mode has no such fact)
+    #   + version 10, formatFaultTail: last=%d faults=%lu tries=%d  (there or not is checked against the version, in parse)
     "R": re.compile(
         rf"^R ms=(?P<ms>\d+) duty=(?P<duty>{NUM}) tgt=(?P<tgt>{NUM}) cap=(?P<cap>{NUM}) pos=(?P<pos>-?\d+)"
         rf" cps=(?P<cps>{NUM}) tps=(?P<tps>{NUM}) \| A e=\d+ d=\S+ \| B e=\d+ d=\S+ \| out=(?P<out>\S+)"
         rf" rst=(?P<rst>[A-Z0-9_]+) boot=(?P<boot>\d+) dir=(?P<dir>[FR]) brk=(?P<brk>[01])"
         rf" in=(?P<mode>serial|pot|ibus) sim=(?P<sim>[01]) flt=(?P<flt>\d+) stop=(?P<stop>\d+) stops=(?P<stops>\d+)"
         rf" vt=(?P<vt>[+-]\d+\.\d{{3}}) en=(?P<en>[01-]) arm=(?P<arm>[01-]) ph=(?P<ph>{_PH}|-)"
-        rf" rx=(?P<rx>{_RX}|-) rxsame=(?P<rxsame>\d+|-) src=(?P<src>radio|usb|-)$"),
+        rf" rx=(?P<rx>{_RX}|-) rxsame=(?P<rxsame>\d+|-) src=(?P<src>radio|usb|-)"
+        r"(?: last=(?P<last>\d+) faults=(?P<faults>\d+) tries=(?P<tries>\d+))?$"),
     # L %lu %s tg=%.1f v=%.1f w=%.0f p=%d pe=%.1f u=%+.2f I=%+.2f %c fl=%s
     "L": re.compile(
         rf"^L (?P<ms>\d+) (?P<loop>v|pos|wig|off) tg=(?P<tg>{NUM}) v=(?P<v>{NUM}) w=(?P<w>{NUM}) p=(?P<p>-?\d+)"
@@ -281,6 +285,11 @@ STOP_WORDS = {
     99: "unknown reason",
 }
 STOP_HANG, STOP_RESTART = 22, 23
+STOP_FAULT = 6
+# The stops a wheel makes by itself while it is driven: the stall guard, a speed-loop fault, stalled, turned backwards. Each has its
+# fault number on the stop line; on version 10 faults= counts them all but the stall guard.
+OWN_STOPS = frozenset({5, STOP_FAULT, 20, 21})
+LOCKS_AT_THREE = frozenset({1, 2, 3})    # version 10: the third stop for the same one of these within a minute latches
 RUNAWAY_PART = {"A": "pushed its way", "B": "gaining speed", "C": "holding speed"}     # part= of a runaway
 PH_TEXT = {
     "idle": "idle",
@@ -305,8 +314,13 @@ def stop_words(code: int | None) -> str:
     return STOP_WORDS.get(code, f"code {code} (not in contract v{IFACE_WORDS})")
 
 
+def own_stop_words(code: int, flt: int) -> str:
+    """One of a wheel's own stops, short: the fault by its name."""
+    return {5: "stall guard", 20: "stalled at the driving limit", 21: "turned backwards against the drive"}.get(code) or fault_words(flt)
+
+
 def fault_text(code: int) -> str:
-    """A latched fault for a person: its number, its words, and what a count fault means."""
+    """A fault for a person: its number, its words, and what a count fault means."""
     return f"fault {code}, {fault_words(code)}" + (" (its encoder can not be trusted)" if code in (1, 2) else "")
 
 
@@ -427,6 +441,8 @@ class Parser:
             f = m.groupdict()
             if kind == "id" and int(f["iface"]) in SUPPORTED_IFACES and f["unlock"] is None:
                 return Parsed("torn", first=start.strip(), torn_kind=kind)   # they all end in unlock=
+            if kind == "R" and self.iface is not None and (f["last"] is not None) != (self.iface in FAULT_TAIL_IFACES):
+                return Parsed("torn", first=start.strip(), torn_kind=kind)   # cut off exactly before its last words
             if kind == "cfg":
                 if f["value"].endswith(" (in use; cfg save to keep)"):
                     f["value"] = f["value"][: -len(" (in use; cfg save to keep)")]

@@ -104,6 +104,15 @@ class NodeState:
     flt: int | None = None
     stop: int | None = None
     stops: int | None = None
+    last_fault: int | None = None             # version 10: the last fault stop since the chip's start; stays when it is armed again
+    faults: int | None = None                 # ... and how many there were
+    tries: int | None = None                  # ... and how many of that kind within a minute (1 to 3)
+    # the wheel's own stops (protocol.OWN_STOPS) seen since this program started, oldest first:
+    # {"at" wall time, "mono", "code", "flt", "tries", "locked"}
+    own_stops: deque = field(default_factory=lambda: deque(maxlen=EVENTS_KEPT))
+    own_count: int = 0
+    own_locked: int = 0                       # how many of them latched
+    _own_ahead: int = 0                       # own stops told by their own line (+) or by faults= (-), and not yet by the other
     stop_at: float | None = None              # wall-clock time the current stops= count was first seen (None: at attach)
     rst: str | None = None
     boot: int | None = None
@@ -264,6 +273,27 @@ class NodeState:
         return (self.r_at is not None and now - self.r_at <= 2.6 and not self.duty and not self.vt and
                 not self.r_tps and (self.l_at is None or self.l_at <= self.r_at))
 
+    def _own_stop(self, now: float, wall: float, code: int, flt: int):
+        """The wheel stopped by itself. The same stop may come twice, by its own line and by faults= on the R line: whichever is first."""
+        self.own_stops.append({"at": wall, "mono": now, "code": code, "flt": flt, "tries": None, "locked": False})
+        self.own_count += 1
+
+    def _own_tail(self, wall: float):
+        """What only the R line says about the newest own stop: which try it was, and whether it latched."""
+        e = self.own_stops[-1] if self.own_stops else None
+        if e is None or wall - e["at"] > 5.0 or e["code"] == 5:
+            return
+        if e["flt"] == self.last_fault and self.tries and e["flt"] in protocol.LOCKS_AT_THREE:
+            e["tries"] = self.tries
+        if not e["locked"] and self.flt and self.flt == e["flt"]:
+            e["locked"] = True
+            self.own_locked += 1
+
+    def stop_why(self) -> str:
+        """The last stop in words, from the R line; version 10 also says which fault it was."""
+        named = self.stop == protocol.STOP_FAULT and self.last_fault
+        return stop_words(self.stop) + (f": {fault_words(self.last_fault)}" if named else "") + f" (code {self.stop})"
+
     def _hang(self, now: float, wall: float, how: str) -> list[str]:
         """A hang was seen: its own mark and its own event. The same one told by several lines is one event."""
         again = self.hang_at is not None and wall - self.hang_at < 5.0
@@ -356,12 +386,24 @@ class NodeState:
             if int(f["stop"]) == protocol.STOP_HANG and (first or int(f["stops"]) > self.stops):
                 ev += self._hang(now, wall, "the node's program stood still with the wheel driven; it cut its speed output")
             stops, stop, flt = int(f["stops"]), int(f["stop"]), int(f["flt"])
+            last, faults, tries = (None if f[k] is None else int(f[k]) for k in ("last", "faults", "tries"))
+            new = 0 if first or faults is None or self.faults is None else max(0, faults - self.faults)
+            self.last_fault, self.faults, self.tries = last, faults, tries
+            if first:
+                self._own_ahead = 0
+            for _ in range(new):                                # a fault stop whose own line did not come (or not yet)
+                if self._own_ahead <= 0:
+                    self._own_stop(now, wall, {4: 21, 5: 20}.get(last, protocol.STOP_FAULT), last)
+                self._own_ahead -= 1
             mode, brake, sim = f["mode"], f["brk"] == "1", f["sim"] == "1"
             src = None if f["src"] == "-" else f["src"]
             rx = None if f["rx"] == "-" else f["rx"]
             if not first:
                 if stops > self.stops:
-                    ev.append(f"stop: {stop_words(stop)} (code {stop}; {stops} since boot)")
+                    which = f": {fault_words(last)}" if stop == protocol.STOP_FAULT and last else ""
+                    ev.append(f"stop: {stop_words(stop)}{which} (code {stop}; {stops} since boot)" +
+                              ("; not latched: the wheel is ready again by itself at neutral and at rest"
+                               if which and not flt else ""))
                     self.stop_at = wall
                 if flt != self.flt:
                     ev.append(f"fault: {fault_words(flt)} (code {flt})" if flt else
@@ -384,6 +426,7 @@ class NodeState:
             self.pos = int(f["pos"])
             self.brake = brake
             self.flt, self.stop, self.stops = flt, stop, stops
+            self._own_tail(wall)
             self.rst, self.mode, self.sim, self.out = f["rst"], mode, sim, f["out"]
             self.r_tps, self.r_at = float(f["tps"]), now
             if restart is not None or not self.start_told:      # why it started, for the record (node reply 015, item 5)
@@ -450,6 +493,12 @@ class NodeState:
             code, fc = int(f["code"]), self.machine_factor() or 1
             if code == protocol.STOP_HANG:
                 ev += self._hang(now, wall, "the node logged it as a stop")
+            if code in protocol.OWN_STOPS:
+                counted = code != 5 and self.iface in protocol.FAULT_TAIL_IFACES
+                if not counted or self._own_ahead >= 0:
+                    self._own_stop(now, wall, code, int(f["flt"]))
+                    self._own_tail(wall)
+                self._own_ahead += counted
             part = RUNAWAY_PART.get(f["part"])
             ev.append(f"STOP LOGGED n={f['n']} code={code}: {f['why']}"
                       + (f"; fault {fault_words(int(f['flt']))}" if f["flt"] != "0" else "") + (f", {part}" if part else "")
@@ -533,7 +582,7 @@ class NodeLink:
         self.limit_ends = False           # drive mode was turned off while this wheel was being driven: `x` first, then no limit
         self.beats = beats if beats is not None else {}   # page -> when it was last heard from (kept by the fleet)
         self.drive_seconds = drive_seconds                # one Start drives this long at most
-        self.drive_hold = drive_hold or (lambda: None)    # the machine's own reason not to drive (the dead-encoder mark)
+        self.drive_hold = drive_hold or (lambda since=None: None)    # the machine's own reason not to drive (the dead-encoder mark)
         self.on_line = on_line or (lambda chip, text, now, wall, old: None)    # every whole R and C line (the recorder)
         self.ages = LineAge()
         self.stored = [0, 0.0]           # the burst being read: how many old lines, the oldest one's age
@@ -655,10 +704,10 @@ class NodeLink:
             if st.flt:                       # its line can come before the stop is counted (RF, 27 Dec 2026)
                 return fault_text(st.flt)
             if st.stops != d.stops:
-                return f"the node stopped: {stop_words(st.stop)} (code {st.stop})"
+                return f"the node stopped: {st.stop_why()}"
             if d.move is not None and self.node_stopped:
                 return self.node_stopped
-            hold = self.drive_hold()
+            hold = self.drive_hold(d.started)
             if hold:
                 return hold
             if d.move is None and now - d.started >= self.drive_seconds:
@@ -871,7 +920,7 @@ class NodeLink:
         elif p.kind == "stop_logged" or any(e.startswith("stop: ") for e in evs):
             if p.kind == "stop_logged":
                 flt = int(p.fields["flt"]) if p.fields["code"] == "6" else 0
-                self.node_stopped = fault_text(flt) if flt else f"the node stopped: {text[2:]}"
+                self.node_stopped = fault_text(flt) if flt else f"the node stopped: {p.fields['why']} (code {p.fields['code']})"
             self._want_stops(now + STOPS_AFTER_S)
         if reading and not self.need_reads:
             self.on_settings(self.state.chip)

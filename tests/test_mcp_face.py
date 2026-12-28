@@ -65,7 +65,7 @@ def test_fleet_status_names_every_node_in_the_page_s_words(driving, monkeypatch)
     clk, sds, fleet = driving
     face = load_face(monkeypatch, fleet, clk)
     out = face.fleet_status()
-    assert out.startswith("4 node(s), 4 live · this program speaks interface 5, 7 and 9 · configure on (page only)")
+    assert out.startswith("4 node(s), 4 live · this program speaks interface 5, 7, 9 and 10 · configure on (page only)")
     for pos, chip in [("LF", "FF:FF:00:00:00:01"), ("RF", "FF:FF:00:00:00:02"), ("LR", "FF:FF:00:00:00:03"),
                       ("RR", "FF:FF:00:00:00:04")]:
         assert f"{pos}  name standin" not in out          # names come from the stand-ins: "node"

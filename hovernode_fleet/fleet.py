@@ -13,7 +13,7 @@ from .deadwheel import Rule, Watch
 from .drive import DriveConfig, DriveRefused, START_LIMIT_S, not_quiet
 from .moves import Geometry, Limits, Moves
 from .node import BRAKE_EVENTS, NodeLink, NodeState
-from .protocol import fault_text
+from .protocol import fault_text, own_stop_words
 from .recorder import DEAD_EVENT, Recorder
 from .transport import SerialTransport, Transport, by_id_path
 
@@ -203,14 +203,20 @@ class Fleet:
         self.nodes[chip].dead = {"at": time.time(), "text": text}
         self.event(chip, DEAD_EVENT + text)
 
-    def machine_hold(self, chip: str) -> str | None:
-        """Why no wheel of this node's machine may be driven by the brain: a latched fault or a dead-encoder mark on any of them."""
+    def machine_hold(self, chip: str, since: float | None = None) -> str | None:
+        """Why no wheel of this node's machine may be driven by the brain: a latched fault or a dead-encoder mark on any of them.
+        `since` (a running drive's start): also any wheel's own stop after that. From interface 10 on such a stop does not latch and the
+        wheel arms again by itself, so flt= alone would let the others drive on, and drive that wheel again (node reply 018)."""
         st = self.nodes.get(chip)
         if st is None or not st.machine:
             return None
         for o in list(self.nodes.values()):
             if o.machine == st.machine and o.flt:          # one wheel with a fault holds all four (node reply 013)
                 return f"{st.machine} is held: {o.position or o.name or o.chip} shows {fault_text(o.flt)}"
+        for o in list(self.nodes.values()):
+            last = o.own_stops[-1] if since is not None and o.machine == st.machine and o.own_stops else None
+            if last and last["mono"] >= since:
+                return f"{st.machine} was stopped: {o.position or o.name or o.chip} stopped by itself: {own_stop_words(last['code'], last['flt'])}"
         for o in list(self.nodes.values()):
             if o.machine == st.machine and o.dead:
                 return f"{st.machine} has a wheel mark ({o.dead['text'].split(':')[0]}: pushed but no counts)"
@@ -370,7 +376,7 @@ class Fleet:
         link = NodeLink(f.make_transport(), st, clock=self.clock, on_event=self.event,
                         configure=not self.read_only, drive_limit=self.drive_limit(chip), beats=self.beats,
                         drive_seconds=self.drive_config.seconds if self.drive_config else START_LIMIT_S,
-                        drive_hold=lambda: self.machine_hold(chip), on_line=self._line, on_settings=self._settings, **kw)
+                        drive_hold=lambda since=None: self.machine_hold(chip, since), on_line=self._line, on_settings=self._settings, **kw)
         self.links[chip] = link
         link.set_drive_limit(self.drive_limit(chip))      # again: drive mode may have been switched since the lines above
         link.start(open_first=True)
@@ -470,6 +476,7 @@ class Fleet:
                 with self.lock:               # events are appended under the fleet's lock
                     d["events"] = list(st.events)
                     d["brake_events"] = list(st.brake_events)
+                d["own_stops"] = [dict(e) for e in st.own_stops]
                 d["cfg"] = dict(st.cfg)
                 d["ch"] = list(st.ch) if st.ch else None
                 d["stop_list"] = list(st.stop_list) if st.stop_list is not None else None

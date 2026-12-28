@@ -529,3 +529,9 @@ page on port 8080. On the Pi it runs as `hovernode-fleet.service`.
   enable off and on does not help, a 1 cm push does. Seen on RF and RR at 09:41 today.
 - One USB port of the Pi can be switched off by software (not 1-1.2). `ssh fleet-brain` on the PC works again (192.168.1.15).
 - Next for the fleet side: Task 14, on Scott's word.
+
+## 28 Dec, Code: Task 14 Part A done (desk)
+
+- The program speaks interface 5, 7, 9 and 10. **Not on the Pi yet** (still `57e0f2e`, program from `f710964`): Part B needs Scott's "go", enable and handover off. No flash of v2.17 before that.
+- Any wheel's own stop ends a Pi move or route for all four, also when the wheel is armed again (tests only). The page counts and lists the wheels' own stops.
+- Rear pack low or absent: nothing to see at rest; wheels up it shows in push against speed or as "pushed but no counts" on both rears; a voltage sensor on the Pi would tell it. Details in `handoff/task14_from_code.md`.

@@ -6,7 +6,7 @@ from .moves import did_words, route_end_words, so_far_words, step_words, wheel_w
 from . import transmitter
 from .protocol import IFACE_WORDS
 from .recorder import hms, size_words
-from .words import (FROZEN_MARK, ago, clock, counters, facts, fault_mark, fmt, frozen_stops, hang_mark, label, port_text,
+from .words import (FROZEN_MARK, ago, clock, counters, facts, fault_mark, fmt, frozen_stops, hang_mark, label, own_stop_lines, port_text,
                     start_mark, state_word, stop_list_head, stop_list_lines)
 
 EVENTS_MAX = 50          # what the program keeps per node in memory (node.EVENTS_KEPT)
@@ -114,6 +114,9 @@ def fleet_status(nodes: list[dict], wall: float, read_only: bool) -> str:
             head += f"\n{n.get('machine') or '(no machine)'} FAULT: {fault_mark(n)}"
         if start_mark(n):
             head += f"\n{n.get('machine') or '(no machine)'}: {start_mark(n)}"
+    for m in sorted({n.get("machine") or "" for n in nodes}):
+        own = own_stop_lines([n for n in nodes if (n.get("machine") or "") == m])
+        head += "".join(f"\n{(m or '(no machine)') + ': ' if i == 0 else '  '}{t}" for i, t in enumerate(own))
     order = {"LF": 0, "RF": 1, "LR": 2, "RR": 3}
     nodes = sorted(nodes, key=lambda n: (n.get("machine") or "", order.get(n.get("position") or "", 9), n["chip"]))
     return head + "\n\n" + "\n\n".join(node_block(n, wall) for n in nodes)
@@ -187,6 +190,7 @@ def moves_text(v: dict) -> str:
              f"A route: {lim.route_moves:g} moves and {lim.route_seconds:g} s at most, one after another.",
              f"Chat may ask: {'YES' if v['chat_may'] else 'no (Scott turns the switch on, on the page)'}"]
     lines += [f"FAULT: {t}" for t in v["faults"]]
+    lines += v["own_stops"]
     rt = v["route"]
     if rt:
         lines.append(f"ROUTE {rt['number']} RUNNING: {rt['who']} asked {rt['ask']}; move {rt['at']} of {rt['of']}, {rt['done']} done, "

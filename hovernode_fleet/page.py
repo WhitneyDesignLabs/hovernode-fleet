@@ -24,7 +24,7 @@ from .layout import Layout, place
 from .moves import did_words, route_end_words, so_far_words, step_words, wheel_words
 from .protocol import IFACE_WORDS, RefusedLine, fault_words, text_problem
 from .recorder import RecordError, hms, size_words
-from .words import (FROZEN_MARK, ago, clock, counters, facts, fault_mark, fmt, frozen_stops, hang_mark, label, start_mark,
+from .words import (FROZEN_MARK, ago, clock, counters, facts, fault_mark, fmt, frozen_stops, hang_mark, label, own_stop_lines, start_mark,
                     stop_list_head, stop_list_lines)
 
 log = logging.getLogger("hovernode_fleet")
@@ -86,6 +86,8 @@ body { background:#f4f4f2; }
 .hn-dead { background:#c62828; color:#fff; font-weight:800; font-size:1.15rem; border-radius:8px; padding:8px 12px; }
 .hn-dead div { overflow-wrap:anywhere; }
 .hn-start { background:#ffe0b2; border:2px solid #ef6c00; font-weight:600; border-radius:8px; padding:6px 12px; }
+.hn-own { background:#fff8e1; border:2px solid #ffb300; border-radius:8px; padding:6px 12px; font-size:.95rem;
+  font-variant-numeric:tabular-nums; } .hn-own div:first-child { font-weight:700; }
 .hn-mode { border:3px solid #78909c; border-radius:8px; padding:6px 12px; background:#fff; }
 .hn-mode.on { border-color:#c62828; background:#fff3e0; } .hn-mode .t { font-weight:800; font-size:1.1rem; }
 .hn-card.dead { border:4px solid #c62828; }
@@ -658,18 +660,20 @@ class RecPanel:
 
 class DeadBanner:
     """The machine's red banner: every wheel of it with a latched fault, or pushed without counts. Under it, in orange, one line
-    for the chips whose last start was not a plain power-on."""
+    for the chips whose last start was not a plain power-on; then the wheels' own stops, counted, the newest first."""
 
     def __init__(self):
-        self.els = [ui.html("", sanitize=False).classes(f"{c} w-full") for c in ("hn-dead", "hn-start")]
+        self.els = [ui.html("", sanitize=False).classes(f"{c} w-full") for c in ("hn-dead", "hn-start", "hn-own")]
         for el in self.els:
             el.set_visibility(False)
-        self.last = ["", ""]
+        self.last = [""] * len(self.els)
 
     def update(self, nodes: list[dict]):
         red = [t for n in nodes for t in (fault_mark(n), (n.get("dead") or {}).get("text")) if t]
         starts = [t for n in nodes if (t := start_mark(n))]
-        for i, body in enumerate(("".join(f"<div>{html.escape(t)}</div>" for t in red), html.escape(" · ".join(starts)))):
+        own = own_stop_lines(nodes)
+        for i, body in enumerate(("".join(f"<div>{html.escape(t)}</div>" for t in red), html.escape(" · ".join(starts)),
+                                  "".join(f"<div>{html.escape(t)}</div>" for t in own))):
             if body != self.last[i]:
                 self.last[i] = body
                 self.els[i].set_content(body)

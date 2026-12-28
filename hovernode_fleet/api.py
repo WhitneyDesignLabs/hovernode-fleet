@@ -139,6 +139,7 @@ def facts(fleet: Fleet) -> dict:
                 "speed": sp["machine"], "target": sp["target_machine"], "rest": st.at_rest(now), "enable": st.en, "armed": st.arm,
                 "src": st.src, "handover": switch_on(st) if st.c_fresh(now) else None, "handover_at_attach": st.handover_at_attach,
                 "flt": st.flt, "stop": st.stop, "stops": st.stops, "stop_list": st.stop_list, "stop_total": st.stop_total,
+                "last_fault": st.last_fault, "faults": st.faults, "tries": st.tries, "own_stops": list(st.own_stops), "own_count": st.own_count,
                 "last_v_at": last_v, "driven": bool(link and link.drive)}
     out = {"ok": True, "pid": os.getpid(), "now": now, "wall": time.time(), "drive_on": fleet.drive_on, "nodes": nodes, "machines": {}}
     for machine, g in (m.geometries if m else {}).items():

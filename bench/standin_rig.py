@@ -57,7 +57,7 @@ def main():
     ptys.mkdir(parents=True, exist_ok=True)
     ctl.write_text("")
     ends = {p: End(StandIn(f"FF:FF:00:00:00:0{i}", name=f"standin-{p}", machine="skid4", position=p, side=s, fwd_dir=f, script="idle",
-                           iface=9, settings={"ibus_auto": "6", "speed_max": "2", "ibus_range": "7"}), ptys)
+                           iface=10, settings={"ibus_auto": "6", "speed_max": "2", "ibus_range": "7"}), ptys)
             for i, (p, s, f) in enumerate(WHEELS, 1)}
     for e in ends.values():
         e.plug()

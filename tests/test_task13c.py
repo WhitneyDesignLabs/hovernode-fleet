@@ -50,8 +50,8 @@ def feed(st, lines, t=100.0, wall=1000.0):
 
 
 # ================================================================================================ 1: interface 9
-def test_versions_5_7_and_9_and_never_8():
-    assert SUPPORTED_IFACES == (5, 7, 9) and IFACE_WORDS == "5, 7 and 9"
+def test_versions_5_7_9_and_10_and_never_8():
+    assert SUPPORTED_IFACES == (5, 7, 9, 10) and IFACE_WORDS == "5, 7, 9 and 10"
     st = NodeState(chip="D4:05:92:4B:5C:74")
     feed(st, [ID9])
     assert st.iface_ok is True and st.position == "RF"
@@ -77,7 +77,7 @@ def test_the_line_it_does_not_know_comes_back_with_a_mark():
     assert not_known("# v =+0.000 dropped: x") == ()
 
 
-@pytest.mark.parametrize("iface", [7, 9])
+@pytest.mark.parametrize("iface", [7, 9, 10])
 def test_a_move_on_each_version(monkeypatch, tmp_path, iface):
     r = Robot(monkeypatch, tmp_path, iface=iface)
     said = []
@@ -88,7 +88,7 @@ def test_a_move_on_each_version(monkeypatch, tmp_path, iface):
     r.go("straight", 0.3, 0.2)
     assert r.ended()["why"] == "done"
     got = [t for t in said if t.startswith("# v ")]
-    assert got and all(t.startswith("# v =") is (iface == 9) for t in got)
+    assert got and all(t.startswith("# v =") is (iface >= 9) for t in got)
     assert not [t for t in said if t.startswith("# ? ")]              # every line we send is a line it knows
     assert all(r.st(p).echoes == 0 for p in POS)
 

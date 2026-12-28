@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import time
 
-from .protocol import PH_TEXT, RUNAWAY_PART, RX_BAD, STOP_LIST_IFACES, fault_text, fault_words, rx_text, stop_words
+from .protocol import PH_TEXT, RUNAWAY_PART, RX_BAD, STOP_LIST_IFACES, fault_text, fault_words, own_stop_words, rx_text, stop_words
 
 
 def fmt(v, nd=2, sign=True):
@@ -70,7 +70,9 @@ def facts(n: dict, wall: float) -> dict[str, tuple[str, bool]]:
     changes = n.get("brake_changes")
     out["brake"] = (("-" if brake is None else ("ON" if brake else "off")) +
                     (f"  ({changes} times on or off since this program started)" if changes else ""), False)
-    out["fault"] = (fault_words(n.get("flt")), bool(n.get("flt")))
+    # version 10: an armed wheel still says what it last stopped for
+    past = f"  (last fault stop: {fault_words(n['last_fault'])}; {n['faults']} since boot)" if n.get("last_fault") else ""
+    out["fault"] = (fault_words(n.get("flt")) + past, bool(n.get("flt")))
     stops = n.get("stops")
     if stops is None:
         ls = "-"
@@ -114,6 +116,24 @@ def fault_mark(n: dict) -> str | None:
             "enable off and on again clears it, whoever is at the switch: note first which wheel it was")
     return (f"{label(n)}: {fault_text(n['flt'])}. The Pi moves no wheel of this robot while it shows. If the radio is driving, let go "
             f"of the stick: the other wheels do not stop by themselves. {cure[0].upper()}{cure[1:]}.")
+
+
+OWN_SHOWN = 8
+
+
+def own_stop_lines(nodes: list[dict]) -> list[str]:
+    """The wheels' own stops since this program started, for one machine: the count per wheel, then the newest ones. Empty: none."""
+    if not any(n.get("own_count") for n in nodes):
+        return []
+    order = {"LF": 0, "RF": 1, "LR": 2, "RR": 3}
+    nodes = sorted(nodes, key=lambda n: (order.get(n.get("position") or "", 9), n["chip"]))
+    head = "Wheels that stopped by themselves since this program started: " + ", ".join(
+        f"{label(n)} {n.get('own_count', 0)}" + (f" ({n['own_locked']} locked)" if n.get("own_locked") else "") for n in nodes)
+    all_ = sorted(((e["at"], label(n), e) for n in nodes for e in list(n.get("own_stops") or [])), key=lambda x: x[0], reverse=True)
+    return [head] + [f"{clock(at)} {who}: {own_stop_words(e['code'], e['flt'])}"
+                     + (f", {e['tries']} of 3 in a minute" if e["tries"] else "")
+                     + (". LOCKED: enable off and on" if e["locked"] else ". Not locked: ready again at neutral and at rest")
+                     for at, who, e in all_[:OWN_SHOWN]]
 
 
 def start_mark(n: dict) -> str | None:

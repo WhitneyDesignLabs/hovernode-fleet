@@ -23,8 +23,12 @@ stops it, as on the real nodes.
 
 With iface=9 (Task 13) it speaks version 9 (v2.16-t106): the data lines of version 7, the reply texts of the contract's section 16
 (`# v =+0.200 ...`, `# ? <line> ?`), 0.2 s after a line it does not know in which only `x`, `v` and pure reads are taken, and
-0.7 s of good frames before it arms again after a lost radio link. `fault(1)` latches a fault, in any version, until enable goes
-off and on.
+0.7 s of good frames before it arms again after a lost radio link. `fault(1)` latches a fault, in any version up to 9, until enable
+goes off and on.
+
+With iface=10 (Task 14) it speaks version 10 (v2.17-t111, contract section 17): the R line ends in last= faults= tries=, and `fault(n)` is
+a stop that does not latch: the wheel arms again with the target at 0 and the wheel at rest, and then the next `v` drives it. The third
+stop for the same fault 1, 2 or 3 within a minute latches.
 
 Chip ids of stand-ins start FF:FF:, which no real chip has (a group address, never a device's MAC).
 """
@@ -34,9 +38,11 @@ import math
 import random
 import re
 
-FW = {5: "v2.12b-t91", 7: "v2.14a-t104", 9: "v2.16-t106"}
+FW = {5: "v2.12b-t91", 7: "v2.14a-t104", 9: "v2.16-t106", 10: "v2.17-t111"}
 LINK_HOLD_MS, DEAF_MS = 700, 200      # version 9
-FAULT_WHY = {1: "count lost (software - hardware = -9 counts)", 2: "quadrature burst", 3: "pushed its way for 300 ms"}
+FAULT_WHY = {1: "count lost (software - hardware = -9 counts)", 2: "quadrature burst", 3: "runaway (speed 73 counts/s, limit 68; driven its way)",
+             4: "turned backwards against the drive", 5: "stalled at the driving limit"}
+TRIES, TRIES_MS = 3, 60_000            # version 10, src/faulttries.h
 C_EVERY_MS = 500        # ibus_line_ms default
 STEER_GAIN = 0.5        # ibus_steer_gain default
 SPEED_MAX = 1.0         # speed_max default (locked)
@@ -86,7 +92,7 @@ class StandIn:
     def __init__(self, chip, name="node", machine="", position="", side="left", fwd_dir="F", cpr=328,
                  script="idle", tear_every=0, clock=None, start_mid_line=False, seed=1,
                  tear_every_s=0, restart_every_s=0, mode="ibus", settings=None, iface=5):
-        assert iface in FW, "the stand-in speaks versions 5, 7 and 9"
+        assert iface in FW, "the stand-in speaks versions 5, 7, 9 and 10"
         self.iface, self.fw = iface, FW[iface]
         assert chip.upper().startswith("FF:FF:"), "stand-in chip ids start FF:FF: so they cannot pass for real ones"
         self.chip = chip.upper()
@@ -166,6 +172,7 @@ class StandIn:
         self.src, self.have_v, self.v_cmd, self.fed_ms = "radio", False, 0.0, 0     # the handover (section 13)
         self.link_ok = self.enabled = True
         self.flt, self.link_hold_until, self.deaf_until = 0, -1, -1
+        self.last_fault, self.faults, self.tries, self.fault_ms, self.need_rest = 0, 0, 0, {}, False      # version 10
         self.why = "power-up"
         if banner:
             for ln in ROM_BANNER:
@@ -271,12 +278,31 @@ class StandIn:
 
     def fault(self, flt=1):
         """The speed loop latches a fault: its status line says so first, then the stop is counted and announced (RF, 27 Dec 2026)."""
+        if self.iface >= 10:
+            return self._fault_v10(flt)
         self.flt = flt
         self._r_line()
         self._emit(f"# LOOP FAULT: {FAULT_WHY[flt]}: duty 0, loop off")
         if self.armed():
             self._fault(6, FAULT_WHY[flt], flt)
         self.vt = 0.0
+
+    def _fault_v10(self, flt):
+        kept = [t for t in self.fault_ms.get(flt, []) if self.ms - t < TRIES_MS]
+        self.last_fault, self.faults, self.tries = flt, self.faults + 1, min(TRIES, len(kept) + 1)
+        lock = self.tries == TRIES and flt in (1, 2, 3)
+        self.fault_ms[flt] = [] if lock else (kept + [self.ms])[-(TRIES - 1):]
+        why = FAULT_WHY[flt]
+        if lock:
+            self.flt = flt
+            self._emit(f"# LOOP FAULT: {why}: duty 0, loop off")
+            self._emit(f"# LOCKED: the same fault {TRIES} times in a minute: enable off and on")
+        elif flt in (1, 2, 3):
+            self._emit(f"# STOP speed loop fault: {why}: duty 0, ready again with the throttle at neutral and the wheel at rest "
+                       f"({self.tries} of {TRIES} in a minute)")
+        if self.armed():
+            self._fault({4: 21, 5: 20}.get(flt, 6), why, flt)
+        self.vt, self.need_rest = 0.0, True
 
     def _fault(self, code, text, flt=0):
         """A stop of the radio drive: counted if it was armed or moving, once for as long as it lasts; neutral is needed again."""
@@ -311,6 +337,7 @@ class StandIn:
             elif self.flt:
                 self._emit(f"# fault cleared by the enable input (was: {FAULT_WHY[self.flt]})")
                 self.flt = 0
+                self.tries, self.fault_ms = 0, {}
         if self.src == "usb" and self.have_v and self.v_cmd and self.ms - self.fed_ms > 1000:
             self._emit(f"# stop (watchdog): no v or k for 1 s while USB drives (handover) | t={self.ms} ms")
             self._fault(2, "watchdog")
@@ -497,6 +524,8 @@ class StandIn:
                     f"rxsame={same} src={self.src}")
         else:
             tail = f" vt={vt:+.3f} en=- arm=- ph=- rx=- rxsame=- src=-"
+        if self.iface >= 10:
+            tail += f" last={self.last_fault} faults={self.faults} tries={self.tries}"
         self._emit(f"R ms={self.ms} duty={duty:.1f} tgt=0.0 cap={self.cap():.1f} pos={int(self.pos)} cps={cps:.0f} "
                    f"tps={cps / self.cpr:.2f} | A e={edges} d={d} | B e={edges} d={d} | out=pwm-ok rst={self.rst} "
                    f"boot={self.boot} dir={dirc} brk={brk} in={self.cfg['mode']} sim=0 flt={self.flt} stop={self.stop_code} "
@@ -589,7 +618,9 @@ class StandIn:
             else:
                 ask = self.script_speed(mt) * self.factor()
             ready = self.cfg["mode"] != "ibus" or (self.link_ok and self.enabled and not self.flt and self.ms >= self.link_hold_until)
-            if abs(ask) < neutral and ready and self.ms >= self.brake_until:
+            if self.need_rest and self.v == 0:
+                self.need_rest = False
+            if abs(ask) < neutral and ready and self.ms >= self.brake_until and not self.need_rest:
                 self.held = False
                 self.armed_after_neutral = True
             if self.held or not self.armed_after_neutral:

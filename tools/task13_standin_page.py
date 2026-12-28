@@ -28,7 +28,7 @@ def main():
     data = Path(sys.argv[2] if len(sys.argv) > 2 else tempfile.mkdtemp(prefix="fleet-task13-"))
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s", stream=sys.stdout)
     sds = {p: StandIn(f"FF:FF:00:00:00:0{i}", name=f"standin-{p}", machine="skid4", position=p, side=s, fwd_dir=f,
-                      script="idle", iface=9, settings={"ibus_auto": "6", "speed_max": "2", "ibus_range": "7"})
+                      script="idle", iface=10, settings={"ibus_auto": "6", "speed_max": "2", "ibus_range": "7"})
            for i, (p, s, f) in enumerate(WHEELS, 1)}
     found = [Found(s.chip, (lambda s=s: InProcessTransport(s)), standin=True) for s in sds.values()]
     fleet = Fleet([lambda: found], drive=DriveConfig(frozenset(s.chip for s in sds.values()), 0.5),
