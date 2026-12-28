@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import time
 
-from .protocol import PH_TEXT, RUNAWAY_PART, RX_BAD, STOP_LIST_IFACES, fault_words, rx_text, stop_words
+from .protocol import PH_TEXT, RUNAWAY_PART, RX_BAD, STOP_LIST_IFACES, fault_text, fault_words, rx_text, stop_words
 
 
 def fmt(v, nd=2, sign=True):
@@ -104,6 +104,23 @@ def frozen_stops(n: dict) -> bool:
 
 def hang_mark(n: dict) -> str | None:
     return f"HANG SEEN (stop code 22) at {clock(n['hang_at'])}: TELL THE NODE SIDE" if n.get("hang_at") else None
+
+
+def fault_mark(n: dict) -> str | None:
+    """A latched fault, for the machine's red banner: one such wheel holds the whole machine."""
+    if not n.get("flt"):
+        return None
+    cure = ("only a restart of its chip clears it" if n["flt"] == 6 else
+            "enable off and on again clears it, whoever is at the switch: note first which wheel it was")
+    return (f"{label(n)}: {fault_text(n['flt'])}. The Pi moves no wheel of this robot while it shows. If the radio is driving, let go "
+            f"of the stick: the other wheels do not stop by themselves. {cure[0].upper()}{cure[1:]}.")
+
+
+def start_mark(n: dict) -> str | None:
+    """This start of the chip was not a plain power-on (node reply 015, item 5)."""
+    if n.get("rst") in (None, "POWERON"):
+        return None
+    return f"{label(n)} last started with {n['rst']} (boot count {n.get('boot')}), not with a plain power-on"
 
 
 def stop_list_lines(n: dict) -> list[str]:

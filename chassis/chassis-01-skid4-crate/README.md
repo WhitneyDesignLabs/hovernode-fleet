@@ -3,9 +3,10 @@
 Started 2026-12-20 by chat (fleet session) with Scott. The design record for the first machine. Kept current as
 decisions are made; measurements are marked with who took them and when.
 
-## POWER RULE (22 Dec, in force until the node side closes request 006)
-1. Battery plug OUT before any chip is plugged in, unplugged, reset or flashed, and before the Pi (or the fleet
-   program on it) is started, restarted or shut down. Batteries go in last and come out first.
+## POWER RULE (22 Dec; changed 27 Dec, when the Pi went onto the front pack)
+1. Battery plug OUT before any chip is plugged in, unplugged, reset or flashed by hand. Before the Pi (or the fleet program on
+   it) is started, restarted or shut down: enable OFF and handover OFF on the transmitter; the packs may be in. Power in:
+   front pack, then rear pack. Power out: "Shut the Pi down" on the page, then the rear pack, then the front pack.
 2. With a battery in: wheels off the ground or the robot blocked, nobody on it, nothing in the wheels.
 3. A Pi restart cuts the power of every chip fed from its USB. A wheel kicked, 2 of 2, when its chip powered up with
    the motor controller already live (`requests-to-node/006-*.md`; the cause is not proven).
@@ -153,8 +154,7 @@ Drawing: shared media folder, `2026-12-21_1612_drawing_skid4-battery-harness-lay
   then the Pi's micro-USB jack.
 - The Pi's buck is an LM2596 module (ordered). The XL7015 node bucks give 0.8 A: too small for a Pi. Before one goes on
   a pack: its chip reads LM2596**HVS** and its input capacitor is rated 50 V or more. Set 5.1 V before the Pi is on it.
-- With this harness battery 1 also feeds the Pi, so "batteries in last, out first" and "the Pi up first" cannot both
-  hold for battery 1. To be settled with the node side before the harness is used (question in fleet Task 9's report).
+- With this harness battery 1 (front) also feeds the Pi, so it goes in first and comes out last (the power rule above).
 
 ## The Pi's case (21 Dec, version 1, a fit check)
 `make_pi3b_case.py` writes a tray and a lid for black PETG, no screws: held shut by two zip ties that can take in a

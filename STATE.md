@@ -448,3 +448,71 @@ page on port 8080. On the Pi it runs as `hovernode-fleet.service`.
   the Claude app restarted once for the new tool, Part B. Nothing of Task 12's last fix or Task 13 is on the Pi yet.
 - For chat: B4 (a), a clean service stop, sends `x` and does not show the 1 s rule; B4 (b) reopens the ports 5 s later with the
   handover on, so it should wait for v2.16.
+- **Correction, 27 Dec 11:55:** Scott wired the Pi's two-stage supply to the LEFT FRONT controller, not the
+  left rear. So the Pi is on the FRONT pack, with the receiver. **Power order now: IN front pack, then rear
+  pack; OUT Pi shut down from the page, rear pack, front pack.** Task 13's rules are corrected to match. The
+  node side agreed to the mirror image (rear first); the reasoning is the same and they should be told when
+  next open. The Pi is mounted on the robot.
+- Scott on the next chassis (Prescott): larger, probably six-wheel drive, a CNC-style emergency stop at one or
+  both ends, power through relays or SSRs, DIN rail, one 48 V bank with 5 V buses. This robot is the benchtop
+  prototype; the software is meant to carry over.
+
+## 27 Dec 12:30, chat: Pi on the packs, first floor drives (not yet committed)
+
+- **Pi supply proven for today:** two-stage buck (15 V then 5.1 V) from the LEFT FRONT controller. Power flag 0x0 at start with four chips attached, and still 0x0 after 35 min and a floor drive; 34 to 41 C; bucks cool to the touch (Scott). All four chips gave `rst BROWNOUT` for that power-up (for the node side, not yet sent).
+- **Recording `skid4_2026-12-27_12-07-14.jsonl`:** Scott drove from the transmitter, Pi aboard and listening, 4:06, laps of the kitchen island and 360s in all three ranges. No stop during the drive; top speeds LF 1.57, LR 1.65, RF 1.85, RR 1.83 turns/s; one gap of about 2 s per wheel, not explained. Scott: low range needs more correction and pivots stick and skip; high range pivots cleanly. A line-by-line view of a recording for chat is TABLED (Scott), not a task.
+- **First ground moves by the Pi, on Scott's word, he at the enable switch.** He waived chat's three open conditions (v2.16, lost-Pi test, cut cables) for this one test. Drive turned on by Scott with `ssh pi@fleet-brain.local "sh hovernode-fleet/deploy/drive-session.sh on"`, enable and handover off, packs in (the Pi lives on the packs now, so "packs out" for a restart is no longer possible; the rule in force is enable off and handover off at every restart). Program at `cb98efb`, without Task 13's in-step control.
+  - Move 1 straight +0.5 m at 0.3: done, wheels 0.522 m avg (LF +0, LR +46, RF +25, RR +17 mm). Scott: looked about right.
+  - Move 2 pivot +180 at 0.4: done, wheels say 184 (LR +79 mm, RR -34 mm).
+  - Move 3 pivot +180 at 0.4: done, wheels say 168 (RF -116 mm, RR -129 mm, LR +82 mm). OPEN: why "done" with two wheels 12 cm short.
+  - Scott by eye: the two pivots together turned about 270 of the 352 the wheels counted. Wheel counts cannot give heading on this machine; it needs a heading sensor.
+  - LR overshot in all three moves.
+- **Scott wants (for a later directive, after Task 13):** drive mode switched on and off from the page by him, no SSH and no Code. It will be an everyday feature. Goes with the page-login decision.
+- The PC's `ssh fleet-brain` shortcut points at the Ethernet address (192.168.1.14), which is unplugged; `pi@fleet-brain.local` works.
+- **Page text to correct (Scott, 27 Dec 12:31, for the same later directive):** the "Shut down the Pi?" box still says "Battery plugs out first". Wrong now that the Pi runs from the front pack. It should give the order in force: enable off, handover off; shut the Pi down; then rear pack out, front pack out. `deploy/README.md` and the header of `deploy/drive-session.sh` carry the same old rule.
+
+## 27 Dec 13:45, chat: v2.16 is on the chips; HOLD on all ground driving (not yet committed)
+
+- Node Task 106 done: **v2.16-t106, interface 9** on LF, RF, LR, RR; echo fix proven on the chips (request 005 closed). The fleet page shows them "not supported" until Task 13's A5 is deployed.
+- **HOLD (node reply 013): no ground driving, by the Pi or by radio, until node Task 107 has run.** Wheels up, FAST forward, 5 s in: LF and RF latched fault 1 (encoder counts lost) 21 ms apart, 7 skipped steps each; rear clean. Suspect, not proven: the Pi's two-stage supply on the LEFT FRONT controller's power screw (now three wires on it: battery lead, node buck, Pi supply). Same day on the front side: `rst BROWNOUT` at 11:53 and one bad radio frame at 12:51. The Pi's USB cables were out at the time of the fault. Front pack at rest 40-point-something V (Scott), so not a flat pack.
+- **Chat's wiring to change whatever Task 107 shows (node reply 013 item 4, agreed):** the Pi supply gets its own fused tap at the front pack's harness, as in harness drawing v2, not a shared controller screw. Not to be changed before Task 107's two runs, or the comparison is lost (unless step 1 finds it loose).
+- RF's slowness at crawl is drag in the motor or bearing (node side), 11 to 13 % at 0.2 turns/s. The fleet's in-step control has to carry it.
+- Task 13: update added at the foot of `handoff/task13_to_code.md`: A5 and `flt=1` as a whole-machine stop at the desk, then stop; no deploy, no Part B until chat rewrites them after Task 107.
+- Requests 012 written; replies 012 and 013 read.
+- Scott, 13:38: at the time of the front-wheel fault the Pi itself was not plugged into its supply; the two bucks were powered from the front pack but had no load. So the suspect, if it is the supply, is the unloaded bucks or the wiring at that screw, not the Pi's draw.
+- Chat owes Scott a reminder after Task 107: the update at the foot of `handoff/task13_to_code.md` for fleet Code.
+
+## 27 Dec 17:05, chat: the front-wheel fault was mechanical; where the day ends (not yet committed)
+
+- Node replies 014 and 015 read (Tasks 108 to 110). **Cause: the front encoders, not electrical.** RF's two sensors sat 0.3 to 0.5 mm too far apart; LF's drum had blocked or damaged slots. Scott cleaned and re-seated both; all four count 328 a turn again. The same test on the robot's own power matched the wall supply: **the Pi's two-stage supply and the packs are cleared.** Chat's suspicion of the supply was wrong.
+- **Every fleet figure from LF and RF before the repair is off** (they counted 306 and 312 a turn: 7 % and 5 % fast, distance under-reported). That covers Task 12's moves and the three floor moves of 12:24, including "LR overshoots". Judge again on fresh runs.
+- **RF is clean today, not cured** (tightest slot about 1 % of a cycle, pass line 5 %); it needs a redrawn sensor holder (node side). `flt=1` on any wheel must stop the whole machine (already in Task 13's update).
+- **Node ruling:** radio driving indoors is allowed. The Pi drives when the fleet program speaks interface 9 and chat says so.
+- **Asked of the fleet side (for Task 13's next update):** log each chip's reset reason and boot count at every normal start; brownout did not return in two recorded power-ups. Later: a per-wheel encoder health figure from the node firmware.
+- Still wanted: a separate fused tap for the Pi supply (three wires on the LF screw).
+- The node side stopped and started `hovernode-fleet` on the Pi for its unattended tests (14:49 to 15:17 and again in Task 109); its files are in `/home/pi/t108`.
+- Heading sensor: chat proposed a BNO085 or BNO086 breakout, using the gyro-and-accelerometer heading (no compass), for Scott to shop. Not ordered.
+
+## 28 Dec 07:40, chat: plan for the day (not yet committed)
+
+- Evening of 27 Dec: Scott put the robot on the floor for a radio drive and the two REAR wheels did not come on; cycling enable did not help. Rear pack suspected flat (charging now; front pack charged overnight). Note: with the rear pack flat the rear chips still run from the Pi's USB, so the page shows them live while their controllers are dead. Two wheels cannot turn this machine; they can only roll it straight.
+- BNO085/086 boards cannot arrive in time. Heading sensor TABLED.
+- `handoff/task13_to_code.md` Update 2 written: Part C desk (interface 9, flt stop, reset-reason log, drive switch on the page, stale texts, the "done" question), Part D deploy and one unattended wheels-up run including the lost-Pi tests.
+- Scott's standing rule: test batteries are automated, set up once and walk away; hands-on short. In every directive from now on.
+- Open on chat's side: separate fused tap for the Pi supply; sonar board (have the sensors arrived?); recording detail view (tabled); page login (open decision).
+- 28 Dec 07:48: packs full, wheels up, radio only: all four ran about a minute, then LF stopped: **fault runaway (code 3), stop code 6**, at target +0.07 with speed +0.22 turns/s; enable off and on cleared it. Not `flt=1`. Request 013 written for the node chat. Scott: robot not drivable for now. Also: the Pi's clock reads 16:48 at 07:48 local (for Code to look at in Part D).
+- 28 Dec 08:10: node reply 016: the LF stop was the runaway rule's part A by a hair (push 2.4 % against 2.09 %, speed 0.22 against 0.21), read as a wheel coasting in the air, not proven; robot fit for radio driving, enable off and on clears it. Node Task 111 (desk): v2.17 with a wider part A, and whether the Pi can flash the chips over its cables. LF and RF were tuned while miscounting; to be re-measured after the sensor holders.
+- 28 Dec 08:11, Scott: no drive today until it is fixed; the safety checks are too strict and a nuisance, make the nuisance stops go away. Request 014 written for the node chat (self-clearing stops in radio mode, date for the sensor holders, an interim for the fronts). Chat's position: widen the runaway rule, do not loosen `flt=1`, fix the holders.
+
+## 28 Dec, Code: Task 13 Part C done at the desk; waiting for Scott's "carry on"
+
+- Report: `handoff/task13_from_code.md` (interim 2). Nothing deployed: the Pi is still at `cb98efb` and shows the chips as not supported.
+- Built and tested on stand-ins (773 passed, 2 skipped on the PC): interface 9; a latched fault on any wheel ends the move or route for all
+  four and holds the machine until it clears; every chip start recorded with reset reason and boot count; the drive mode
+  switch on the page (a running switch, off at every start, also after a crash); the power-order texts.
+- "Done" now needs every wheel within 50 mm of its target (`done_m`). Before, it never looked at the end position; the in-step code
+  of 27 Dec had the same hole.
+- Limit: with the radio driving, the Pi can only name a faulted wheel, not stop the others.
+- Open for Scott: the page has no login, so anyone on the home network can use the drive mode switch.
+- The Pi has no clock chip: times in the first minutes after a power-up can be wrong; the event record now says when the clock is set.
+- Next: Part D (deploy, the PC's ssh shortcut, one unattended wheels-up run) on Scott's "carry on".

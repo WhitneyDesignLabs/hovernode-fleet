@@ -1,5 +1,5 @@
 {
-  "_note": "Limits and numbers of the bounded moves (Task 12, hovernode_fleet/moves.py). Read only when the program runs with --drive. A larger ask is refused with the limit named, never clipped. The first four are Scott's limits of 27 Dec 2026; the program takes a lower number here but never a higher one.",
+  "_note": "Limits and numbers of the bounded moves (Task 12, hovernode_fleet/moves.py). Used only in drive mode. A larger ask is refused with the limit named, never clipped. The first four are Scott's limits of 27 Dec 2026; the program takes a lower number here but never a higher one.",
   "speed_turns_s": 0.5,
   "_speed_turns_s": "Top speed at the wheel, about 0.25 m/s. The same limit as config/drive.json: a person can step away from it, and all bench work so far was at or under it.",
   "distance_m": 2.0,
@@ -34,6 +34,8 @@
   "_trim_room_turns_s": "The schedule stays this far under the highest speed allowed, or a slow wheel could not be sped up. So a move asked at 0.5 turns/s runs at 0.45. No wheel is ever asked for more than speed_turns_s.",
   "behind_m": 0.1,
   "_behind_m": "A wheel this far behind the schedule although it is trimmed is stuck, held or dying, not slow: the move ends for all four. Without any trim the slowest wheel of Task 12 was 0.09 m behind after 4 s. A held wheel gets there in about 1.2 s at 0.2 turns/s, before its node's own stall guard (3 s).",
+  "done_m": 0.05,
+  "_done_m": "A move is done only if every wheel ends this close to its target; else it says which wheel is where, and a route ends there. Wheels up, Task 12 ended within 9 mm. On the floor on 27 Dec 2026, without the in-step schedule, wheels that were there first were rolled up to 129 mm away and the move still said done. 5 cm on one side of this robot is about 7 degrees. To be set again from the first runs on the floor.",
   "route_moves": 10,
   "_route_moves": "Moves in one route at most (Task 13 directive).",
   "route_seconds": 120,

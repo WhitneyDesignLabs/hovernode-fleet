@@ -1,5 +1,5 @@
-"""The node's USB text protocol, as far as the fleet program uses it (NODE-INTERFACE.md version 5, v2.12b-t91, and
-version 7, v2.14a-t104).
+"""The node's USB text protocol, as far as the fleet program uses it (NODE-INTERFACE.md version 5, v2.12b-t91, version 7,
+v2.14a-t104, and version 9, v2.16-t106).
 
 Two jobs, and nothing else:
 - read: classify each incoming line and parse it against its *full* pattern;
@@ -13,11 +13,11 @@ import re
 from dataclasses import dataclass
 
 # The interface versions this core speaks; a node reporting another one is counted, not parsed further. 5: the spare
-# (S3-02, v2.12b). 7: the four skid4 chips (v2.14a). Not 6: v2.13 was on the four chips for a morning (26 Dec 2026) and
-# no chip has it now. Not 8 (v2.15): on hold, on no chip.
-SUPPORTED_IFACES = (5, 7)
-IFACE_WORDS = " and ".join(str(v) for v in SUPPORTED_IFACES)
-STOP_LIST_IFACES = frozenset({7})      # the versions that know `stops`
+# (S3-02, v2.12b). 7: v2.14a. 9: the four skid4 chips since 27 Dec 2026 (v2.16); its data lines are version 7's, its replies
+# have other texts (contract section 16). Not 6: on the chips for a morning only. Not 8: no node will ever answer it.
+SUPPORTED_IFACES = (5, 7, 9)
+IFACE_WORDS = ", ".join(str(v) for v in SUPPORTED_IFACES[:-1]) + f" and {SUPPORTED_IFACES[-1]}"
+STOP_LIST_IFACES = frozenset({7, 9})      # the versions that know `stops`
 
 # --------------------------------------------------------------------------------------------------- writing
 # The closed list. No `k`, no duty and no position command can be built at all. A speed (`v`) and a stop (`x`) can be
@@ -27,7 +27,7 @@ STOP_LIST_IFACES = frozenset({7})      # the versions that know `stops`
 CFG_READ_KEYS = ("cpr", "name", "machine", "position", "side", "fwd_dir", "mode", "speed_max", "unlock",
                  "ibus_thr", "ibus_steer", "ibus_enable", "ibus_range", "ibus_auto", "range_lo", "range_mid",
                  "ibus_brake", "ibus_sw_on_us", "ibus_frozen_ms")
-# Also read from a version 7 node: the saved push limit, the gains and the stall guard's numbers.
+# Also read from a node of version 7 or later: the saved push limit, the gains and the stall guard's numbers.
 CFG_READ_KEYS_V7 = ("cap", "kp", "ki", "kv", "d0", "sgp", "sgv", "sgd")
 # `stops` prints the last 16 stops. A plain read in the source too (v2.14a node-fw-v2.ino handleLine): answered before
 # anything that can refuse, stop or change the drive; it does not feed the watchdog; stopListCmd only prints.
@@ -305,6 +305,27 @@ def stop_words(code: int | None) -> str:
     return STOP_WORDS.get(code, f"code {code} (not in contract v{IFACE_WORDS})")
 
 
+def fault_text(code: int) -> str:
+    """A latched fault for a person: its number, its words, and what a count fault means."""
+    return f"fault {code}, {fault_words(code)}" + (" (its encoder can not be trusted)" if code in (1, 2) else "")
+
+
+# The node's answer to a `v` while USB has the wheel, whole: taken, or dropped because the drive is not armed. Version 9 writes
+# "=" before the number, so that no piece of its own text is a command.
+V_REPLY = re.compile(r"^# v =?[+-]\d+\.\d{3} (?:turns/s \(radio handover: USB drives[^()]*\)|dropped: .+)$")
+UNKNOWN_LINE = re.compile(r"^# \? (?P<line>.*)$")
+
+
+def not_known(text: str) -> tuple[str, ...]:
+    """What the node says it did not know: `# ? <line>`, and from version 9 `# ? <line> ?`. Both readings, the likelier one
+    first, because the line itself may end in a question mark. Empty: `text` is no such reply."""
+    m = UNKNOWN_LINE.match(text)
+    if not m:
+        return ()
+    line = m["line"]
+    return (line[:-2], line) if line.endswith(" ?") else (line,)
+
+
 def rx_text(rx: str | None, rxsame_ms: int | None) -> str:
     """The radio link in the contract's sense (section 5). Never "link OK": `ok` only means frames are changing."""
     if rx is None or rx == "-":
@@ -342,14 +363,14 @@ class Parsed:
 _KNOWN_REPLY_WORDS = frozenset(
     "status input loop stop drive brake settings node-fw-v2 cfg wifi sim inject identify refused v p fault clear "
     "zeroed cap STALL LOOP ? web lpdiag lpgap rq looptime preset enctest rev stopcmp brakerev brakep dir id "
-    "watchdog x z k s r handover led motor speed usbstat".split())
+    "watchdog x z k s r handover led motor speed usbstat kp ki kv d0 kpp pdz cpr".split())
 _KNOWN_DATA_WORDS = frozenset({"S", "M", "P", "T", "E", "IB", "BP"})
 
 
 def _first_word(line: str) -> str:
     w = line.split(" ", 2)
     if line.startswith("# ") and len(w) > 1:
-        word = w[1].rstrip(":")
+        word = w[1].rstrip(":").split("=")[0]      # version 9: "# kp=1.550" was "# kp 1.550"
         return "# " + word if word in _KNOWN_REPLY_WORDS else "# (other)"
     if w[0] in _KNOWN_DATA_WORDS:
         return w[0]
@@ -405,7 +426,7 @@ class Parser:
                 return Parsed("torn", first=start.strip(), torn_kind=kind)
             f = m.groupdict()
             if kind == "id" and int(f["iface"]) in SUPPORTED_IFACES and f["unlock"] is None:
-                return Parsed("torn", first=start.strip(), torn_kind=kind)   # version 5 and 7 always end in unlock=
+                return Parsed("torn", first=start.strip(), torn_kind=kind)   # they all end in unlock=
             if kind == "cfg":
                 if f["value"].endswith(" (in use; cfg save to keep)"):
                     f["value"] = f["value"][: -len(" (in use; cfg save to keep)")]

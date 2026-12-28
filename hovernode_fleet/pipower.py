@@ -1,8 +1,8 @@
 """Shut down or restart the Pi, from the page only (Task 9 B2): never on the MCP face, never by the program itself.
 
-Shutting the Pi down or restarting it cuts the power of every chip on its USB, and a wheel whose battery is in can kick
-(requests-to-node/006). The program cannot know whether a battery is in, so the page asks with WARNING first; what the
-program can see (a wheel turning, a brain drive running) refuses it here."""
+The Pi of skid4 runs from the front pack (since 27 Dec 2026), so "battery plugs out first" can not be the rule any more. The rule in
+force: enable off and handover off, and the packs may be in. The page says so and asks first; what the program can see (a wheel
+turning, a brain drive running) refuses it here."""
 from __future__ import annotations
 
 import logging
@@ -11,8 +11,11 @@ from pathlib import Path
 
 log = logging.getLogger("hovernode_fleet")
 
-WARNING = ("Battery plugs out first. A Pi shut-down or restart cuts power to every chip on its USB, and a wheel can "
-           "kick.")
+WARNING = "On the transmitter first: enable OFF and handover OFF. The packs stay in until the Pi is down."
+STEPS = {"shut down": ("Shut the Pi down here and wait until its green light has stopped blinking.", "Then the REAR pack out.",
+                       "Then the FRONT pack out: the Pi and the receiver run from it."),
+         "restart": ("The packs stay in. The page comes back by itself in a minute or two, with drive mode off.",)}
+AGAIN = "Power in again: front pack first (the Pi starts with it), then the rear pack."
 COMMANDS = {"shut down": ("sudo", "-n", "systemctl", "poweroff"), "restart": ("sudo", "-n", "systemctl", "reboot")}
 STILL_TPS = 0.02
 MODEL = Path("/proc/device-tree/model")
@@ -37,7 +40,7 @@ def why_not(nodes: list[dict]) -> str | None:
             return f"the brain is driving {who}: stop it first"
         sp = (n.get("speed") or {}).get("machine")
         if n.get("connected") and not n.get("stale") and sp is not None and abs(sp) >= STILL_TPS:
-            return f"the wheel of {who} is turning, so its battery is in: battery plug out first"
+            return f"the wheel of {who} is turning: let it stop, then enable off and handover off"
     return None
 
 

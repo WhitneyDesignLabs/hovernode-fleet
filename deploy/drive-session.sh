@@ -1,8 +1,10 @@
 #!/bin/sh
-# Brain drive for one bench session: restarts the fleet service with --drive (on) or without it (off).
+# NOT NEEDED for driving: the switch "Drive mode" on the page does it without a restart (Task 13). Kept for a bench session that
+# must begin with drive mode on: restarts the fleet service with --drive (on) or without it (off).
 #   sh deploy/drive-session.sh on|off|show
-# The switch lives in /run, so a Pi restart always comes back WITHOUT --drive.
-# POWER RULE: every battery plug OUT before on or off: both restart the service.
+# The switch lives in /run, so a Pi restart always comes back WITHOUT --drive. But a program that crashed or was killed comes
+# back WITH it: turn it off again after use. The page's switch has no such way back.
+# RULE before on or off, both restart the service: ENABLE OFF and HANDOVER OFF on the transmitter. The packs may be in.
 D=/run/systemd/system/hovernode-fleet.service.d
 case "$1" in
   on)  sudo mkdir -p $D && printf '[Service]\nEnvironment=FLEET_EXTRA=--drive\n' | sudo tee $D/drive.conf >/dev/null ;;

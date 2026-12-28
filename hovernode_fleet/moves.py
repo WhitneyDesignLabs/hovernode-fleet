@@ -30,6 +30,8 @@ from pathlib import Path
 
 from .deadwheel import ADVICE
 from .drive import BEAT_MAX_S, CHAT, Drive, DriveRefused, NEUTRAL, range_share
+from .protocol import fault_text
+from .words import fault_mark
 
 KINDS = ("straight", "pivot")
 MOVES_KEPT = 10
@@ -69,7 +71,7 @@ LIMIT_KEYS = {"speed_turns_s": (0.05, 0.5), "distance_m": (0.05, 2.0), "angle_de
               "quiet_after_attach_s": (10, 120), "slow_down_turns_s2": (0.05, 1.0), "crawl_turns_s": (0.03, 0.2),
               "lead_s": (0.0, 0.5), "past_m": (0.02, 0.3),
               "speed_up_turns_s2": (0.05, 1.0), "trim_turns_s": (0.0, 0.1), "trim_per_s": (0.0, 3.0),
-              "trim_room_turns_s": (0.0, 0.1), "behind_m": (0.03, 0.2),
+              "trim_room_turns_s": (0.0, 0.1), "behind_m": (0.03, 0.2), "done_m": (0.01, 0.2),
               "route_moves": (1, 10), "route_seconds": (10, 180), "route_settle_s": (0.2, 5.0)}
 
 
@@ -92,6 +94,7 @@ class Limits:
     trim_per_s: float = 1.5
     trim_room_turns_s: float = 0.05
     behind_m: float = 0.1
+    done_m: float = 0.05
     route_moves: float = 10
     route_seconds: float = 120.0
     route_settle_s: float = 0.5
@@ -275,9 +278,22 @@ class Move:
     def _counts(self, m: float, w: Wheel) -> float:
         return m / self.geometry.circumference_m * w.cpr
 
+    def _off_by(self, w: Wheel) -> str | None:
+        """How far this wheel is from its target, if that is more than a done move may leave."""
+        m = self.metres(w, w.done - abs(w.ask))
+        return f"{w.position} {abs(m) * 1000:.0f} mm {'too far' if m > 0 else 'short'}" if abs(m) > self.limits.done_m else None
+
+    def end_words(self) -> str:
+        """"done", or which wheels are not where the move asked them to be. Until Task 13 a move was done when every wheel had been
+        at its target and all were at rest again. But a wheel that is there early is told 0, its node lets the brake go after
+        0.5 s, and the robot can then roll it away while another wheel is still on its way: on 27 Dec 2026 RF and RR ended
+        12 cm short that way, "done"."""
+        off = [t for w in sorted(self.wheels.values(), key=lambda w: self.geometry.wheels.index(w.position)) if (t := self._off_by(w))]
+        return f"NOT where it was asked to go: {', '.join(off)}" if off else "done"
+
     def over(self, chip: str, st, now: float) -> str | None:
         """A reason of the move itself to stop, looked for by each link at every pass after its own reasons. Under the
-        link's lock. "done" when every wheel was told 0 and this one is seen at rest."""
+        link's lock. "done" when every wheel was told 0, this one is seen at rest, and all are where they were asked to go."""
         with self.lock:
             if self.why is not None:
                 return self.why
@@ -306,12 +322,14 @@ class Move:
                 return (f"{w.position} fell {self.limits.behind_m:g} m behind the machine's schedule" +
                         (f" and showed no counts for {now - w.alive_at:.1f} s: stuck, held, or its encoder" if dead else
                          ": too slow to keep in step"))
+            if w.zero and (off := self._off_by(w)) and not all(o.zero for o in self.wheels.values()):
+                return f"{off}: it was at its target and was moved away again while other wheels were still on their way"
             if all(o.zero for o in self.wheels.values()):
                 if self.zero_at is None:
                     self.zero_at = now
                 if st.at_rest(now) and st.r_at > self.zero_at and now - self.zero_at > 0.3 or \
                         now - self.zero_at > SETTLE_S:
-                    return "done"
+                    return self.end_words()
         return None
 
     def speed_for(self, chip: str, st, now: float) -> float:
@@ -473,7 +491,7 @@ def parse_route(moves) -> list:
 
 # ----------------------------------------------------------------------------------------------- the coordinator
 class Moves:
-    """The moves of every machine that has a geometry. Made by the fleet only when --drive is on."""
+    """The moves of every machine that has a geometry. Reached only while drive mode is on (Fleet.moves)."""
 
     def __init__(self, fleet, limits: Limits, geometries: dict[str, Geometry]):
         self.fleet, self.limits, self.geometries = fleet, limits, geometries
@@ -559,11 +577,17 @@ class Moves:
         g = self.geometries.get(machine)
         if g is None:
             return f"{machine or 'this machine'} has no geometry: it has no moves"
+        if not self.fleet.drive_on:
+            return "drive mode is off: Scott turns it on, on the page"
         if machine in self.running:
             return "a move is running: one at a time"
         if self.routes.get(machine) is not route:
             return "a route is running: one at a time"
         nodes = self.nodes_of(machine)
+        for here in nodes.values():
+            hold = self.fleet.machine_hold(here[0].chip)          # a fault or a mark on one wheel holds them all: said once
+            if hold:
+                return hold
         for p in g.wheels:
             here = nodes.get(p, [])
             if len(here) != 1:
@@ -739,10 +763,22 @@ class Moves:
         self.fleet.machine_event(machine, text)
         return text
 
+    def fresh(self):
+        """Drive mode is being turned on: "chat may ask" is a second switch, and it starts off."""
+        self.chat_may = {m: False for m in self.geometries}
+
+    def drive_off(self, why: str):
+        """Drive mode was turned off: whatever runs ends. The lock: a start that is just under way ends too."""
+        with self.lock:
+            now = self.fleet.clock()
+            for x in (*self.routes.values(), *self.running.values()):
+                x.finish(why, now)
+            self.fresh()
+
     def set_chat(self, machine: str, on: bool):
         """The page's switch. Off also ends a move that chat asked for."""
         on = bool(on)
-        if self.chat_may.get(machine) in (None, on):
+        if self.chat_may.get(machine) in (None, on) or on and not self.fleet.drive_on:      # the second switch, never the first
             return
         self.chat_may[machine] = on
         self.fleet.machine_event(machine, f"chat may ask for moves: {'ON' if on else 'off'} (switched on the page)")
@@ -784,6 +820,9 @@ class Moves:
                         w.pos, w.pos_at = m[0], m[3]
                 still = still and rest and (link.drive is None or link.drive.move is not mv)
             if still or now - mv.ended > CLOSE_S:
+                with mv.lock:
+                    if mv.why == "done":             # by the last counts, not by those of the moment it was told to stop
+                        mv.why = mv.end_words()
                 d = mv.result()
                 d["still"] = still
                 self.history[machine] = (self.history[machine] + [d])[-MOVES_KEPT:]
@@ -827,6 +866,14 @@ class Moves:
     def _next_move(self, rt: Route, now: float):
         """Between two moves: whatever would end a move ends the route here too. It waits only for nodes that are on their
         way to ready after our own `x`."""
+        for c in rt.before:
+            st = self.fleet.nodes[c]
+            if st.flt:                        # one wheel with a fault stops the whole machine, at rest or not
+                why = f"{st.position}: {fault_text(st.flt)} between two moves"
+                for o in rt.before:
+                    if (link := self.fleet.links.get(o)) is not None and link.drive_limit is not None:
+                        link.drive_stop(why)
+                return rt.finish(why, now)
         for c, (stops, restarts, handovers) in rt.before.items():
             st = self.fleet.nodes[c]
             # A move that ends done adds one stop to each node, our own `x` (code 1). A switch flicked off and on again
@@ -862,7 +909,8 @@ class Moves:
     def view(self, machine: str) -> dict:
         now = self.fleet.clock()
         mv, rt = self.running.get(machine), self.routes.get(machine)
-        return {"route": None if rt is None else {**rt.result(), "ran": now - rt.started,
+        return {"faults": [t for ns in self.nodes_of(machine).values() for st in ns if (t := fault_mark(st.__dict__))],
+                "route": None if rt is None else {**rt.result(), "ran": now - rt.started,
                                                   "left": max(0.0, rt.seconds - (now - rt.started))},
                 "routes": self.route_history[machine][::-1], "machine": machine, "chat_may": self.chat_may[machine], "refusal": self.refusal(machine, now),
                 "limits": self.limits, "history": self.history[machine][::-1],

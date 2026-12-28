@@ -2,7 +2,7 @@
 
 The program upstream of the HoverNode wheel nodes (the "mother brain"): it knows every node and the machine's
 layout, shows them on one page and configures them. Driving a wheel from it is bench work so far: off by default,
-one listed chip, a low limit, and only through the radio's handover switch. First machine: `skid4`, a four-wheel
+a low limit, all wheels together, and only through the radio's handover switch. First machine: `skid4`, a four-wheel
 skid-steer yard robot driven by a FlySky radio. The brain is a Raspberry Pi 3B, one USB serial port per node.
 
 Where the work stands: `STATE.md`. The machine: `chassis/chassis-01-skid4-crate/`. Running it as a service on the Pi:
@@ -10,8 +10,8 @@ Where the work stands: `STATE.md`. The machine: `chassis/chassis-01-skid4-crate/
 
 The page: `http://fleet-brain.local:8080` from a computer on the same network, whether the Pi is on Wi-Fi or on a cable.
 
-**Battery plugs out before a node's chip is plugged in, unplugged, reset or flashed, and before the Pi or this program
-is started, restarted or shut down.** A wheel can kick when its chip powers up with the motor controller already live
+**Battery plugs out before a node's chip is plugged in, unplugged, reset or flashed. Enable off and handover off before the
+Pi or this program is started, restarted or shut down** (skid4's Pi runs from the front pack, so its packs are in then). A wheel can kick when its chip powers up with the motor controller already live
 (`requests-to-node/006-*.md`).
 
 ## Which Raspberry Pi

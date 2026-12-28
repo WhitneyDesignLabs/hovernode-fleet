@@ -11,18 +11,23 @@ then `sudo systemctl enable --now hovernode-fleet` (the stand-ins: `sudo systemc
 Only one program may hold a node's port: stop the service (`sudo systemctl stop hovernode-fleet`) before a bench
 script opens a node, and start it again after.
 
-Brain drive (Task 9, bench only) is off in the service. `sh deploy/drive-session.sh on` restarts the service with
-`--drive`, `off` restarts it without; the switch lives in `/run`, so a Pi restart always comes back without it. Which
-chips, and the limit: `config/drive.json`. **Every battery plug out, and the transmitter's handover switch off, before
-`on`, `off`, or any other restart of the service or the Pi.**
+**Before any restart of the service or the Pi: enable off and handover off on the transmitter. The packs may be in.** The Pi of
+skid4 runs from the front pack, so the power order is: in, front pack, then rear pack; out, "Shut the Pi down" on the page, then
+the rear pack, then the front pack. Still true for a chip that is plugged in, unplugged or flashed by hand: battery plugs out.
 
-With the drive on, a machine whose geometry is in `machines/*.json` has bounded moves (Task 12): a straight distance or a
+Drive mode is off at every start of the program, also after a crash. The switch "Drive mode" at the top of the page turns it on,
+without a restart and without SSH, only while every attached wheel is at rest and the handover switch is seen off; it turns it
+off at any time, and that ends a running move. Which chips, and the limit: `config/drive.json`. The page has no login: whoever is on the
+home network can use the switch. (`deploy/drive-session.sh` is the old way, by a restart; it is not needed any more.)
+
+In drive mode a machine whose geometry is in `machines/*.json` has bounded moves (Task 12): a straight distance or a
 pivot angle for all its wheels together, from the page's Moves panel, and from chat only while the switch "Chat may ask for
 moves" on that panel is on (off at every start). Limits: `config/moves.json`; more is refused. Its wheels are never driven one
-by one. Each move and its end is in the event record under the machine's name. A route (Task 13) is up to ten such moves one after
+by one. A latched fault on any wheel ends the move or route for all four, and nothing starts until it is cleared (enable off and
+on; this program never sends `clear`). Each move and its end is in the event record under the machine's name. A route (Task 13) is up to ten such moves one after
 another; it ends at the first that does not end done. `systemctl stop` ends a move with an `x` to every wheel. A program that
-is killed outright sends nothing (each node stops by its own 1 s rule), and systemd starts it again after 5 s, still with
-`--drive` if a drive session was on; no move ever starts by itself.
+is killed outright sends nothing (each node stops by its own 1 s rule), and systemd starts it again after 5 s with drive mode
+off; no move ever starts by itself.
 
 ## Wi-Fi beside Ethernet (Task 11)
 The Pi 3B does not notice when its Ethernet cable is pulled (seen with `dwc_otg.speed=1`; not tried without): the network

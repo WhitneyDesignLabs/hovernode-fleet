@@ -215,7 +215,7 @@ def test_start_is_refused_until_every_condition_holds(setup, why):
     assert b.motion() == []
 
 
-@pytest.mark.parametrize("field,value,why", [("flt", 3, "fault: runaway"), ("out", "FAILED", "speed output says FAILED"),
+@pytest.mark.parametrize("field,value,why", [("flt", 3, "fault 3, runaway"), ("out", "FAILED", "speed output says FAILED"),
                                              ("arm", False, "not armed"), ("en", None, "enable switch is off"),
                                              ("src", "radio", "the radio sticks have the wheel"), ("iface", 6, "identity"),
                                              ("chip_mismatch", True, "identity"), ("connected", False, "not attached"),
@@ -342,7 +342,7 @@ def test_node_goes_quiet():
 
 
 def test_fault_restart_brake_and_mode():
-    for act, reason in ((lambda b: setattr(b.st, "flt", 3), "fault: runaway"),
+    for act, reason in ((lambda b: setattr(b.st, "flt", 3), "fault 3, runaway"),
                         (lambda b: b.sd.restart(), "the node restarted"),
                         (lambda b: setattr(b.st, "ph", "brake-held"), "the brake is held"),
                         (lambda b: setattr(b.st, "mode", "serial"), "mode serial"),

@@ -1,6 +1,7 @@
 """Task 9 Part B: the Pi's power from the page, mode serial/ibus, the frozen-radio mark; and how --drive is wired.
 NO TEST HERE MAY RUN A REAL POWER COMMAND: every call passes its own `run`."""
 import json
+import platform
 from types import SimpleNamespace
 
 import pytest
@@ -12,6 +13,8 @@ from hovernode_fleet.protocol import RefusedLine
 from hovernode_fleet.words import FROZEN_MARK, facts, frozen_stops
 
 from test_task09 import Bench
+
+platform.system()      # Python looks this up once with a command (`ver` on Windows): before no_real_command, whatever runs first
 
 
 @pytest.fixture(autouse=True)
@@ -85,8 +88,10 @@ def test_an_old_speed_from_a_lost_node_does_not_block_the_shut_down():
 
 
 def test_the_warning_is_the_directive_s_and_only_a_pi_is_a_pi(tmp_path):
-    assert pipower.WARNING == ("Battery plugs out first. A Pi shut-down or restart cuts power to every chip on its "
-                               "USB, and a wheel can kick.")
+    # the rule in force since 27 Dec 2026: the Pi runs from the front pack
+    assert pipower.WARNING.startswith("On the transmitter first: enable OFF and handover OFF.")
+    out = " ".join(pipower.STEPS["shut down"])
+    assert out.index("Shut the Pi down") < out.index("REAR pack out") < out.index("FRONT pack out")
     m = tmp_path / "model"
     assert not pipower.on_a_pi(m)
     m.write_bytes(b"Raspberry Pi 3 Model B Rev 1.2\x00")

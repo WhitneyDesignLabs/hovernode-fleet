@@ -2,11 +2,11 @@
 
 Every route answers {"ok": bool, "text": str}: short texts in the page's words (hovernode_fleet/report.py), never a
 raw node line. Reads, plus Identify (not with --read-only), plus the bounded moves of Task 12: a distance or an angle and a
-speed, each under config/moves.json, through moves.Moves.start as the page's own. The move routes exist only when the
-program runs with --drive, and a move is refused unless the switch "chat may ask" on the page is on. There is no route that
+speed, each under config/moves.json, through moves.Moves.start as the page's own. A move is refused unless drive mode and the
+switch "chat may ask" are both on: two switches on the page, off at every start. No route can turn them on, and there is none that
 takes a raw line, a duty, a speed for one wheel, or anything without a limit.
 
-  GET  /api/fleet/info                     {"read_only": bool, "ifaces": [5, 7], ...}
+  GET  /api/fleet/info                     {"read_only": bool, "ifaces": [5, 7, 9], ...}
   GET  /api/fleet/status
   GET  /api/fleet/events?node=LF&n=20
   GET  /api/fleet/transmitter
@@ -16,7 +16,7 @@ takes a raw line, a duty, a speed for one wheel, or anything without a limit.
   GET  /api/fleet/recordings/<name>        the file itself
   POST /api/fleet/identify?node=LF         (refused with --read-only)
   GET  /api/fleet/move                     limits, whether chat may ask, what runs, the last moves
-  POST /api/fleet/move/straight?distance_m=0.3&speed=0.2     (with --drive only, as the two below)
+  POST /api/fleet/move/straight?distance_m=0.3&speed=0.2     (in drive mode only, as the two below)
   POST /api/fleet/move/pivot?angle_deg=90&speed=0.2
   POST /api/fleet/move/route               body {"moves": [{"distance_m": 0.5, "speed": 0.2}, {"angle_deg": 90, "speed": 0.2}]}
   POST /api/fleet/move/stop                always taken, whatever the switch says; ends a whole route
@@ -34,6 +34,7 @@ from . import report, usbview
 from .drive import CHAT, DriveRefused
 from .fleet import Fleet
 from .moves import parse_route
+from .words import fault_mark
 from .protocol import IFACE_WORDS, SUPPORTED_IFACES
 from .recorder import RecordError
 
@@ -84,8 +85,8 @@ def read_health() -> dict:
 
 # ------------------------------------------------------------------------- handlers (plain functions, tested)
 def info(fleet: Fleet) -> dict:
-    drive = ("brain drive off" if not fleet.drive else
-             f"BRAIN DRIVE ON for {len(fleet.drive.chips)} chip(s), limit {fleet.drive.limit:.2f} turns/s; chat may ask for "
+    drive = ("drive mode off" if not fleet.drive else
+             f"DRIVE MODE ON for {len(fleet.drive.chips)} chip(s), limit {fleet.drive.limit:.2f} turns/s; chat may ask for "
              f"bounded moves: {'YES' if fleet.moves and any(fleet.moves.chat_may.values()) else 'no'}")
     return {"ok": True, "read_only": fleet.read_only, "ifaces": list(SUPPORTED_IFACES), "nodes": len(fleet.nodes),
             "drive": bool(fleet.drive), "moves": fleet.moves is not None,
@@ -160,13 +161,15 @@ def identify(fleet: Fleet, node: str, wait_s: float = IDENTIFY_WAIT_S, sleep=tim
                                 f"node_events for {report.label(n)} will show it."}
 
 
-NO_MOVES = ("the fleet program runs without --drive, so no move can be asked for (Scott starts it that way for a bench "
-            "session only)")
+NO_MOVES = "drive mode is off, so no move can be asked for (only Scott turns it on, with the switch on the page)"
 
 
 def move_status(fleet: Fleet) -> dict:
     if fleet.moves is None:
-        return {"ok": True, "text": f"No moves: {NO_MOVES}."}
+        faults = [t for n in fleet.snapshot() if (t := fault_mark(n))]
+        last = fleet.all_moves and [report.moves_text(fleet.all_moves.view(m)) for m in fleet.all_moves.geometries
+                                    if fleet.all_moves.history[m]]            # how the last ones ended is still there to read
+        return {"ok": True, "text": "\n\n".join([f"No moves: {NO_MOVES}.", *(f"FAULT: {t}" for t in faults if not last), *(last or [])])}
     return {"ok": True, "text": "\n\n".join(report.moves_text(fleet.moves.view(m)) for m in fleet.moves.geometries)}
 
 
@@ -255,7 +258,7 @@ def register(app, fleet: Fleet) -> None:
     def _move_status():
         return answer(move_status(fleet))
 
-    if fleet.moves is not None:
+    if fleet.all_moves is not None:           # there in drive mode or not: with it off they say so and nothing is sent
         def faced(request: Request, do) -> JSONResponse:
             if not request.headers.get(FACE_HEADER):
                 return answer({"ok": False, "text": f"refused: a move is asked for with the header {FACE_HEADER}"})

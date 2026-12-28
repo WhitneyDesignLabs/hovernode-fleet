@@ -12,7 +12,7 @@ Group=pi
 SupplementaryGroups=dialout
 WorkingDirectory=/home/pi/hovernode-fleet
 Environment=PYTHONUNBUFFERED=1
-# Empty here on purpose. A bench session adds --drive with deploy/drive-session.sh on (gone at the next Pi restart).
+# Empty here on purpose: drive mode is off at every start, and Scott turns it on with the switch on the page.
 Environment=FLEET_EXTRA=
 # The shell makes the log folder first: systemd opens an append: file before any ExecStartPre runs.
 ExecStart=/bin/sh -c 'mkdir -p /home/pi/fleet-data && exec /home/pi/hovernode-fleet/.venv/bin/python -m hovernode_fleet --port 8080 --stats-log /home/pi/fleet-data/fleet-stats.jsonl --event-log /home/pi/fleet-data/fleet-events.jsonl $FLEET_EXTRA >> /home/pi/fleet-data/fleet.log 2>&1'

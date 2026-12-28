@@ -10,9 +10,10 @@ from pathlib import Path
 from typing import Callable
 
 from .deadwheel import Rule, Watch
-from .drive import DriveConfig, DriveRefused, START_LIMIT_S
+from .drive import DriveConfig, DriveRefused, START_LIMIT_S, not_quiet
 from .moves import Geometry, Limits, Moves
 from .node import BRAKE_EVENTS, NodeLink, NodeState
+from .protocol import fault_text
 from .recorder import DEAD_EVENT, Recorder
 from .transport import SerialTransport, Transport, by_id_path
 
@@ -20,6 +21,7 @@ log = logging.getLogger("hovernode_fleet")
 
 NODE_VID, NODE_PID = 0x303A, 0x1001   # Espressif's own USB serial; the same on every node
 WATCH_EVERY_S = 0.1                    # the dead-encoder cross-check looks this often
+CLOCK_STEP_S = 2.0                     # the wall clock moved this much against the monotonic one: it was set
 RETRY_MAX_S = 30.0                     # a chip that keeps failing to attach is tried at least this often
 
 
@@ -71,7 +73,9 @@ class Fleet:
                  read_only: bool = False, event_log: str | Path | None = None, port_names: dict | None = None,
                  dead_s: float | None = None, drive: DriveConfig | None = None, rule: Rule | None = None,
                  recorder: Recorder | None = None, move_limits: Limits | None = None,
-                 geometries: dict[str, Geometry] | None = None):
+                 geometries: dict[str, Geometry] | None = None, drive_on: bool = True, drive_error: str = ""):
+        """drive: what may be driven once drive mode is on. drive_on: whether it is on from the start; the program itself starts
+        with it off, and the page's switch turns it on (drive_mode). drive_error: why there is no `drive`, for the page."""
         self.scanners = scanners
         self.clock = clock
         self.scan_every = scan_every
@@ -79,9 +83,11 @@ class Fleet:
         self.event_log = Path(event_log) if event_log else None
         self.port_names = dict(port_names or {})   # USB port -> the wheel it is for, by Scott's layout
         self.dead_s = dead_s                       # None: node.DEAD_S
-        self.drive = None if read_only else drive  # None: no speed can be sent to any node (no --drive)
-        # bounded moves (moves.py): only with --drive, good limits and a machine whose geometry is known
-        self.moves = Moves(self, move_limits, geometries) if self.drive and move_limits and geometries else None
+        self.drive_config = None if read_only else drive  # None: this program can never drive
+        self.drive_error = drive_error
+        self.drive_on = bool(self.drive_config and drive_on)
+        # bounded moves (moves.py): only with good limits and a machine whose geometry is known
+        self.all_moves = Moves(self, move_limits, geometries) if self.drive_config and move_limits and geometries else None
         self.watch = Watch(rule)                   # the dead-encoder cross-check (deadwheel.py)
         self.recorder = recorder                   # None: no folder to record into
         if recorder is not None:
@@ -93,10 +99,66 @@ class Fleet:
         self.links: dict[str, NodeLink] = {}
         self.events: list[tuple[float, str, str]] = []   # (wall time, chip, text); never raw node lines
         self.browsers = 0                                 # browsers connected to the page (set by the page)
+        self.mode_lock = threading.Lock()
+        self.clock_off: float | None = None               # wall clock minus monotonic clock, to see it being set
         self.lock = threading.Lock()
         self.elock = threading.Lock()
         self._stop = threading.Event()
         self.thread = None
+
+    # ------------------------------------------------------------------ drive mode
+    @property
+    def drive(self) -> DriveConfig | None:
+        """What may be driven now. None: drive mode is off, and no link can build a `v` or an `x`."""
+        return self.drive_config if self.drive_on else None
+
+    @property
+    def moves(self) -> Moves | None:
+        return self.all_moves if self.drive_on else None
+
+    def drive_mode_refusal(self) -> str | None:
+        """Why drive mode could not be turned on now; None if it could."""
+        if self.drive_config is None:
+            return self.drive_error or "this program was started without a drive list"
+        now, seen = self.clock(), 0
+        for chip, st in sorted(self.nodes.items(), key=lambda kv: kv[1].position or kv[0]):
+            link = self.links.get(chip)
+            with link.lock if link else threading.Lock():
+                why = not_quiet(st, now)
+                seen += st.connected
+            if why:
+                return f"{st.position or st.name or chip}: {why}"
+        return None if seen else "no node is attached"
+
+    def drive_mode(self, on: bool, who: str = "the page"):
+        """The page's switch. On: only with every attached wheel at rest and the handover switch off. No port is opened or closed
+        and nothing is sent. Off: always, at once; it ends a running move or drive with `x`. Raises DriveRefused."""
+        on = bool(on)
+        with self.mode_lock:
+            if on == self.drive_on:
+                return
+            if on:
+                why = self.drive_mode_refusal()
+                if why:
+                    self._mode_event(f"drive mode NOT turned on ({who} asked): {why}")
+                    raise DriveRefused(why)
+                if self.all_moves is not None:
+                    self.all_moves.fresh()
+                self.drive_on = True
+                for chip, link in list(self.links.items()):
+                    link.set_drive_limit(self.drive_limit(chip))
+            else:
+                why = f"drive mode was turned off on {who}"
+                self.drive_on = False
+                if self.all_moves is not None:
+                    self.all_moves.drive_off(why)
+                for link in list(self.links.values()):
+                    link.set_drive_limit(None, why)
+            self._mode_event(f"DRIVE MODE {'ON' if on else 'off'} (switched on {who})")
+
+    def _mode_event(self, text: str):
+        for machine in (self.all_moves.geometries if self.all_moves is not None else ["the fleet program"]):
+            self.machine_event(machine, text)
 
     def event(self, chip: str, text: str):
         t = time.time()
@@ -142,10 +204,13 @@ class Fleet:
         self.event(chip, DEAD_EVENT + text)
 
     def machine_hold(self, chip: str) -> str | None:
-        """Why no wheel of this node's machine may be driven by the brain: a dead-encoder mark on any of them."""
+        """Why no wheel of this node's machine may be driven by the brain: a latched fault or a dead-encoder mark on any of them."""
         st = self.nodes.get(chip)
         if st is None or not st.machine:
             return None
+        for o in list(self.nodes.values()):
+            if o.machine == st.machine and o.flt:          # one wheel with a fault holds all four (node reply 013)
+                return f"{st.machine} is held: {o.position or o.name or o.chip} shows {fault_text(o.flt)}"
         for o in list(self.nodes.values()):
             if o.machine == st.machine and o.dead:
                 return f"{st.machine} has a wheel mark ({o.dead['text'].split(':')[0]}: pushed but no counts)"
@@ -220,21 +285,21 @@ class Fleet:
     def save(self, chip: str):
         self._link(chip).save()
 
-    # ------------------------------------------------------------------ brain drive (only with --drive)
+    # ------------------------------------------------------------------ brain drive (only in drive mode)
     def drive_limit(self, chip: str) -> float | None:
         return self.drive.limit_for(chip) if self.drive else None
 
     def drive_start(self, chip: str, target: float, owner: str):
         """target: turns/s in the machine's sign; owner: the page. Raises DriveRefused, LookupError, PermissionError."""
         if self.drive_limit(chip) is None:
-            raise PermissionError("this chip may not be driven (no --drive, or not in config/drive.json)")
+            raise PermissionError("this chip may not be driven (drive mode is off, or not in config/drive.json)")
         if self.has_moves(chip):
             raise DriveRefused("this wheel is part of a machine that has moves: no wheel of it is driven alone")
         self._link(chip).drive_start(target, owner)
 
     def drive_stop(self, chip: str, why: str):
         if self.drive_limit(chip) is None:
-            raise PermissionError("this chip may not be driven (no --drive, or not in config/drive.json)")
+            raise PermissionError("this chip may not be driven (drive mode is off, or not in config/drive.json)")
         self._link(chip).drive_stop(why)
 
     def page_beat(self, page: str):
@@ -304,9 +369,10 @@ class Fleet:
         kw = {} if self.dead_s is None else {"dead_s": self.dead_s}
         link = NodeLink(f.make_transport(), st, clock=self.clock, on_event=self.event,
                         configure=not self.read_only, drive_limit=self.drive_limit(chip), beats=self.beats,
-                        drive_seconds=self.drive.seconds if self.drive else START_LIMIT_S,
+                        drive_seconds=self.drive_config.seconds if self.drive_config else START_LIMIT_S,
                         drive_hold=lambda: self.machine_hold(chip), on_line=self._line, on_settings=self._settings, **kw)
         self.links[chip] = link
+        link.set_drive_limit(self.drive_limit(chip))      # again: drive mode may have been switched since the lines above
         link.start(open_first=True)
 
     def _ended(self, chip: str, link: NodeLink, now: float):
@@ -345,15 +411,24 @@ class Fleet:
         self.watcher = threading.Thread(target=self._watch, name="fleet-watch", daemon=True)
         self.watcher.start()
 
+    def clock_once(self):
+        """The Pi has no clock of its own: it starts with the time of its last shut-down and is set over the network later. An event
+        says so, or the times of a power-up could not be trusted (28 Dec 2026: 16:48 for 07:48)."""
+        off = time.time() - time.monotonic()
+        if self.clock_off is not None and abs(off - self.clock_off) > CLOCK_STEP_S:
+            self.event("the Pi", f"its clock was set {off - self.clock_off:+.0f} s: every earlier time since its start is off by that")
+        self.clock_off = off
+
     def _watch(self):
         while not self._stop.wait(WATCH_EVERY_S):
+            self.clock_once()
             try:
                 self.watch_once()
             except Exception:  # noqa: BLE001  (a warning must not die of one odd reading)
                 log.exception("the wheel cross-check failed this once")
             try:
-                if self.moves is not None:
-                    self.moves.step(self.clock())
+                if self.all_moves is not None:         # in drive mode or not: a move ended by the switch is written down too
+                    self.all_moves.step(self.clock())
             except Exception:  # noqa: BLE001  (the links stop a move by themselves; this only writes it down)
                 log.exception("looking after the move failed this once")
 
@@ -363,8 +438,8 @@ class Fleet:
             self._stop.wait(self.scan_every)
 
     def stop(self):
-        for machine in [] if self.moves is None else {*self.moves.running, *self.moves.routes}:
-            self.moves.stop("the fleet program, which is stopping", machine)      # all wheels at once, not link by link
+        for machine in [] if self.all_moves is None else {*self.all_moves.running, *self.all_moves.routes}:
+            self.all_moves.stop("the fleet program, which is stopping", machine)      # all wheels at once, not link by link
         self._stop.set()
         if self.thread:
             self.thread.join(timeout=3)

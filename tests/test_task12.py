@@ -32,19 +32,19 @@ class Robot:
     """skid4 as four stand-ins in a real Fleet with moves, stepped by hand; the page "page" is heard from while `beating`."""
 
     def __init__(self, monkeypatch, tmp_path, drive=True, chips=None, limits=LIM, wheels=POS, side=None, record=None,
-                 settings=None, ready=True):
+                 settings=None, ready=True, iface=9, drive_on=True):
         monkeypatch.setattr(NodeLink, "start", lambda link, open_first=False: link.open())
         monkeypatch.setattr(NodeLink, "alive", property(lambda link: not getattr(link, "dead", False)))
         self.clk, self.beating = Clock(), True
         self.sds = {p: StandIn(CHIPS[p], name=p, machine="skid4", position=p, side=side or ("left" if p[0] == "L" else "right"),
-                               fwd_dir="F" if p[0] == "L" else "R", script="idle", clock=self.clk, iface=7,
+                               fwd_dir="F" if p[0] == "L" else "R", script="idle", clock=self.clk, iface=iface,
                                settings={**SET, **(settings or {})}) for p in wheels}
         self.trs = {p: InProcessTransport(s, clock=self.clk, wait_s=0) for p, s in self.sds.items()}
         self.found = {p: Found(s.chip, (lambda p=p: self.trs[p]), standin=True) for p, s in self.sds.items()}
         cfg = DriveConfig(frozenset(CHIPS.values() if chips is None else chips), 0.5) if drive else None
         self.fleet = Fleet([lambda: list(self.found.values())], clock=self.clk, drive=cfg, event_log=tmp_path / "events.jsonl",
-                           recorder=record, move_limits=limits, geometries={"skid4": GEO})
-        self.moves = self.fleet.moves
+                           recorder=record, move_limits=limits, geometries={"skid4": GEO}, drive_on=drive_on)
+        self.moves = self.fleet.all_moves
         for s in self.sds.values():
             s.poll(self.clk.t)
         self.fleet.scan_once()
@@ -380,7 +380,7 @@ def flt(r, p, **kw):
     ("radio lost", lambda r: (r.tx(on=False), r.run(3)), "radio link"),
     ("one held by its brake", lambda r: flt(r, "LR", ph="brake-held"), "LR: the brake is held"),
     ("not armed", lambda r: flt(r, "LR", arm=False), "LR: the node is not armed yet"),
-    ("fault", lambda r: flt(r, "RF", flt=3), "RF: fault"),
+    ("fault", lambda r: flt(r, "RF", flt=3), "skid4 is held: RF shows fault 3, runaway"),
     ("serial", lambda r: flt(r, "RF", mode="serial"), "RF: the node is in mode serial"),
     ("no channel", lambda r: r.st("RF").cfg.update(ibus_auto=0), "RF: the node has no handover channel"),
     ("mark", lambda r: flt(r, "LF", dead={"at": 0, "text": "LF: pushed but no counts"}), "wheel mark"),
@@ -427,7 +427,7 @@ def test_all_four_must_be_there_and_on_the_list(monkeypatch, tmp_path):
 def test_without_drive_or_geometry_there_are_no_moves(monkeypatch, tmp_path):
     r = Robot(monkeypatch, tmp_path, drive=False)
     assert r.moves is None and api.move(r.fleet, "straight", 0.3, 0.2)["ok"] is False
-    assert "without --drive" in api.move_status(r.fleet)["text"] and api.move_stop(r.fleet)["ok"] is False
+    assert "drive mode is off" in api.move_status(r.fleet)["text"] and api.move_stop(r.fleet)["ok"] is False
     assert Fleet([], drive=DriveConfig(frozenset(), 0.5), move_limits=None, geometries={"skid4": GEO}).moves is None
     assert Fleet([], drive=DriveConfig(frozenset(), 0.5), read_only=True, move_limits=LIM, geometries={"skid4": GEO}).moves is None
 
@@ -653,7 +653,7 @@ def test_the_routes(bot, monkeypatch, tmp_path):
     assert "STOP from chat" in bot.ended()["why"]
     assert web.get("/api/fleet/move").json()["ok"] and web.get("/api/fleet/info").json()["moves"] is True
     r = Robot(monkeypatch, tmp_path / "b", drive=False, ready=False)
-    web = routes(r.fleet)                                      # without --drive the three routes do not exist
+    web = routes(r.fleet)                                      # a program that may never drive: the three routes do not exist
     assert web.post("/api/fleet/move/straight", params=q, headers=face).status_code in (404, 405)
     assert web.post("/api/fleet/move/stop", headers=face).status_code in (404, 405)
     assert web.get("/api/fleet/move").json()["ok"]

@@ -16,8 +16,9 @@ from dataclasses import dataclass, field
 
 from . import protocol
 from .drive import BEAT_MAX_S, CHAT, SEND_EVERY_S, SEND_STEP, START_LIMIT_S, Drive, DriveRefused, blocked, switch_on
-from .lineage import LineAge
-from .protocol import (Parser, RUNAWAY_PART, RX_BAD, RefusedLine, STOP_LINE, build_line, cfg_set_text, fault_words, rx_text, stop_words, v_line)
+from .lineage import DRIFT, LineAge
+from .protocol import (Parser, RUNAWAY_PART, RX_BAD, RefusedLine, STOP_LINE, V_REPLY, build_line, cfg_set_text, fault_text, fault_words,
+                       not_known, rx_text, stop_words, v_line)
 from .transport import LineSplitter, Transport, TransportClosed
 
 L_FRESH_S = 1.0          # with no L line for this long, speed comes from the R line
@@ -40,12 +41,14 @@ AGED_KINDS = ("R", "C", "L", "stop_logged", "other")     # what can be history; 
 
 # What the core reads at attach and after every restart: identity, then the settings for placing and labelling.
 ATTACH_READS = ("id",) + tuple(f"cfg get {k}" for k in protocol.CFG_READ_KEYS)
-V7_READS = tuple(f"cfg get {k}" for k in protocol.CFG_READ_KEYS_V7)      # asked once `id` has said version 7
-# The stop list (version 7) is asked for after the settings and after every new stop, but only from a wheel at rest: 17
+V7_READS = tuple(f"cfg get {k}" for k in protocol.CFG_READ_KEYS_V7)      # asked once `id` has said version 7 or later
+# The stop list (from version 7) is asked for after the settings and after every new stop, but only from a wheel at rest: 17
 # lines at once are work for the node's main loop, and nothing is worth that while it drives.
 STOPS_AFTER_S = 1.0      # this long after a stop: the node has written it to its flash by then
 STOPS_TRIES = 3          # a list that came torn is asked for again this often, then left until the next stop
 WATCHDOG_RESETS = ("WDT", "INT_WDT", "TASK_WDT", "PANIC")
+NEW_START_S = 3.0        # a chip whose clock says it started this much later than it did before has started again, whatever its boot
+#                          count: that is 1 after every power-up. (A late line is lineage.OLD_S late at most; the clocks drift.)
 
 
 def _cfg_value(key: str, v: str):
@@ -147,6 +150,9 @@ class NodeState:
     last_line_at: float | None = None
     attached_at: float | None = None
     restarts: int = 0
+    start_at: float | None = None             # when this start of the chip was, on this program's clock (arrival minus ms=)
+    start_seen: float = 0.0                   # when that was last worked out
+    start_told: bool = False                  # this start of the chip is in the event record
     restarted_at: float | None = None
     restart_why: str = ""
     lines: int = 0
@@ -342,6 +348,10 @@ class NodeState:
                 restart = f"ms went back ({self.ms} -> {ms}), rst={f['rst']}"
             elif self.boot is not None and boot < self.boot:
                 restart = f"boot {self.boot} -> {boot} (power cycled?), rst={f['rst']}"
+            elif self.start_at is not None and (now - ms / 1000 - self.start_at >
+                                                NEW_START_S + DRIFT * (now - self.start_seen)):
+                restart = f"its clock began later than before (power cycled while nobody read it), rst={f['rst']}"
+            self.start_at, self.start_seen = now - ms / 1000, now
             first = self.stops is None or restart is not None
             if int(f["stop"]) == protocol.STOP_HANG and (first or int(f["stops"]) > self.stops):
                 ev += self._hang(now, wall, "the node's program stood still with the wheel driven; it cut its speed output")
@@ -376,6 +386,10 @@ class NodeState:
             self.flt, self.stop, self.stops = flt, stop, stops
             self.rst, self.mode, self.sim, self.out = f["rst"], mode, sim, f["out"]
             self.r_tps, self.r_at = float(f["tps"]), now
+            if restart is not None or not self.start_told:      # why it started, for the record (node reply 015, item 5)
+                self.start_told = True
+                ev.append(f"chip start: reset reason {f['rst']}, boot count {boot}, {ms / 1000:.1f} s before this line" +
+                          ("" if f["rst"] == "POWERON" else ": NOT A PLAIN POWER-ON"))
             if self.report_r and restart is None:
                 self.report_r = False
                 ev.append(f"status: boot={boot} rst={f['rst']} up {ms / 1000:.0f} s, mode {mode}, sim={f['sim']}, "
@@ -461,6 +475,8 @@ class NodeState:
             else:
                 ev.append("the node's program hung at speed output 0 and the chip restarted")
         if restart:
+            if p.kind != "R":                    # the next R line says how this start began
+                self.start_told, self.start_at = False, None
             self.restarts += 1
             self.restarted_at = now
             self.restart_why = restart
@@ -512,7 +528,9 @@ class NodeLink:
         self.thread = None
         self.opened_at = self.last_data_at = None
         # brain drive (Task 9). drive_limit None: this node can be sent neither `v` nor `x`, whoever asks.
+        # The page's drive mode switch sets it and takes it away again (set_drive_limit).
         self.drive_limit = drive_limit
+        self.limit_ends = False           # drive mode was turned off while this wheel was being driven: `x` first, then no limit
         self.beats = beats if beats is not None else {}   # page -> when it was last heard from (kept by the fleet)
         self.drive_seconds = drive_seconds                # one Start drives this long at most
         self.drive_hold = drive_hold or (lambda: None)    # the machine's own reason not to drive (the dead-encoder mark)
@@ -588,7 +606,7 @@ class NodeLink:
             now = self.clock()
             if self.drive_limit is None:
                 raise DriveRefused("this chip is not on the drive list")
-            if self.drive is not None or self.stop_asked is not None:
+            if self.drive is not None or self.stop_asked is not None or self.limit_ends:
                 raise DriveRefused("it is already being driven" if self.drive else "it is just being stopped")
             if isinstance(target, bool) or not isinstance(target, (int, float)) or not math.isfinite(target):
                 raise DriveRefused("the target is not a number")
@@ -611,6 +629,15 @@ class NodeLink:
             self.on_event(self.state.chip, f"brain drive: start, target {target:+.3f} turns/s (+ is forward for the "
                                            f"machine; on the wire: {v_line(wire)})")
 
+    def set_drive_limit(self, limit: float | None, why: str = ""):
+        """Drive mode turned on (a limit) or off (None). Off ends a running drive with its `x`; from then on this link can send
+        neither `v` nor `x`. A wheel that nothing here drives is sent nothing: the radio may be driving it."""
+        with self.dlock:
+            if limit is None and (self.drive is not None or self.stop_asked is not None):
+                self.stop_asked, self.limit_ends = self.stop_asked or why, True
+            else:
+                self.drive_limit, self.limit_ends = limit, False
+
     def drive_stop(self, why: str):
         """Stop, whoever is driving. The link's thread sends one `x` at its next step (within about 50 ms), also
         when nothing is being driven from here."""
@@ -625,10 +652,12 @@ class NodeLink:
             st = self.state
             if st.restarts != d.restarts:
                 return "the node restarted"
+            if st.flt:                       # its line can come before the stop is counted (RF, 27 Dec 2026)
+                return fault_text(st.flt)
             if st.stops != d.stops:
                 return f"the node stopped: {stop_words(st.stop)} (code {st.stop})"
             if d.move is not None and self.node_stopped:
-                return f"the node stopped: {self.node_stopped}"
+                return self.node_stopped
             hold = self.drive_hold()
             if hold:
                 return hold
@@ -676,7 +705,11 @@ class NodeLink:
                         why = mv.why
             if why:
                 self.drive = None
-                self._drive_x(why, d, now)
+                try:
+                    self._drive_x(why, d, now)
+                finally:
+                    if self.limit_ends:
+                        self.drive_limit, self.limit_ends = None, False
             elif d and (d.last_sent is None or now - d.last_sent >= SEND_EVERY_S or mv is not None and (
                     abs(d.target - d.sent_target) >= SEND_STEP or not d.target and d.sent_target)):
                 self._drive_write(v_line(d.wire), now)
@@ -699,7 +732,10 @@ class NodeLink:
             d = self.drive
             if d is None or p.plain is None or not text.startswith(("# v ", "# v:", "# refused v")):
                 return
+            m = V_REPLY.match(text)
             no = "refused" in text or " dropped" in text or text.startswith("# v:")
+            if not no and m is None:                                 # torn: neither a yes nor a no; the next `v` gets its own
+                return
             early = d.move is not None and d.move.begun is None      # a move's first `v 0`: a node that is just arming
             if no and not (early and " dropped" in text):            # drops it, and gets the next one
                 self.node_refused = text
@@ -751,11 +787,17 @@ class NodeLink:
     def _want_stops(self, at: float):
         self.stops_want, self.stops_tries = at, 0
 
-    def _unasked(self, what: str, p: protocol.Parsed, now: float):
+    def _unasked(self, what: tuple, p: protocol.Parsed, now: float):
         """The node said `# ? <line>`: it got a line it does not know. If this program never sent that line, it
-        came from somewhere else: Linux echoing the node's own text back to it (request 005)."""
-        if any(t == what and now - at <= 10.0 for at, t in self.sent[-80:]):
-            return
+        came from somewhere else: Linux echoing the node's own text back to it (request 005). Version 9 also says it of a good
+        line that comes within 0.2 s of a bad one (contract section 16): a configure command of ours is then not done."""
+        for t in what:
+            if any(t == s and now - at <= 10.0 for at, s in self.sent[-80:]):
+                if self.pending is not None and self.pending["cmd"] == t:
+                    self.pending = None
+                    self.on_event(self.state.chip, f"NOT TAKEN by the node (it answered that it does not know it): {t}")
+                return
+        what = what[0]
         with self.lock:
             self.state.echoes += 1
             n = self.state.echoes
@@ -828,7 +870,8 @@ class NodeLink:
             self.stops_want = None if self.state._list_whole else now
         elif p.kind == "stop_logged" or any(e.startswith("stop: ") for e in evs):
             if p.kind == "stop_logged":
-                self.node_stopped = text[2:]
+                flt = int(p.fields["flt"]) if p.fields["code"] == "6" else 0
+                self.node_stopped = fault_text(flt) if flt else f"the node stopped: {text[2:]}"
             self._want_stops(now + STOPS_AFTER_S)
         if reading and not self.need_reads:
             self.on_settings(self.state.chip)
@@ -861,8 +904,8 @@ class NodeLink:
                     self.matched = self.got_line = True
                     with self.lock:
                         self.state.attach_error, self.state.attach_tries = None, 0
-                if p.kind == "other" and text.startswith("# ? "):
-                    self._unasked(text[4:], p, now)
+                if p.kind == "other" and (what := not_known(text)):
+                    self._unasked(what, p, now)
                 if p.kind == "boot":
                     self.ages.restarted()
                 wall = time.time()

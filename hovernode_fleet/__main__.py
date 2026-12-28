@@ -1,8 +1,8 @@
 """Start the fleet program: python -m hovernode_fleet [options]
 
-Finds nodes on USB by chip id (and stand-ins, if a config is given), and serves the page. Sends no motion command
-unless started with --drive (bench only: the chips and the limit in config/drive.json, through the radio's handover
-switch); unless --read-only, the page can Identify a node, set its name, machine, position and mode, and save (after a
+Finds nodes on USB by chip id (and stand-ins, if a config is given), and serves the page. Sends no motion command until
+drive mode is turned on with the switch on the page (the chips and the limit in config/drive.json, through the radio's
+handover switch); it is off at every start. Unless --read-only, the page can Identify a node, set its name, machine, position and mode, and save (after a
 confirm), and on a Pi shut it down or restart it (after a confirm).
 """
 from __future__ import annotations
@@ -43,11 +43,11 @@ def main(argv=None):
     ap.add_argument("--read-only", action="store_true",
                     help="send only the reads: no Identify, no cfg set, no cfg save (the buttons are not shown)")
     ap.add_argument("--drive", action="store_true",
-                    help="allow the page to drive the chips in --drive-config through the radio's handover switch "
-                         "(off by default; off with --read-only)")
+                    help="start with drive mode on, without the page's switch: bench only (a restart after a crash then "
+                         "comes back with it on). Ignored with --read-only")
     ap.add_argument("--drive-config", metavar="FILE", default="config/drive.json")
     ap.add_argument("--moves-config", metavar="FILE", default="config/moves.json",
-                    help="limits of the bounded moves of a whole machine (with --drive only)")
+                    help="limits of the bounded moves of a whole machine")
     ap.add_argument("--dead-wheel-config", metavar="FILE", default="config/deadwheel.json",
                     help="the numbers of the dead-encoder cross-check")
     ap.add_argument("--recordings", metavar="DIR",
@@ -73,16 +73,19 @@ def main(argv=None):
     if a.ports and Path(a.ports).exists():
         with open(a.ports, encoding="utf-8") as f:
             port_names = json.load(f).get("ports", {})
-    drive = None
-    if a.drive and a.read_only:
-        logging.warning("--drive is ignored: --read-only is on")
-    elif a.drive:
+    drive, drive_error = None, ""
+    if a.read_only:
+        drive_error = "the program was started with --read-only"
+        if a.drive:
+            logging.warning("--drive is ignored: --read-only is on")
+    else:
         try:
             drive = load_config(a.drive_config)
-            logging.warning("BRAIN DRIVE IS ON for %s, limit %.2f turns/s, %g s for one Start",
-                            ", ".join(sorted(drive.chips)), drive.limit, drive.seconds)
+            logging.warning("DRIVE MODE IS %s. It is for %s, limit %.2f turns/s, %g s for one Start", "ON (--drive)" if a.drive else
+                            "off", ", ".join(sorted(drive.chips)), drive.limit, drive.seconds)
         except DriveConfigError as e:       # the page still runs; nothing can be driven
-            logging.error("BRAIN DRIVE STAYS OFF: %s", e)
+            drive_error = str(e)
+            logging.error("DRIVE MODE CAN NOT BE TURNED ON: %s", e)
     move_limits, geometries = None, {}
     if drive is not None:
         try:
@@ -94,8 +97,8 @@ def main(argv=None):
         except (MoveConfigError, KeyError) as e:       # never a guess: then a machine cannot be moved at all
             move_limits, geometries = None, {}
             logging.error("NO BOUNDED MOVES: %s", e)
-            drive = None
-            logging.error("BRAIN DRIVE STAYS OFF: without them the wheels of a machine could be driven one by one")
+            drive, drive_error = None, str(e)
+            logging.error("DRIVE MODE CAN NOT BE TURNED ON: without them the wheels of a machine could be driven one by one")
     try:
         rule = load_rule(a.dead_wheel_config)
     except RuleError as e:                  # a bad file never switches the warning off
@@ -104,7 +107,7 @@ def main(argv=None):
     folder = a.recordings or (Path(a.event_log).parent / "recordings" if a.event_log else None)
     recorder = Recorder(folder, program_commit()) if folder else None
     fleet = Fleet(scanners, read_only=a.read_only, event_log=a.event_log, port_names=port_names, drive=drive, rule=rule,
-                  recorder=recorder, move_limits=move_limits, geometries=geometries)
+                  recorder=recorder, move_limits=move_limits, geometries=geometries, drive_on=a.drive, drive_error=drive_error)
     fleet.start()
     if a.stats_log:
         from .stats import StatsLogger

@@ -15,7 +15,7 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
-from .protocol import CHIP, RX_BAD, fault_words, rx_text
+from .protocol import CHIP, RX_BAD, fault_text, rx_text
 from .transmitter import RANGE_HI_US, RANGE_LO_US, sw_on_of
 
 SEND_EVERY_S = 0.25      # a `v` this often while driving (the node stops itself after 1 s without one)
@@ -103,6 +103,26 @@ def switch_on(st) -> bool | None:
     return st.ch[ch - 1] > sw_on_of(st.cfg)
 
 
+def not_quiet(st, now: float) -> str | None:
+    """Why drive mode may not be turned on because of this node, in plain words; None if nothing speaks against it: its wheel is
+    seen at rest and its handover switch is seen off. A node outside radio mode has no handover."""
+    if not st.connected:
+        return None                         # nothing can be sent to it; when it comes back, handover_at_attach watches
+    if st.r_at is None or now - st.r_at > R_MAX_S:
+        return "the node is quiet: no recent status line"
+    if st.iface_ok is not True or st.chip_mismatch:
+        return "the node's identity is not confirmed"
+    if not st.at_rest(now):
+        return "the wheel is not at rest"
+    if st.mode != "ibus" or st.cfg.get("ibus_auto") == 0:
+        return None
+    if st.src == "usb" or switch_on(st) or st.handover_at_attach:
+        return "the handover switch is on: switch it off first"
+    if st.c_at is None or now - st.c_at > C_MAX_S or switch_on(st) is None or st.rx is None or st.rx in RX_BAD:
+        return "the handover switch can not be read: is the transmitter on?"
+    return None
+
+
 def blocked(st, now: float, target: float | None = None) -> str | None:
     """Why this node may not be sent a speed right now, in plain words; None if it may.
     From the node's own lines only. `target`: turns/s, also checked against the node's neutral band."""
@@ -117,7 +137,7 @@ def blocked(st, now: float, target: float | None = None) -> str | None:
     if st.mode != "ibus":
         return f"the node is in mode {st.mode}, not radio (ibus)"
     if st.flt:
-        return f"fault: {fault_words(st.flt)}"
+        return fault_text(st.flt)
     if st.out != "pwm-ok":
         return f"the speed output says {st.out}"
     auto = st.cfg.get("ibus_auto")
