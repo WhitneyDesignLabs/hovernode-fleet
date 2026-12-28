@@ -279,8 +279,9 @@ class StandIn:
         self.vt = 0.0
 
     def _fault(self, code, text, flt=0):
-        """A stop of the radio drive: counted if it was armed or moving; neutral is needed again."""
-        if self.armed() or abs(self.vt) > 0 or abs(self.v) > 0.005:
+        """A stop of the radio drive: counted if it was armed or moving, once for as long as it lasts; neutral is needed again."""
+        coasting = self.held and self.why == text              # stopped for this already, and still rolling
+        if self.armed() or abs(self.vt) > 0 or abs(self.v) > 0.005 and not coasting:
             self._count(code, flt)
             self._emit(f"# drive: STOP ({text}): duty 0; throttle to neutral to re-arm | t={self.ms} ms")
         self.vt, self.held, self.armed_after_neutral, self.why = 0.0, True, False, text

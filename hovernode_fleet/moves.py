@@ -213,6 +213,12 @@ class Wheel:
     speed: float = 0.0           # turns/s last worked out, magnitude
     zero: bool = False           # it has been told 0: it is there
     gone: bool = False           # its link was lost: the count is the last one known
+    moved_at: float | None = None    # when a new count last differed from the one before
+
+    def count(self, pos: int, at: float):
+        if pos != self.pos:
+            self.moved_at = at
+        self.pos, self.pos_at = pos, at
 
     @property
     def travel(self) -> int:
@@ -340,7 +346,7 @@ class Move:
             w = self.wheels[chip]
             w.beat = now
             if m is not None and m[3] > w.pos_at:
-                w.pos, w.pos_at = m[0], m[3]
+                w.count(m[0], m[3])
             if self.begun is None:
                 return 0.0                                           # `v 0`, until every node has taken it
             if abs(w.pos - w.alive_pos) >= ALIVE_COUNTS:
@@ -383,10 +389,14 @@ class Move:
                                     "known": not w.gone}
             mean = {s: sum(rows[p]["did_m"] for p in ps) / len(ps)
                     for s, ps in (("left", self.geometry.left), ("right", self.geometry.right))}
+            told = self.zero_at if self.zero_at is not None else self.ended
+            moved = [w.moved_at for w in self.wheels.values() if w.moved_at is not None]
             d = {"number": self.number, "machine": self.machine, "kind": self.kind, "amount": self.amount, "speed": self.speed,
                  "who": self.who, "ask": self.ask, "wall": self.wall, "why": self.why, "route": self.route, "title": self.title,
                  "spread_m": self.metres_of(self.spread), "last_wheel": self.last_wheel, "left_right_m": mean["left"] - mean["right"],
                  "seconds": (self.ended if self.ended is not None else self.started) - self.started, "wheels": rows,
+                 # from the last wheel told 0 (or the stop) to the last count that still changed
+                 "rest_s": max(0.0, max(moved) - told) if moved and told is not None else None,
                  "mean_m": sum(mean.values()) / 2, "angle_deg": self.geometry.angle_deg(mean["left"], mean["right"])}
         return d
 
@@ -817,7 +827,7 @@ class Moves:
                     rest = st.at_rest(now) and st.r_at > mv.ended + 0.2
                 with mv.lock:
                     if m is not None and m[3] > w.pos_at:
-                        w.pos, w.pos_at = m[0], m[3]
+                        w.count(m[0], m[3])
                 still = still and rest and (link.drive is None or link.drive.move is not mv)
             if still or now - mv.ended > CLOSE_S:
                 with mv.lock:

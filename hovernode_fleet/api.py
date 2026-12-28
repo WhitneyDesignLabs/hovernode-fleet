@@ -15,6 +15,7 @@ takes a raw line, a duty, a speed for one wheel, or anything without a limit.
   GET  /api/fleet/recordings               the list; ?name=... a summary of one
   GET  /api/fleet/recordings/<name>        the file itself
   POST /api/fleet/identify?node=LF         (refused with --read-only)
+  GET  /api/fleet/facts                    numbers for a bench program (bench/): counts, chip clocks, stop records, how moves ended
   GET  /api/fleet/move                     limits, whether chat may ask, what runs, the last moves
   POST /api/fleet/move/straight?distance_m=0.3&speed=0.2     (in drive mode only, as the two below)
   POST /api/fleet/move/pivot?angle_deg=90&speed=0.2
@@ -25,13 +26,15 @@ through a browser that is open on the LAN.
 """
 from __future__ import annotations
 
+import contextlib
+import os
 import subprocess
 import time
 
 from starlette.requests import Request
 
 from . import report, usbview
-from .drive import CHAT, DriveRefused
+from .drive import CHAT, DriveRefused, switch_on
 from .fleet import Fleet
 from .moves import parse_route
 from .words import fault_mark
@@ -118,6 +121,33 @@ def usb_ports(fleet: Fleet, look=usbview.look) -> dict:
         return {"ok": False, "text": "no port layout loaded (config/ports.json)"}
     return {"ok": True, "text": report.usb_ports_text(look(fleet.port_names), fleet.snapshot(), fleet.port_names,
                                                       time.time())}
+
+
+def facts(fleet: Fleet) -> dict:
+    """What a bench program measures from, as numbers; nothing is sent. Times are the Pi's monotonic clock, which a restart of
+    this program does not change; `start_at` + a stop's ms/1000 is that stop on the same clock, by the chip's own record."""
+    now, nodes, m = fleet.clock(), {}, fleet.all_moves
+    for chip, st in list(fleet.nodes.items()):
+        link = fleet.links.get(chip)
+        with link.lock if link else contextlib.nullcontext():
+            mo, sp = st.motion(now, 5.0), st.speed(now)
+            last_v = next((t for t, c in reversed(link.sent[-60:]) if c.startswith("v ")), None) if link else None
+            nodes[st.position or chip] = {
+                "chip": chip, "port": st.port, "connected": st.connected, "attached_at": st.attached_at, "cpr": st.cpr,
+                "factor": st.machine_factor(), "fw": st.fw, "iface": st.iface, "iface_ok": st.iface_ok, "boot": st.boot, "rst": st.rst,
+                "start_at": st.start_at, "restarts": st.restarts, "pos": mo and mo[0], "pos_at": mo and mo[3],
+                "speed": sp["machine"], "target": sp["target_machine"], "rest": st.at_rest(now), "enable": st.en, "armed": st.arm,
+                "src": st.src, "handover": switch_on(st) if st.c_fresh(now) else None, "handover_at_attach": st.handover_at_attach,
+                "flt": st.flt, "stop": st.stop, "stops": st.stops, "stop_list": st.stop_list, "stop_total": st.stop_total,
+                "last_v_at": last_v, "driven": bool(link and link.drive)}
+    out = {"ok": True, "pid": os.getpid(), "now": now, "wall": time.time(), "drive_on": fleet.drive_on, "nodes": nodes, "machines": {}}
+    for machine, g in (m.geometries if m else {}).items():
+        mv, rt = m.running.get(machine), m.routes.get(machine)
+        out["machines"][machine] = {
+            "circumference_m": g.circumference_m, "chat_may": m.chat_may[machine], "refusal": m.refusal(machine, now),
+            "running": mv and mv.number, "begun": bool(mv and mv.begun is not None), "route": rt and rt.number,
+            "history": m.history[machine], "routes": m.route_history[machine]}
+    return out
 
 
 def recordings(fleet: Fleet, name: str = "") -> dict:
@@ -237,6 +267,10 @@ def register(app, fleet: Fleet) -> None:
     @app.get("/api/fleet/usb_ports")
     def _usb_ports():
         return answer(usb_ports(fleet))
+
+    @app.get("/api/fleet/facts")
+    def _facts():
+        return answer(facts(fleet))
 
     @app.get("/api/fleet/recordings")
     def _recordings(name: str = ""):

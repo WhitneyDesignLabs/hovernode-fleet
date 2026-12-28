@@ -516,3 +516,5 @@ page on port 8080. On the Pi it runs as `hovernode-fleet.service`.
 - Open for Scott: the page has no login, so anyone on the home network can use the drive mode switch.
 - The Pi has no clock chip: times in the first minutes after a power-up can be wrong; the event record now says when the clock is set.
 - Next: Part D (deploy, the PC's ssh shortcut, one unattended wheels-up run) on Scott's "carry on".
+- 28 Dec 09:30: Ender 2 Pro bed re-levelled by Scott; sensor holder v5 printing (one at a time, 38 min each; first fit RF). Fleet Task 13 Part C done and pushed (`8f645fe`); Part D (deploy and the unattended wheels-up run) started. Node replies 017 and 018: v2.17 built, not flashed: self-clearing wheel stops in radio mode, runaway rule widened, **interface 10**; the morning's LF stop re-read as a cold sticky wheel letting go, not a coasting wheel. Node Task 112 (flash from the Pi, two ENTERs) waits for: holders fitted, and this program speaking interface 10.
+- `handoff/task14_to_code.md` written: interface 10, the Pi stops all four after any wheel's stop, deploy before the flash, bench re-run after it, and the "rear pack low" question.
