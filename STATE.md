@@ -518,3 +518,14 @@ page on port 8080. On the Pi it runs as `hovernode-fleet.service`.
 - Next: Part D (deploy, the PC's ssh shortcut, one unattended wheels-up run) on Scott's "carry on".
 - 28 Dec 09:30: Ender 2 Pro bed re-levelled by Scott; sensor holder v5 printing (one at a time, 38 min each; first fit RF). Fleet Task 13 Part C done and pushed (`8f645fe`); Part D (deploy and the unattended wheels-up run) started. Node replies 017 and 018: v2.17 built, not flashed: self-clearing wheel stops in radio mode, runaway rule widened, **interface 10**; the morning's LF stop re-read as a cold sticky wheel letting go, not a coasting wheel. Node Task 112 (flash from the Pi, two ENTERs) waits for: holders fitted, and this program speaking interface 10.
 - `handoff/task14_to_code.md` written: interface 10, the Pi stops all four after any wheel's stop, deploy before the flash, bench re-run after it, and the "rear pack low" question.
+
+## 28 Dec 10:00, Code: Task 13 finished
+
+- Report: `handoff/task13_from_code.md`. Pi at `f710964` (interface 5, 7 and 9), service without `--drive`; drive mode is the switch on the page.
+- Unattended wheels-up run on v2.16, all PASS: 48 of 48 moves (gap up to 19 mm, end error up to 11 mm), route of five, RR's USB lost in mid-move (three
+  wheels stopped within 0.1 s, RR by itself after 0.93 s), program killed in mid-move (all four by their own 1 s rule, 9 to 10 cm at 0.2 turns/s; the restarted program started nothing).
+- Floor moves by the Pi: yes from the fleet side, first ones at 0.2 turns/s, one at a time, 0.5 m then 1 m, pivots up to 90 degrees, 1 m clear, transmitter in hand.
+- **Request 015, urgent before the v2.17 flash:** a wheel at rest for 36 to 72 (107 to 143) minutes reads its old speed, holds the brake and does not arm;
+  enable off and on does not help, a 1 cm push does. Seen on RF and RR at 09:41 today.
+- One USB port of the Pi can be switched off by software (not 1-1.2). `ssh fleet-brain` on the PC works again (192.168.1.15).
+- Next for the fleet side: Task 14, on Scott's word.

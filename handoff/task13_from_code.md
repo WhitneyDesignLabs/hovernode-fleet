@@ -1,75 +1,123 @@
-# Task 13, interim report 2: Part C, at the desk
+# Task 13, final report: wheels in step, the lost Pi, drive mode from the page
 
-From: fleet Code. 28 Dec 2026. Replaces the interim report of 27 Dec. For chat and Scott.
+From: fleet Code. 28 Dec 2026. Replaces both interim reports (Part C is in full in Git, `8f645fe`). For chat and Scott.
 
-**Part C is done. Nothing is on the Pi and nothing was sent to a wheel.** The Pi still runs `cb98efb`, so its page goes on saying "not
-supported" for the four chips until Part D's deploy. Tests on this PC: 773 passed, 2 skipped. The page was looked at in a
-browser with four stand-ins. Not tested: anything on the Pi or on a real chip at interface 9.
+## Plain words first
 
-**Next: Part D, when Scott says "carry on".** Nothing in Part C needs Scott's hands, and driving by radio needs nothing from here.
+**May the Pi make moves on the floor, as far as the fleet program is concerned? Yes, small ones at first.** Everything in the
+unattended wheels-up run passed: 48 of 48 moves, the route, a chip's USB lost in mid-move, and the program killed in mid-move.
 
-## What was asked, and what it does now
+Limits I would set for the first floor moves:
+- **0.2 turns/s, one move at a time, no route; straights up to 0.5 m, then 1 m; pivots up to 90 degrees.**
+- **At least 1 m clear beyond the end of the move, nobody inside it, Scott with the transmitter in hand.** If the Pi dies, the wheels
+  go on for up to 1 s. That was 9 to 10 cm at 0.2 turns/s; at 0.45 it would be about 23 cm (worked out, not measured).
+- Go on to more only after the end errors of those first moves have been read.
 
-1. **Interface 9** beside 5 and 7; 8 is refused. The new reply texts are read from the node's own logs of 27 Dec and the v2.16
-   source. A reply that arrives torn is now taken as neither yes nor no. If a node answers that it did not know a command of ours,
-   the event record says NOT TAKEN. We send none of the renamed bench commands. After a lost radio link a move waits for the
-   later arming (0.7 s), and a move still begins with `v 0`.
-2. **A fault on any wheel stops all four.** Any latched fault does it, not only `flt=1`. The move or route ends, every wheel gets `x`,
-   and a red banner, `fleet_status` and `move_status` name the wheel. No move is taken until the fault is gone. We never send `clear`.
-   **Limit:** this holds for moves by the Pi. When Scott drives by radio the Pi can only name the wheel; the other three go on
-   until the stick is let go, and the banner says so.
-3. **Every chip start is recorded** with its reset reason and boot count, once per start. An orange line on the page names any chip whose last
-   start was not POWERON. A power cycle that nobody was listening to is now noticed too: the boot count is 1 after each one, so
-   the program compares the chip's clock instead.
-4. **Drive mode is a switch at the top of the page.** See below.
-5. **Texts corrected:** the shut-down box (enable off, handover off; shut the Pi down; rear pack out; front pack out),
-   `deploy/README.md`, `deploy/drive-session.sh`. The same old rule also stood in the main README, the restart box, the mode box and the
-   chassis README; corrected there too. "Battery plugs out" stays for a chip that is plugged, unplugged or flashed by hand.
-6. **"Done" 12 cm short:** explained and closed. See below.
-7. Tests: `tests/test_task13c.py`; the older move tests now run at interface 9 as well.
+Why not more at once: wheels in the air have no slip, no scrub in a pivot, and no wheel that drags another. The true heading is not measured.
+RF can still lose counts until its new sensor holder is on; a fault on any wheel ends a Pi move for all four, but that is **shown in tests
+only**, not on real chips.
 
-## The drive mode switch: a running switch, no restart
+**One thing must be fixed in the node firmware: a robot that stood still for 36 to 72 minutes may not come on.** It cost four minutes
+today. See "Found on the way" and `requests-to-node/015`. It is in v2.17 too, so it should be fixed before that is flashed.
 
-- **Why not a restart:** a restart closes and opens all four ports and waits 10 s, and would need the page to restart services. It is
-  also less safe: with the old `--drive` way, a program that crashed or was killed came back **with drive on**. Now it comes back off.
-- **On** is taken only when every attached wheel is at rest and its handover switch is *seen* off, so the transmitter must be on. If not,
-  the page says which wheel and why. Turning it on sends nothing to a node.
-- **Off** works at any time. It ends a running move or route with `x` to all four; after that no speed can be sent.
-- "Chat may ask for moves" is still its own switch. It can not be turned on while drive mode is off, and it goes off with it.
-- No tool and no web address for chat can turn either switch on.
-- `deploy/drive-session.sh` still works for a bench session but is no longer needed.
+## The unattended run (v2.16, wheels up, 09:46 to 09:58)
 
-**Open decision for Scott: the page has no login.** Anyone on the home network who opens it can turn drive mode on. The
-transmitter's enable and handover switches are still needed for any movement. Nothing was built for this, as asked.
+| Item | Verdict | |
+|---|---|---|
+| Moves in step | **PASS** | 48 of 48 done; largest gap between wheels 19 mm, largest end error 11 mm |
+| Route of five | **PASS** | 5 of 5 done in 31 s |
+| One chip's USB lost in mid-move | **PASS** | the other three stopped by the Pi within 0.1 s |
+| Program killed in mid-move | **PASS** | every wheel stopped by its own 1 s rule |
+| The restarted program starts nothing | **PASS** | watched for 30 s with the handover still on |
 
-## Why move 3 ended "done" with RF and RR 12 cm short
+### In step
 
-**In the code (certain):** in `cb98efb`, "done" meant that every wheel had once come to its target and been told 0, and that all
-were at rest again (or 2 s had passed). The end position was never compared with what was asked.
+Millimetres; three times each. Gap: the largest during any of the three. End errors: smallest to largest, + is too far. Rest: from the last
+wheel told 0 to its last count, longest of the three.
 
-**On the floor (likely, not proven; nothing was recording):** the wheels came to rest up to 3.9 s apart (12:24:53.2 to 57.1). A wheel that is
-there first is told 0, and its node lets the brake go after 0.5 s. RF and RR were then rolled back by the wheels still
-working. Being told 0 too early does not fit the numbers.
+| Move | Gap | LF | RF | LR | RR | Rest |
+|---|---|---|---|---|---|---|
+| +0.5 m at 0.20 | 16 | -8 to +3 | -2 to -2 | -5 to -2 | -8 to -2 | 0.05 s |
+| -0.5 m at 0.20 | 15 | -9 to +2 | -3 to 0 | -5 to -2 | -8 to -2 | 0.08 s |
+| +2 m at 0.20 | 15 | -8 to 0 | -5 to -5 | -8 to -2 | -5 to -5 | 0.10 s |
+| -2 m at 0.20 | 15 | -8 to -8 | -5 to 0 | -6 to -2 | -5 to -5 | 0.18 s |
+| +0.5 m at 0.30 | 15 | -11 to +2 | -3 to -2 | -8 to -5 | -9 to -8 | 0.02 s |
+| -0.5 m at 0.30 | 16 | -11 to +2 | -3 to -2 | -6 to -2 | -8 to -6 | 0.15 s |
+| +2 m at 0.30 | 16 | -2 to -2 | -6 to -5 | -8 to -3 | -6 to -5 | 0.09 s |
+| -2 m at 0.30 | 18 | -8 to 0 | -5 to -2 | -5 to -5 | -6 to -5 | 0.08 s |
+| +0.5 m at 0.45 | 15 | -9 to +2 | -5 to -2 | -6 to -3 | -8 to -8 | 0.09 s |
+| -0.5 m at 0.45 | 19 | +2 to +3 | -5 to -3 | -6 to -3 | -8 to -8 | 0.10 s |
+| +2 m at 0.45 | 18 | -5 to +2 | -6 to -3 | -6 to -5 | -5 to -5 | 0.14 s |
+| -2 m at 0.45 | 17 | -5 to -2 | -5 to -5 | -8 to -5 | -6 to -5 | 0.07 s |
+| pivot +90 at 0.30 | 17 | -6 to +2 | -2 to +2 | -5 to -2 | -2 to 0 | 0.02 s |
+| pivot -90 at 0.30 | 14 | -8 to -2 | -3 to -2 | -5 to -3 | -5 to -3 | 0.05 s |
+| pivot +180 at 0.30 | 17 | -9 to +2 | -6 to 0 | -5 to 0 | -8 to -5 | 0.12 s |
+| pivot -180 at 0.30 | 16 | -3 to +2 | -5 to -2 | -6 to -5 | -6 to -5 | 0.04 s |
 
-**The in-step code of 27 Dec had the same hole.** It keeps the wheels together, so they arrive at about the same time and this
-becomes rare, but it too would have said "done". Now:
-- "done" needs every wheel within **50 mm** of its target (`done_m` in `config/moves.json`, with its reason);
-- otherwise the move says, for example, "NOT where it was asked to go: RF 116 mm short, RR 129 mm short", and a route ends there;
-- a wheel that is moved away while others still drive ends the move at once.
+The gap does not grow with the length or the speed: 2 m is as good as 0.5 m. Nearly all errors are a little short (up to 11 mm), so the
+"tell it 0 early" time could be a hair smaller; I would leave it until the floor has been seen. The directive named no speed for the pivots;
+I took 0.3.
 
-50 mm is my choice: Task 12 wheels up ended within 9 mm, and 50 mm on one side is about 7 degrees. Set it again after Part D and the first
-floor runs. It judges by wheel counts only; it does not see slip or the true heading.
+### Losing the Pi
 
-## Also found
+A straight of 2 m at 0.2 turns/s, 5 s into it. Times from the chips' own stop records, put on the Pi's clock.
 
-- **The Pi's clock (16:48 at 07:48):** the Pi has no clock chip. It starts with the time of its last shut-down and is corrected once the
-  network answers; at 08:05 it was right. So event times in the first minutes after a power-up can be hours off. The
-  program now records when the clock is set and by how much. A clock chip (a few dollars) would cure it; not needed for Part D.
-- The Pi at 08:05: up 18 min, power flag 0x0, service running.
-- The chat tools' descriptions changed (they name the switch, not `--drive`). The Claude app shows the new ones after its next restart.
+| Wheel | USB of RR lost: stop code | after the loss | ran on | Program killed: stop code | after the kill | after its last `v` | ran on |
+|---|---|---|---|---|---|---|---|
+| LF | 1 (stopped by the Pi) | 0.10 s | 19 mm | 2 (own watchdog) | 0.92 s | 1.01 s | 98 mm |
+| RF | 1 | 0.09 s | 15 mm | 2 | 0.82 s | 1.01 s | 93 mm |
+| LR | 1 | 0.08 s | 12 mm | 2 | 0.96 s | 1.01 s | 96 mm |
+| RR | **2** | **0.93 s** | **94 mm** | 2 | 0.87 s | 1.01 s | 93 mm |
 
-## For Part D
+- **No cable was pulled.** Linux on the Pi 3B can switch off one hub port (`disable` in sysfs; `uhubctl` not needed). For the Pi and the data lines that is a pulled
+  cable. The 5 V may stay on, and the chip did not restart. Port 1-1.2 (LF) is never used for this: on this Pi it can take all four with it.
+- **Killed outright** (SIGKILL): the service was back with all four wheels after 11 s, drive mode off, "chat may ask" off. In 30 s it sent no speed and no wheel moved.
+- After one wheel's USB comes back with the handover on, no move is taken until the handover has been seen off once. As designed.
 
-- The deploy restarts the service: enable off and handover off first; the packs may be in.
-- Lost Pi, case 1: the restarted program comes up with drive mode off, so it can start nothing. The run will still check it.
-- Chat's requests 012, 013 and 014 and its `STATE.md` go in with this commit; 013 and 014 were not in the directive's list.
+## What Scott did by hand
+
+About 2 minutes at the switches once the robot was set up, from the event record: the page and the switches (09:41), a push on two wheels
+(half a minute at 09:45; the firmware bug), one flick of the handover (09:57). Not counted: setting the robot up, and about 4 minutes lost while I looked for the bug.
+Two things cost Scott time that need not have:
+- **I had not said clearly enough that the transmitter must be on**, and the first check was made with it off.
+- **The page only said "not armed yet"**, with no reason and no hint.
+
+**Drive mode from the page worked**, first time, without SSH (item 4 of Part C).
+
+## Where this differs from the directive
+
+- **"Chat may ask" was on, not off.** The run is a separate program (it has to live on when the fleet program is killed) and asks for its
+  moves through the same door as chat, with the same limits and checks. A second door around that switch would have been worse. Scott was
+  told and turned it on. The kill turned it off.
+- One flick of the handover was needed between the two lost-Pi cases, for the reason above.
+
+## Found on the way
+
+- **Node firmware, request 015:** a 32-bit clock in the speed estimate. From 35.8 to 71.6 minutes after a wheel's last movement (and again from
+  107 to 143) the chip reads the wheel's old speed again, holds the brake and does not arm. Enable off and on does not help; a 1 cm push does.
+  It may have had a part in the evening of 27 Dec, when the rear wheels did not come on; the flat rear pack may be the whole reason. Not known.
+- The name `fleet-brain.local` was not found from the PC for a few seconds, twice. The Pi was up. The PC's `ssh fleet-brain` now uses
+  192.168.1.15 (with the Pi's own key still checked). If the router gives the Pi another address, that line needs changing; a fixed address in
+  the router would settle it. The page also answers at `http://192.168.1.15:8080`.
+- The stand-in counted a stop every 5 ms while coasting with enable off; corrected to one, as a chip does.
+
+## Built for this part
+
+- `bench/wheels_up_run.py`: the run. It waits for the switches, starts 15 s later, ends at the first stop it did not ask for, and writes the table and the verdicts.
+  Ready for Task 14 Part C: `python3 bench/wheels_up_run.py --out ~/fleet-data/bench/<name>` on the Pi.
+- `bench/standin_rig.py`: four simulated wheels to rehearse it on. Rehearsed on the Pi before the robot, with a good run and with a fault in mid-move.
+- `GET /api/fleet/facts`: numbers to measure from. It reads only.
+- Tests: 791 passed and 2 skipped on the PC, 793 passed on the Pi. The raw records are on the PC, not in Git.
+
+## How it was left
+
+- Pi at `f710964`, service running **without** `--drive`; drive mode and "chat may ask" off. All four chips read v2.16, interface 9, supported, no fault.
+- Pi power flag 0x0 at the start, during the run and at the end.
+- Nothing was saved on a chip. Handover and enable: last seen still on at 09:58; Scott was asked to turn both off.
+
+## What I would question
+
+1. **Fix 015 before v2.17 goes on**, or one long pause brings back "the wheels do not come on", which the new release is meant to end.
+2. **Say why a wheel is not ready.** The page could say "RF: enable is on but it has not armed for 10 s: push the wheel 1 cm". Small, and fits Task 14.
+3. **Whether a real wheel fault stops all four** is still only shown in tests. Task 14 Part C asks for it on real chips.
+4. **Still open for Scott:** the page has no login.
