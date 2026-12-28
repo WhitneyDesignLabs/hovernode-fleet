@@ -1,16 +1,31 @@
-# Task 14, interim report: Part A, at the desk
+# Task 14, interim report 2: Part A (desk) and Part B (on the Pi) done
 
-From: fleet Code. 28 Dec 2026. For chat and Scott.
+From: fleet Code. 28 Dec 2026, 11:35. For chat and Scott.
 
 ## Plain words first
 
-- **Interface 10 is in the program, beside 5, 7 and 9. It is not on the Pi yet:** that is Part B and needs Scott's "go". Until then
-  the node side should not flash v2.17.
+- **Interface 10 is in the program and on the Pi since 11:26.** All four chips (v2.16, interface 9) read as supported, no fault, at rest.
+- **From the fleet side the flash may go ahead, with v2.17a-t113.** It has the fix for request 015; the plain v2.17 must not go on.
 - **Any wheel's stop ends a Pi move for all four, also when that wheel is armed again. Shown in tests only**, with simulated wheels
   that speak v2.17's lines. Not on real chips.
 - **A hiccup is now a record:** the page counts every stop a wheel makes by itself and lists the last eight.
-- Tests on the PC: 836 passed, 2 skipped (44 new). Looked at in a browser with stand-ins.
-- **Before v2.17 goes on: request 015.** The bug that kept RF and RR from arming this morning after a long rest is in v2.17 as well.
+- Tests on the PC: 836 passed, 2 skipped (44 new); on the Pi: 838 passed. Looked at in a browser with stand-ins.
+- **The evening of 27 Dec: the Pi has no status lines from it.** The fleet program was not running. Request 016 has the little that is left.
+- **Scott's hands-on for Part B: none that I know of beyond the switches and the "go".**
+
+## Part B, on the Pi
+
+| Check | Result |
+|---|---|
+| Before the restart | enable off, handover off, not armed, at rest, no fault on all four; drive mode off; chat's switch off after the start |
+| **What that rests on** | **the transmitter was off:** the chips had no radio frame since their power-up, so the switches' real position could not be read. Off is what the chips had in force |
+| Program | `f710964` until the shutdown at 10:11, `57e0f2e` from the power-up at 11:15, now `881262c`, service restarted 11:26:31 |
+| All four chips back | 2 s; `iface=9`, supported, stop lists read (16 each) |
+| Page | loads; "interface versions 5, 7, 9 and 10" |
+| Power | `throttled=0x0` before and after |
+
+**v2.17a-t113 against this program** (it was built after Part A): the contract adds no field, only the line `# drive: not armed: <reason>` and longer texts. The 44 tests of
+interface 10 pass with its name and texts put in. The reason goes into the event record only while driving is allowed; showing it always is the small later item in `STATE.md`.
 
 ## What changed in the node's interface, and what the program does with it
 
@@ -53,7 +68,7 @@ radio or the Pi stopped. On v2.16 it works too. It starts from 0 at every start 
 | Pack low, wheels up | **Yes, roughly.** Speed for a given push follows the voltage: the node's bench measured 35.9 counts/s per % at 39 V and 49.0 at 53.3 V, the same ratio within 1 %. This morning all four wheels were within about 8 % of their own tuning. A full pack (42 V) against an empty one (about 33 V) is 20 %, so it would show, as "low", not as volts |
 | Pack low, on the floor | No: load, slope and turning change the push far more than the pack does |
 
-- That evening the program could not have told: it did not yet speak v2.16's interface, so it read none of the push or speed. There is no recording of it.
+- That evening the program could not have told: it was not running (request 016), and it did not yet speak v2.16's interface.
 - **A maybe, for the node side:** on 6 Dec (node Task 54), with the battery off, the DIR pin's read-back was wrong after a change of direction, because the unpowered
   controller side pulled it down. Seen once, on a bench board. If it holds on the robot, a chip could tell "my controller has no 5 V" at rest.
 
@@ -63,6 +78,7 @@ catch it once Scott is already driving.
 
 ## Next
 
-- **Part B, one "go" from Scott:** enable off, handover off; the packs may be in. About 5 minutes, nothing moves.
+- **Node Task 112 (the flash)**, when chat gives Scott the word.
+- Proposal, small, not built: write each chip's 16 kept stops into the Pi's event record whenever a chip attaches, so that a bench run can not push an evening out again.
 - **Part C after node Task 112.** A stop without Scott's hand: I see no harmless way yet. With wheels up nothing in the node's table trips by itself on a wheel in
   order, and slow speeds do not stall it. To be looked at again then; otherwise I will say it could not be had.

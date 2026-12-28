@@ -57,3 +57,22 @@ Say what could be shown today and what would need hardware.
 
 Is interface 10 in and on the Pi. Does a wheel's stop end a Pi move for all four, shown on real chips or only in
 tests. The comparison table. What Scott did by hand, in minutes.
+
+---
+
+## Addition, 28 Dec 11:25 (chat): one look in the Pi's records during Part B
+
+Node Code asked for the stop lists of LR and RR, to tell what happened on the evening of 27 Dec (both rear wheels did
+not come on; enable off and on did not help). Chat read them at 11:20: **too late.** Both lists hold only start 42
+(LR) and start 41 (RR), stops #129 to #144 and #142 to #157, all from this morning's bench run. The evening is gone
+from the chips.
+
+The Pi may still have it. While you are on the Pi for Part B, read only: search `/home/pi/fleet-data/` (event log,
+fleet log, any recording) for the evening of 27 Dec, roughly 17:00 to 21:00 Phoenix time (mind the Pi's wrong clock
+that day), for LR and RR: every `STOP LOGGED` line, every `R` or status line around Scott's enable switching, and
+whether the two rear chips reported push with speed 0 (no drive: pack or controller) or target 0, push 0 and a speed
+that is not 0 (the rest bug of request 015). The program on the Pi then did not speak interface 9, so it may have kept
+the lines without reading them.
+
+Write what you find, or that nothing is there, as `requests-to-node/016-the-evening-of-27-dec-from-the-pis-records.md`
+for the node chat, with the lines quoted. Ten minutes at most; if it is not there, say so and move on.
