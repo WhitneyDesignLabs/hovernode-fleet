@@ -54,7 +54,7 @@ radio or the Pi stopped. On v2.16 it works too. It starts from 0 at every start 
 | Pack low, on the floor | No: load, slope and turning change the push far more than the pack does |
 
 - That evening the program could not have told: it did not yet speak v2.16's interface, so it read none of the push or speed. There is no recording of it.
-- **A maybe, for the node side:** on 30 Nov, with the battery off, the DIR pin's read-back was wrong after a change of direction, because the unpowered
+- **A maybe, for the node side:** on 6 Dec (node Task 54), with the battery off, the DIR pin's read-back was wrong after a change of direction, because the unpowered
   controller side pulled it down. Seen once, on a bench board. If it holds on the robot, a chip could tell "my controller has no 5 V" at rest.
 
 **With hardware:** a small voltage-sensor board (such as an INA219-type or an ADC with a divider) on the Pi's I2C, one input per pack, gives volts at rest and under
