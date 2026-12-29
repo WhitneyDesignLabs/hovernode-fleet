@@ -589,3 +589,14 @@ page on port 8080. On the Pi it runs as `hovernode-fleet.service`.
 - First demonstration set: `skid4_2026-12-29_08-53-08.jsonl` on the Pi.
 - The private line is out of the public history. GitHub still opens the old commits by number until its Support removes them.
 - 29 Dec 09:55 (chat): **Task 15 done** (`889d9bc`). The private line is out of the public history (nine commits rewritten, force-pushed on Scott's yes; old commits stay reachable by number on GitHub until GitHub Support removes them; Scott has the text to send). **The robot turns true:** pivots at 0.50 turns/s as Scott drives them, effective track 0.545 m read from LF and RR; eight quarter turns, four each way, came back to the line by his eye; a quarter turn takes 3 to 4 s. A half turn left ended at 142 degrees on the adding-up gap limit. The metre: about 2 cm short out, back on its mark. Demonstration set analysed (ten turns, all in MIDDLE; hard-over steering asks 0.66 turns/s a side). Chat's decisions: drop the adding-up gap limit in pivots (keep no-way-made, 20 % standing push, own stops; add a three-times-travel guard); measure the distance scale over 2 m before changing it; page limits stay at 2 m and 0.5. `handoff/task16_to_code.md` written.
+
+## 29 Dec, Code: Task 16 done
+
+- Report: `handoff/task16_from_code.md`, with "What the next layer may assume" for the sonar work. On the Pi since 10:30: `d023d6f`.
+- **Scale from a tape over 2 m, twice 197.5 cm:** 0.5021 m a wheel turn, pivot track 0.5387 m, always changed together (`tools/set_scale.py`).
+- **A pivot is no longer ended by the gap between wheels,** but by a wheel that goes 3 times what the turn needs, or makes no way for 2 s, or stands at 20 % push. Half turns work both ways.
+- **Weak point: LF in left turns.** It stood for 2 s in 1 of 7, and the move ended. Two proposals in the report, for chat.
+- The robot slides downhill as it turns, 6 to 7 cm in a half turn on this floor. Nothing measures heading or position.
+- **Rule: a move of the real robot starts only on Scott's "ready" for that move,** never on a reading or another answer.
+- Chat's tools allow straights of 1 m at 0.3 at most, from the next start of the Claude app on the PC.
+- Tests on the Pi in two lanes, not four: four slowed its processor (`throttled=0x20000`, no low voltage).
