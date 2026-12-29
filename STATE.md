@@ -565,9 +565,10 @@ page on port 8080. On the Pi it runs as `hovernode-fleet.service`.
 
 ## 29 Dec, Code: Task 14, floor pivots changed at the desk
 
-- **Not on the Pi yet, not run on real wheels.** The schedule waits for the slowest wheel; a move ends for all four together at the mean of the wheels; a wheel that makes no way ends it after 2 s, or at 13 % push. 0.1 m stays, now between two wheels. `config/moves.json`: `wait_m`, `apart_m` (was `behind_m`), `stall_s`, `stall_push_pct`.
+- **On the Pi since 29 Dec 07:48.** The schedule waits for the slowest wheel; a move ends for all four together at the mean of the wheels; a wheel that makes no way ends it after 2 s, or at 13 % push. 0.1 m stays, now between two wheels. `config/moves.json`: `wait_m`, `apart_m` (was `behind_m`), `stall_s`, `stall_push_pct`.
 - Move 6 against 7: LF's sticky place, 40 to 77 degrees of its turn from power-up; likely, not proven.
 - One wheel's own stop ending a Pi move for all four is seen on real chips (29 Dec, move 7, LF code 20); nothing drove afterwards.
 - BROWNOUT: 2 of about 13 power-ups since 27 Dec.
 - `hovernode_fleet/standin/floor.py`: a stand-in floor fitted to the seven moves; `GET /api/fleet/move/trace`: the last ten moves, each wheel ten times a second.
-- Next: onto the Pi (enable off, handover off, Scott's go), then Part C.
+- **Part C wheels up, 08:01: 48 of 48 done, route done, USB cut and program kill as they should be.** Gap up to 79 mm (v2.16: 19), LF ends +8 to +50 mm (limit 50): in the air LF surges and cannot turn slower than about 0.2 turns/s on average. For the node side: LF's gains, starting push 2.47 %.
+- Next: `bench/floor_moves.py`, the five floor moves of 07:16 again, only with Scott there and on Scott's go.

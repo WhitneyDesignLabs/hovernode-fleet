@@ -1,17 +1,49 @@
-# Task 14, interim report 3: Additions 2 and 3 done at the desk; Part C still to run
+# Task 14, interim report 4: the new rules on the Pi, Part C wheels up done; the floor moves still to run
 
 From: fleet Code. 29 Dec 2026. For chat and Scott. Parts A and B (28 Dec) are further down, unchanged.
 
 ## Plain words first
 
-- **Both faults of the floor pivots are found and changed at the desk. The change is not on the Pi yet and no real wheel has run it.**
+- **Both faults of the floor pivots are found and changed. On the Pi since 29 Dec 07:48; run on real wheels in the air, not yet on the floor.**
+- **Wheels up on v2.17a: 48 of 48 moves done, the route done, both loss tests as they should be.** But LF ends up to 50 mm too far, exactly the limit. Table below.
 - **Start:** the schedule ran on while the tyres still had to build up push. Now it waits for the slowest wheel.
 - **End:** each wheel stopped by itself when it was there, and the last one then pushed alone against three standing ones. Now all four stop together, when the
   machine is there by the mean of its wheels. A wheel left short is reported, not driven on.
 - **Why move 6 failed and move 7 ran:** most likely LF's sticky place. In every pivot that failed LF stood in the same part of its turn; move 7 began just past it.
 - **One wheel's own stop ends a Pi move for all four: now shown on real chips** (move 7, by Scott's hand on the page, not by this task's run).
 - **`faults=`: the rule from Part A holds.** Nothing to fix.
-- Part C (wheels up, then the floor moves if Scott is willing) comes next.
+- Next: the same five moves on the floor, if Scott is willing.
+
+## Part C, wheels up (29 Dec, 07:51 to 08:01, MIDDLE)
+
+| | v2.16, 28 Dec, old move rules | v2.17a, 29 Dec, new move rules |
+|---|---|---|
+| Moves done | 48 of 48 | 48 of 48 |
+| Largest gap between wheels (median of the moves) | 19 mm (15) | **79 mm (47)** |
+| End error LF | -11 to +3 | **+8 to +50** (mean +27) |
+| End error RF / LR / RR | -6 to +2 / -8 to 0 / -9 to 0 | -19 to -6 / -26 to -8 / -17 to -6 |
+| Mean of the four wheels, 2 m moves | 1994 to 1996 mm | 1993 to 1999 mm |
+| Pivot angle by the wheels, worst | 1.2 degrees | 1.3 degrees |
+| Route of five | done, 31 s | done, 22 s |
+| RR's USB cut in mid-move: the others stopped after | 0.08 to 0.10 s | 0.05 to 0.06 s |
+| the same: RR by itself | 0.93 s, 94 mm | 0.85 s, 88 mm |
+| Program killed in mid-move: each wheel by itself | 0.82 to 0.96 s, 93 to 98 mm | 0.80 to 0.96 s, 82 to 108 mm |
+| Restarted program, handover on, 30 s | sent nothing | sent nothing |
+| Pi power | `throttled=0x0` | `throttled=0x0` |
+
+- **Firmware and move rules both changed between the two runs, so the table cannot say which did how much.** The traces do say what LF does:
+- **LF cannot go slowly in the air.** In the middle of the 2 m moves at 0.20 it was told 0.12 turns/s (the full trim) and made 0.20 on average, surging: a spread of 0.11 turns/s around that, against
+  0.02 to 0.03 for the others, with its push at 0 in 38 % of the samples. It runs 4 to 8 cm ahead and stays there. It did not grow with the length of the move.
+- LF's saved starting push is 2.47 %, the highest of the four, and in the air about 2.4 % is what 0.2 turns/s takes. That fits; it is my reading, not measured. LF's gains are the node side's.
+- **The new end rule shows it at the end:** all stop at the mean, so LF is left ahead and the others 1 to 2 cm short. The old rule let each wheel finish alone, which is what squealed on the floor.
+- Nothing was widened. **Two of the 48 moves ended with LF at 50 mm**, where "done" ends; a little more would have ended the run.
+- **The bench program's own table says FAIL for the USB cut. That was the bench program:** right after the route it held an old list of the chips' stops and took stops of earlier moves for the answer. The
+  figures above are from the chips' own records of that minute. Fixed, with a test.
+
+**A stop of one wheel in mid-move without Scott's hand, wheels up:** RR's USB cut is one (RR stopped by itself, code 2, the others within 0.06 s, nothing drove again). **A wheel's own fault stop could not be had:** in the
+air no wheel stalls at any speed that may be asked, and the ways the node side used need changed settings. On the floor move 7 showed exactly that.
+
+**What Scott did by hand:** wheels up, the switches (about 2 minutes, the restart had turned both page switches off), and one flip of the handover.
 
 ## Addition 3: what the wheels did
 
@@ -67,14 +99,16 @@ would otherwise race.
 - **The new program on it:** all seven done, pivots in 3.3 to 4.5 s, end errors up to 9 mm, no wheel left pushing.
 - Also done: LF starting anywhere in its turn, any wheel 3 % heavier, a route with pivots. Any wheel held fast ended the move within about 2 s.
 - **Pivots of 5 and 10 degrees do not work on this floor:** LF and RR never move. They now say so instead of "done".
-- Whole suite on the PC passes. Four older tests described the old rules and were rewritten.
+- Whole suite passes, on the PC and on the Pi (893). Four older tests described the old rules and were rewritten.
 
 ## Addition 2
 
 1. **`faults=`:** a rise ends the move for all four, armed again or not; so does the stop's own line or a rise of `stops=`. The last covers codes 1 and 2, which `faults=` does not count.
 4. **BROWNOUT:** about 13 power-ups of the four chips from 27 Dec to now in the Pi's record, **2 with BROWNOUT** (27 Dec 11:53, 28 Dec 16:24), each time all four; this morning POWERON. "About", because the
    Pi's clock is wrong right after a start.
-2, 3 and 5 belong to Part C.
+2. **LF's gap is the largest**, as expected, but by running ahead, not by dragging behind. No limit was widened.
+3. LF and RF lost no steps that the chips noticed: no stop by any wheel itself in the 48 moves and the route (`faults=` unchanged: LF 1, from the floor; the others 0).
+5. The limits for the floor are chat's to set, after the floor moves.
 
 ## As it stood on 28 Dec, 11:35 (interim report 2)
 

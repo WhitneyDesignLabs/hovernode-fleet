@@ -202,7 +202,8 @@ class Run:
         out = {}
         for p in WHEELS:
             a, b = f0["nodes"][p], f1["nodes"][p]
-            new = [e for e in b["stop_list"] or [] if e["n"] > (a["stop_total"] or 0)]
+            # after the cut by the chip's clock too: right after a route the list in f0 may be some moves old (seen 29 Dec)
+            new = [e for e in b["stop_list"] or [] if e["n"] > (a["stop_total"] or 0) and clocks[p] + e["ms"] / 1000 > t_cut - 0.05]
             row = {"rst": b["rst"], "same_start": a["boot"] == b["boot"], "stops_new": len(new), "codes": [e["code"] for e in new][::-1]}
             if new:
                 e = new[-1]                                # newest first: the last one is the first stop

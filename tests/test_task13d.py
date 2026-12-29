@@ -115,3 +115,14 @@ def test_port_1_1_2_is_never_switched_off(tmp_path):
     r = run.Run(None, tmp_path, a)
     with pytest.raises(run.End):
         r.port_off({"nodes": {"RR": {"port": "1-1.2"}}}, True)
+
+
+def test_stops_of_earlier_moves_are_not_taken_for_the_loss(tmp_path):
+    """29 Dec: the list in the facts from before the cut was five moves old, and an old stop was taken for the answer to the cut."""
+    r = run.Run(None, tmp_path / "o", None)
+    n = {"boot": 1, "stop_total": 264, "last_v_at": 2650.4, "pos": 0, "factor": 1, "cpr": 328, "rst": "POWERON"}
+    f0 = {"nodes": {p: dict(n) for p in run.WHEELS}, "machines": {"skid4": {"circumference_m": 0.5}}}
+    lst = [{"n": 269, "ms": 50490, "code": 1}, {"n": 268, "ms": 44220, "code": 1}, {"n": 265, "ms": 30560, "code": 1}]
+    f1 = {"nodes": {p: {**n, "stop_total": 269, "stop_list": lst} for p in run.WHEELS}}
+    w = r.stops_after(f0, {p: 2600.0 for p in run.WHEELS}, 2650.44, f1)["LF"]
+    assert w["stops_new"] == 1 and w["code"] == 1 and abs(w["after_cut_s"] - 0.05) < 0.001
