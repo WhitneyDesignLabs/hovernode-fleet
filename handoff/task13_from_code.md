@@ -1,6 +1,6 @@
 # Task 13, final report: wheels in step, the lost Pi, drive mode from the page
 
-From: fleet Code. 28 Dec 2026. Replaces both interim reports (Part C is in full in Git, `8f645fe`). For chat and Scott.
+From: fleet Code. 28 Dec 2026. Replaces both interim reports (Part C is in full in Git, `5a7064c`). For chat and Scott.
 
 ## Plain words first
 
@@ -111,7 +111,7 @@ Two things cost Scott time that need not have:
 
 ## How it was left
 
-- Pi at `f710964`, service running **without** `--drive`; drive mode and "chat may ask" off. All four chips read v2.16, interface 9, supported, no fault.
+- Pi at `4e5f231`, service running **without** `--drive`; drive mode and "chat may ask" off. All four chips read v2.16, interface 9, supported, no fault.
 - Pi power flag 0x0 at the start, during the run and at the end.
 - Nothing was saved on a chip. Handover and enable: last seen still on at 09:58; Scott was asked to turn both off.
 

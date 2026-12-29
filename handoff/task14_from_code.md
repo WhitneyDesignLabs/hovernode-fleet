@@ -37,7 +37,7 @@ From: fleet Code. 29 Dec 2026. For chat and Scott.
 1. The limits for the Pi's first floor moves. Tried on the floor with the new rules: 0.1 m straight and 90 degrees at 0.20, nothing else.
 2. The change to the end of a move above.
 3. For the node side: LF's gains in the air (below), and its drag on the floor.
-4. `PARKED.md` is not committed: this repository is public, and the file has a personal date in it. Please look at it before it goes in.
+4. `PARKED.md`: since committed, with Task 15.
 
 ## Part C, wheels up (29 Dec, 07:51 to 08:01, MIDDLE)
 
@@ -151,7 +151,7 @@ would otherwise race.
 |---|---|
 | Before the restart | enable off, handover off, not armed, at rest, no fault on all four; drive mode off; chat's switch off after the start |
 | **What that rests on** | **the transmitter was off:** the chips had no radio frame since their power-up, so the switches' real position could not be read. Off is what the chips had in force |
-| Program | `f710964` until the shutdown at 10:11, `57e0f2e` from the power-up at 11:15, now `881262c`, service restarted 11:26:31 |
+| Program | `4e5f231` until the shutdown at 10:11, `25756c1` from the power-up at 11:15, now `2a48266`, service restarted 11:26:31 |
 | All four chips back | 2 s; `iface=9`, supported, stop lists read (16 each) |
 | Page | loads; "interface versions 5, 7, 9 and 10" |
 | Power | `throttled=0x0` before and after |
