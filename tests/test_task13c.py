@@ -358,14 +358,16 @@ def test_wheels_rolled_away_after_their_0_are_not_done(bot):
     assert re.search(r"RF 1[01]\d mm short", d["why"]) and re.search(r"RR 1[01]\d mm short", d["why"]) and "LF" not in d["why"]
 
 
-def test_one_that_is_there_early_and_rolls_away_ends_the_move_at_once(bot):
-    bot.go("straight", 1.0, 0.3)
-    bot.run(3)
+def test_no_wheel_is_told_0_before_the_others(bot):
+    """Until Task 14 a wheel that was there first stood, braked, and was dragged or rolled away while the others drove on."""
+    bot.sds["RF"].slow = 0.03
+    bot.go("straight", 0.6, 0.3)
     mv = bot.moves.running["skid4"]
-    w = mv.wheels[CHIPS["RF"]]
-    w.zero = True                                      # as if RF had come first: it stands while the others drive on
-    d = bot.ended(within=2)
-    assert "RF" in d["why"] and "moved away again" in d["why"]
+    assert bot.run(20, until=lambda: any(w.zero for w in mv.wheels.values()))
+    assert all(w.zero for w in mv.wheels.values())
+    d, t0 = bot.ended(), mv.zero_at
+    last = {p: [t for t, c in bot.link(p).sent if c[0] == "v" and float(c[2:])][-1] for p in POS}
+    assert d["why"] == "done" and max(last.values()) <= t0 + 0.05
 
 
 def test_not_done_ends_a_route(bot):

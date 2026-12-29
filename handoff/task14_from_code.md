@@ -1,8 +1,82 @@
-# Task 14, interim report 2: Part A (desk) and Part B (on the Pi) done
+# Task 14, interim report 3: Additions 2 and 3 done at the desk; Part C still to run
 
-From: fleet Code. 28 Dec 2026, 11:35. For chat and Scott.
+From: fleet Code. 29 Dec 2026. For chat and Scott. Parts A and B (28 Dec) are further down, unchanged.
 
 ## Plain words first
+
+- **Both faults of the floor pivots are found and changed at the desk. The change is not on the Pi yet and no real wheel has run it.**
+- **Start:** the schedule ran on while the tyres still had to build up push. Now it waits for the slowest wheel.
+- **End:** each wheel stopped by itself when it was there, and the last one then pushed alone against three standing ones. Now all four stop together, when the
+  machine is there by the mean of its wheels. A wheel left short is reported, not driven on.
+- **Why move 6 failed and move 7 ran:** most likely LF's sticky place. In every pivot that failed LF stood in the same part of its turn; move 7 began just past it.
+- **One wheel's own stop ends a Pi move for all four: now shown on real chips** (move 7, by Scott's hand on the page, not by this task's run).
+- **`faults=`: the rule from Part A holds.** Nothing to fix.
+- Part C (wheels up, then the floor moves if Scott is willing) comes next.
+
+## Addition 3: what the wheels did
+
+**No record has them moment by moment.** Record was not on, and it would give two lines a second. What there is: each wheel's distance, and its push and speed in the
+chip's own stop record. Schedule and wheels in mm; push in %; speed in turns/s.
+
+| Move | Ended | Schedule then | LF | LR | RF | RR |
+|---|---|---|---|---|---|---|
+| 2, +90 at 0.20 | 1.6 s | 148 | **40**, 7.2 %, 0.06 | 125, 3.7 %, 0.15 | 116, 3.4 %, 0.25 | 67, 7.8 %, 0.15 |
+| 4, +90 at 0.20 | 2.3 s | 219 | **108**, 7.7 %, 0.14 | 201, 3.3 %, 0.23 | 200, 2.4 %, 0.29 | 135, 8.5 %, 0.22 |
+| 5, -90 at 0.20 | 1.3 s | 117 | **15**, 7.0 %, 0.08 | 73, 6.6 %, 0.20 | 57, 5.3 %, 0.22 | 67, 6.3 %, 0.26 |
+| 6, -90 at 0.40 | 1.2 s | 140 | **37**, 7.4 %, 0.28 | 77, 7.7 %, 0.41 | 82, 5.8 %, 0.34 | 101, 6.8 %, 0.46 |
+
+(The distances include the few mm of stopping.)
+
+- A wheel starts with 2 to 4 % push. A pivot needs 5 to 8 %, LF up to 11 %. The speed loop adds about 4 % a second, so the first one to two seconds go into push, not way.
+- Turning left, LF and RR carry nearly all of it. Turning right it is about even. Scott's radio drive on the floor of 27 Dec shows the same, and LF standing still for up to 1.5 s.
+- **Move 7, the last 11 s:** RR, LR and RF were told 0 one after another and were still at 4.7, 5.8 and 7.3 s. LF was told 0.08 turns/s until 18.7 s. Its push grew to 17.4 %,
+  which is what its loop builds up in 11 s on a wheel that does not turn. Then its node stopped it (code 20).
+- **Afterwards nothing drove:** the last speed to any wheel went out 0.11 to 0.21 s before that stop. 13 minutes later all four were armed, handover on, and still.
+
+**Move 6 against move 7.** LF's place in its turn, counted from power-up (its counts add up to today's reading, so no hand turned it between moves):
+
+| Move | 2 | 4 | 5 | 6 | 7 |
+|---|---|---|---|---|---|
+| LF from, to (degrees) | 72 to 44 | 116 to 40 | 40 to 50 | 50 to 77 | **77** to 272 |
+| | tripped | tripped | tripped | tripped | ran |
+
+Four pivots ended with LF at 40 to 77 degrees, slow. Move 7 started at the edge of that and never went back. It fits the once-a-turn drag of node reply 022. **Likely, not proven:** five moves,
+and the straight moves crossed the same place without trouble.
+
+## What was changed
+
+| | Before | Now |
+|---|---|---|
+| The schedule | runs by the clock | waits: full pace while the slowest wheel is up to 3 cm behind it, standing still at 6 cm (`wait_m`) |
+| Wheels ahead while it waits | trimmed a little | slow down to the crawl |
+| "Too far behind" | 0.1 m behind the clock | 0.1 m behind the wheel furthest on (`apart_m`): same number, not widened |
+| A wheel that makes no way | only its node's stop | ends the move after 2 s (`stall_s`), or sooner once its push reaches 13 % (`stall_push_pct`) |
+| The end | wheel by wheel | all four at once, at the mean of the wheels |
+| "Done" | each wheel within 5 cm | the same, but in a short move within half of its way |
+| For the desk | | each wheel's way, speed, target and push ten times a second for the last ten moves: `GET /api/fleet/move/trace` |
+
+As before: any wheel's own stop ends it for all four, 30 s limit, nothing starts again by itself.
+
+**What it costs:** a wheel held fast, or one with a dead encoder, is stopped after 0.6 to 2 s; before it was about 1 s. That is why the push has a limit too: a wheel without counts in the air
+would otherwise race.
+
+## Tests
+
+- **A stand-in floor** (`hovernode_fleet/standin/floor.py`): the node's own speed loop with each wheel's saved gains, and a load fitted to these records and the 27 Dec drive. It is a fit, not physics.
+- **The old program on it does what the robot did:** both straights done, pivots 2, 4, 5 and 6 tripped on LF at 1.0 to 2.0 s, move 7 ran until LF's code 20.
+- **The new program on it:** all seven done, pivots in 3.3 to 4.5 s, end errors up to 9 mm, no wheel left pushing.
+- Also done: LF starting anywhere in its turn, any wheel 3 % heavier, a route with pivots. Any wheel held fast ended the move within about 2 s.
+- **Pivots of 5 and 10 degrees do not work on this floor:** LF and RR never move. They now say so instead of "done".
+- Whole suite on the PC passes. Four older tests described the old rules and were rewritten.
+
+## Addition 2
+
+1. **`faults=`:** a rise ends the move for all four, armed again or not; so does the stop's own line or a rise of `stops=`. The last covers codes 1 and 2, which `faults=` does not count.
+4. **BROWNOUT:** about 13 power-ups of the four chips from 27 Dec to now in the Pi's record, **2 with BROWNOUT** (27 Dec 11:53, 28 Dec 16:24), each time all four; this morning POWERON. "About", because the
+   Pi's clock is wrong right after a start.
+2, 3 and 5 belong to Part C.
+
+## As it stood on 28 Dec, 11:35 (interim report 2)
 
 - **Interface 10 is in the program and on the Pi since 11:26.** All four chips (v2.16, interface 9) read as supported, no fault, at rest.
 - **From the fleet side the flash may go ahead, with v2.17a-t113.** It has the fix for request 015; the plain v2.17 must not go on.

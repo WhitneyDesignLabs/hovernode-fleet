@@ -64,7 +64,7 @@ def test_without_the_trim_it_would_not_be(monkeypatch, tmp_path):
     r = Robot(monkeypatch, tmp_path, limits=replace(LIM, trim_turns_s=0.0))
     r.sds["RF"].slow = 0.02
     r.go("straight", 0.5, 0.2)
-    assert r.ended()["spread_m"] > 0.04
+    assert r.ended()["spread_m"] > 0.025
 
 
 @pytest.mark.parametrize("speed", [0.08, 0.2, 0.5])
@@ -82,11 +82,18 @@ def test_the_trim_is_bounded_and_never_reverses_a_wheel(bot, speed):
     assert all(0 <= v <= 0.5 for p in POS for _, v in wire(bot, p))
 
 
+def test_a_slow_wheel_is_waited_for(bot):
+    bot.sds["LR"].slow = 0.13                                      # until Task 14 this ended the move: 0.1 m behind the schedule
+    bot.go("straight", 1.0, 0.2)
+    d = bot.ended()
+    assert d["why"] == "done" and d["spread_m"] < 0.06 and d["last_wheel"] == "LR" and d["seconds"] > 12
+
+
 def test_a_wheel_too_slow_to_keep_in_step_ends_it(bot):
-    bot.sds["LR"].slow = 0.13
+    bot.sds["LR"].slow = 0.25                                      # it creeps at 0.03 turns/s, others crawl at 0.08
     bot.go("straight", 2.0, 0.2)
     d = bot.ended()
-    assert d["why"] == "LR fell 0.1 m behind the machine's schedule: too slow to keep in step" and d["last_wheel"] == "LR"
+    assert d["why"].startswith("LR fell 0.1 m behind ") and d["why"].endswith(": too slow to keep in step") and d["last_wheel"] == "LR"
     assert not any(bot.st(p).dead for p in POS)                    # it counts: no mark
     assert d["spread_m"] <= 0.12
 
@@ -99,8 +106,8 @@ def test_a_held_wheel_ends_it_soon_and_is_marked(bot, fault, speed):
     t0 = bot.clk.t
     setattr(bot.sds["RR"], fault, True)
     d = bot.ended()
-    assert "RR fell 0.1 m behind" in d["why"] and "showed no counts" in d["why"] and bot.clk.t - t0 < 4
-    assert d["seconds"] < 3 + 1.6
+    assert d["why"].startswith("RR ") and "showed no counts" in d["why"] and bot.clk.t - t0 < 4
+    assert d["seconds"] < 3 + 2.1
     assert bot.st("RR").dead and "Enable OFF" in bot.st("RR").dead["text"]
     setattr(bot.sds["RR"], fault, False)
     bot.run(4)

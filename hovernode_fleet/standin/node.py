@@ -109,6 +109,7 @@ class StandIn:
         self.stop_recs, self.stop_total, self.start_no = [], 0, 0      # the stop list: kept through a restart
         self.encoder_dead = False            # the wheel turns, its count does not
         self.stuck = False                   # the wheel stands still whatever the push
+        self.floor = None                    # floor.Floor: the wheel stands on the floor, and that sets its speed and its push
         self.slow = 0.0                      # it runs this many turns/s short of its target, as RF did in Task 12
         self.saved = dict(self.cfg)   # what a restart loads
         # the transmitter's switches, as the receiver passes them on
@@ -539,7 +540,7 @@ class StandIn:
 
     def _duty(self):
         """The push now, % without its sign: wound up on a wheel that shows no speed, else a toy's."""
-        if self.encoder_dead or self.stuck:
+        if self.encoder_dead or self.stuck or self.floor:
             return abs(self.push)
         return 0.0 if abs(self.v) < 0.005 else min(CAP, 0.95 + abs(self.v * self.cpr) / 36.0)
 
@@ -575,7 +576,7 @@ class StandIn:
         vc, tc = self.v * self.cpr, self.vt * self.cpr
         w = 0 if abs(vc) < 1 else min(400, 1000.0 / abs(vc) * 4)
         u = math.copysign(min(CAP, 0.95 + abs(vc) / 36.0), vc) if abs(vc) >= 1 else 0.0
-        if self.encoder_dead or self.stuck:
+        if self.encoder_dead or self.stuck or self.floor:
             u = self.push
         dirc = "R" if vc > 0 else "F"
         self._emit(f"L {self.ms} v tg={tc:.1f} v={vc:.1f} w={w:.0f} p={int(self.pos)} pe=0.0 u={u:+.2f} "
@@ -629,7 +630,10 @@ class StandIn:
             self.vt += max(-rate * TICK, min(rate * TICK, ask - self.vt))
             was_moving = abs(self.v) >= 0.003      # the step that crosses 0.003 still counts as moving
             goal = math.copysign(max(0.0, abs(self.vt) - self.slow), self.vt)
-            self.v += (goal - self.v) * (TICK / TAU)
+            if self.floor:
+                self.floor.step(self, TICK)
+            else:
+                self.v += (goal - self.v) * (TICK / TAU)
             if self.encoder_dead or self.stuck:
                 self._blind_step()
             if abs(self.vt) == 0 and abs(self.v) < 0.003:

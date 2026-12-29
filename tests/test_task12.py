@@ -511,7 +511,8 @@ def test_the_time_limit(monkeypatch, tmp_path):
     r.go("straight", 1.0, 0.2)
     for s in r.sds.values():
         s.cfg["range_lo"] = "0.05"                  # the driver holds it back: slower than asked
-    assert "behind the machine's schedule: too slow to keep in step" in r.ended()["why"]
+    d = r.ended()                               # all four alike: the schedule waits for them (Task 14), and the clock ends it
+    assert d["why"] == "the time limit of 12 s for one move is up" and d["spread_m"] < 0.02
     r.run(4)
     for s in r.sds.values():
         s.cfg["range_lo"] = "0.33"

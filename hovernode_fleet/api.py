@@ -293,6 +293,12 @@ def register(app, fleet: Fleet) -> None:
     def _move_status():
         return answer(move_status(fleet))
 
+    @app.get("/api/fleet/move/trace")
+    def _move_trace():
+        """The last moves in numbers: each wheel ten times a second (Task 14)."""
+        return answer({"ok": True, "rows": ["s since the start", "mm done, + the way asked", "turns/s", "turns/s told", "push %"],
+                       "moves": fleet.all_moves.traces if fleet.all_moves else {}})
+
     if fleet.all_moves is not None:           # there in drive mode or not: with it off they say so and nothing is sent
         def faced(request: Request, do) -> JSONResponse:
             if not request.headers.get(FACE_HEADER):

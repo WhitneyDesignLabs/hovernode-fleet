@@ -9,7 +9,11 @@ own link, so the sender, the 250 ms and every stop condition are Task 9's. A mov
 on only when all the nodes have taken it: a node that is not armed drops a `v`, and after any stop it arms at 0.
 In step (Task 13). The machine has ONE schedule (`Profile`: how far every wheel should be at each moment). Each link works
 out its wheel's speed at every pass (`Move.speed_for`): the schedule's speed, plus a bounded trim for how far its own count
-is behind or ahead of the schedule. It never reverses. A wheel too far behind is stuck or dying, and ends the move.
+is behind or ahead of the schedule. It never reverses.
+On the floor (Task 14). The four wheels are tied together through the ground, and in a pivot each must first build up push. So the
+schedule WAITS for the slowest wheel (`Move._advance`), and the wheels ahead of it slow down to the crawl; what ends the move is a wheel
+too far behind another wheel, or one that makes no way for stall_s, not a distance behind a clock. And the move is there when the MACHINE is:
+at the mean of the four wheels, then all four are told 0 at once. No wheel is driven on alone against three that stand.
 The four links share one Move. The first link that finds a reason to stop ends it for all four (`Move.finish`), and each
 of the others sends its own `x` at its next pass, 50 ms at most. Behind that stands each node's own 1 s watchdog, and in
 front of it the transmitter: handover off, enable off or radio lost stops each wheel in its own node.
@@ -42,8 +46,10 @@ SETTLE_S = 2.0           # after the last wheel was told 0: this long at most un
 CLOSE_S = 3.0            # after the end: this long at most for the last counts before the move is written down
 READY_S = 1.5            # all nodes must have taken the first `v 0` within this
 ALIVE_COUNTS = 4         # counts of travel that show a wheel is counting (as counts_alive in config/deadwheel.json)
-NO_COUNTS_S = 0.3        # a wheel that fell behind and showed none for this long gets the "pushed but no counts" mark
-                         # (at 0.45 turns/s a held wheel is 0.1 m behind after 0.44 s; at the crawl 4 counts take 0.15 s)
+STANDS_S = 0.5           # no way made for this long: it stands. Then its push has a limit too (stall_push_pct)
+NO_COUNTS_S = 0.5        # a wheel that ended a move and showed none for this long gets the "pushed but no counts" mark
+DONE_LEAST_M = 0.01      # in a short move done_m is half of the way, but not less than this
+TRACE_S = 0.1            # each wheel's way, speed, target and push are kept this often, for the last moves (GET /api/fleet/move/trace)
 ROUTES_KEPT = 5
 GAP_S = 3.0              # about what lies between two moves of a route: the last counts, the settle, the nodes armed again
 NEXT_MAX_S = 6.0         # the next move of a route must have started this long after the one before was written down
@@ -71,7 +77,7 @@ LIMIT_KEYS = {"speed_turns_s": (0.05, 0.5), "distance_m": (0.05, 2.0), "angle_de
               "quiet_after_attach_s": (10, 120), "slow_down_turns_s2": (0.05, 1.0), "crawl_turns_s": (0.03, 0.2),
               "lead_s": (0.0, 0.5), "past_m": (0.02, 0.3),
               "speed_up_turns_s2": (0.05, 1.0), "trim_turns_s": (0.0, 0.1), "trim_per_s": (0.0, 3.0),
-              "trim_room_turns_s": (0.0, 0.1), "behind_m": (0.03, 0.2), "done_m": (0.01, 0.2),
+              "trim_room_turns_s": (0.0, 0.1), "wait_m": (0.02, 0.1), "apart_m": (0.03, 0.2), "stall_s": (0.5, 3.0), "stall_push_pct": (5, 20), "done_m": (0.01, 0.2),
               "route_moves": (1, 10), "route_seconds": (10, 180), "route_settle_s": (0.2, 5.0)}
 
 
@@ -93,7 +99,10 @@ class Limits:
     trim_turns_s: float = 0.08
     trim_per_s: float = 1.5
     trim_room_turns_s: float = 0.05
-    behind_m: float = 0.1
+    wait_m: float = 0.06
+    apart_m: float = 0.1
+    stall_s: float = 2.0
+    stall_push_pct: float = 13.0
     done_m: float = 0.05
     route_moves: float = 10
     route_seconds: float = 120.0
@@ -208,8 +217,13 @@ class Wheel:
     beat: float                  # when its link last came round
     ready: bool = False          # its node has taken the first `v 0`
     behind: float = 0.0          # turns behind the schedule at its newest count; below 0: ahead
-    alive_pos: int = 0           # the count when it last showed ALIVE_COUNTS of travel, and when that was
+    alive_pos: int = 0           # the count when it last showed ALIVE_COUNTS of travel, either way, and when that was
     alive_at: float = 0.0
+    way: int = 0                 # the furthest it has come, in steps of ALIVE_COUNTS, and when it got there
+    way_at: float = 0.0
+    going: float = 0.0           # its newest measured speed, turns/s, and its push, %, both without sign
+    push: float = 0.0
+    trace: list = field(default_factory=list)    # [s since the start, mm done, turns/s, turns/s told, push %]
     speed: float = 0.0           # turns/s last worked out, magnitude
     zero: bool = False           # it has been told 0: it is there
     gone: bool = False           # its link was lost: the count is the last one known
@@ -253,6 +267,9 @@ class Move:
     ended: float | None = None
     zero_at: float | None = None
     begun: float | None = None   # when every node had taken the first `v 0`: the schedule's own start
+    clock: float = 0.0           # s: how far the schedule has come. It stands still while it waits for a wheel
+    clock_at: float = 0.0        # when that was last worked out
+    rate: float = 1.0            # how fast it runs now: 1 as the clock on the wall, 0 waiting
     spread: float = 0.0          # turns: the largest gap so far between the wheel furthest on and the one furthest behind
     last_wheel: str = ""         # which wheel was the one behind then
     no_counts: str | None = None     # chip of a wheel that fell behind and showed no counts
@@ -271,9 +288,9 @@ class Move:
         with self.lock:
             self.wheels[chip].ready = True
             if self.begun is None and all(w.ready for w in self.wheels.values()):
-                self.begun = now
+                self.begun = self.clock_at = now
                 for w in self.wheels.values():
-                    w.alive_pos, w.alive_at = w.pos, now
+                    w.alive_pos, w.alive_at, w.way_at = w.pos, now, now
 
     def finish(self, why: str, now: float):
         """End it for all four wheels. The first reason is the one that is kept."""
@@ -287,7 +304,8 @@ class Move:
     def _off_by(self, w: Wheel) -> str | None:
         """How far this wheel is from its target, if that is more than a done move may leave."""
         m = self.metres(w, w.done - abs(w.ask))
-        return f"{w.position} {abs(m) * 1000:.0f} mm {'too far' if m > 0 else 'short'}" if abs(m) > self.limits.done_m else None
+        most = min(self.limits.done_m, max(DONE_LEAST_M, self.metres(w, abs(w.ask)) / 2))      # a wheel that never moved is not "done"
+        return f"{w.position} {abs(m) * 1000:.0f} mm {'too far' if m > 0 else 'short'}" if abs(m) > most else None
 
     def end_words(self) -> str:
         """"done", or which wheels are not where the move asked them to be. Until Task 13 a move was done when every wheel had been
@@ -299,7 +317,7 @@ class Move:
 
     def over(self, chip: str, st, now: float) -> str | None:
         """A reason of the move itself to stop, looked for by each link at every pass after its own reasons. Under the
-        link's lock. "done" when every wheel was told 0, this one is seen at rest, and all are where they were asked to go."""
+        link's lock. "done" when the machine is there, this wheel is seen at rest, and no wheel is further off than done_m."""
         with self.lock:
             if self.why is not None:
                 return self.why
@@ -321,18 +339,22 @@ class Move:
                 return f"{w.position} went {self.limits.past_m:g} m past its target"
             if w.done < -past:
                 return f"{w.position} turned {self.limits.past_m:g} m the wrong way"
-            if not w.zero and self.metres_of(w.behind) > self.limits.behind_m:
-                dead = now - w.alive_at >= NO_COUNTS_S
-                if dead:
-                    self.no_counts = chip
-                return (f"{w.position} fell {self.limits.behind_m:g} m behind the machine's schedule" +
-                        (f" and showed no counts for {now - w.alive_at:.1f} s: stuck, held, or its encoder" if dead else
-                         ": too slow to keep in step"))
-            if w.zero and (off := self._off_by(w)) and not all(o.zero for o in self.wheels.values()):
-                return f"{off}: it was at its target and was moved away again while other wheels were still on their way"
+            if not w.zero:
+                stuck = "" if now - w.alive_at < NO_COUNTS_S else (f" and showed no counts for {now - w.alive_at:.1f} s: stuck, held, "
+                                                                   f"or its encoder")
+                ahead = min(self.wheels.values(), key=lambda o: o.behind)
+                why = None
+                if self.metres_of(w.behind - ahead.behind) > self.limits.apart_m:
+                    why = f"{w.position} fell {self.limits.apart_m:g} m behind {ahead.position}{stuck or ': too slow to keep in step'}"
+                elif now - w.way_at >= self.limits.stall_s:
+                    why = f"{w.position} was driven and made no way for {self.limits.stall_s:g} s{stuck}"
+                elif now - w.way_at >= STANDS_S and w.push >= self.limits.stall_push_pct:
+                    why = f"{w.position} was pushed with {w.push:.0f} % and made no way for {now - w.way_at:.1f} s{stuck}"
+                if why:
+                    if stuck:
+                        self.no_counts = chip
+                    return why
             if all(o.zero for o in self.wheels.values()):
-                if self.zero_at is None:
-                    self.zero_at = now
                 if st.at_rest(now) and st.r_at > self.zero_at and now - self.zero_at > 0.3 or \
                         now - self.zero_at > SETTLE_S:
                     return self.end_words()
@@ -341,29 +363,60 @@ class Move:
     def speed_for(self, chip: str, st, now: float) -> float:
         """This wheel's speed now, turns/s in the machine's sign: the schedule's, trimmed by its own newest count."""
         m = st.motion(now, 5.0)
-        lim = self.limits
         with self.lock:
             w = self.wheels[chip]
             w.beat = now
             if m is not None and m[3] > w.pos_at:
                 w.count(m[0], m[3])
+            w.going, w.push = (m[2], m[1]) if m is not None else (0.0, 0.0)
             if self.begun is None:
                 return 0.0                                           # `v 0`, until every node has taken it
             if abs(w.pos - w.alive_pos) >= ALIVE_COUNTS:
                 w.alive_pos, w.alive_at = w.pos, now
+            if w.done >= w.way + ALIVE_COUNTS:
+                w.way, w.way_at = w.done, now
+            self._advance(now)
             # The wheel against the schedule at the moment of its count, so that counts of different age compare fairly.
-            w.behind = self.profile.at((now if w.zero else w.pos_at) - self.begun)[0] - w.done / w.cpr
+            w.behind = self.profile.at(self.clock - (0.0 if w.zero else self.rate * min(now - w.pos_at, POS_MAX_S)))[0] - w.done / w.cpr
             self._spread()
-            left = (abs(w.ask) - w.done) / w.cpr                     # turns still to go
-            going = m[2] if m is not None else 0.0
-            if w.zero or left <= going * lim.lead_s or left <= 0:
-                w.zero, w.speed = True, 0.0
-                return 0.0
-            trim = max(-lim.trim_turns_s, min(lim.trim_turns_s, lim.trim_per_s * w.behind))
-            v = self.profile.at(now - self.begun)[1] + trim
-            v = min(v, math.sqrt(2 * lim.slow_down_turns_s2 * left), self.top)    # its own braking curve, trim or not
-            w.speed = max(v, lim.crawl_turns_s)                      # above the node's neutral, and never back
-            return round(math.copysign(w.speed, w.ask), 3)
+            self._there(now)
+            v = 0.0 if w.zero else self._ask(w)
+            if not w.trace or now - self.begun - w.trace[-1][0] >= TRACE_S - 0.005:
+                w.trace.append([round(now - self.begun, 2), round(self.metres(w, w.done) * 1000), round(w.going, 3), round(v, 3),
+                                round(m[1], 1) if m is not None else None])
+            w.speed = v
+            return round(math.copysign(v, w.ask), 3) if v else 0.0
+
+    def _advance(self, now: float):
+        """Under the lock: the schedule goes on, slower the further the slowest wheel is behind it: at its full pace up to half of wait_m,
+        and at wait_m it stands. A wheel that must first build up its push is waited for, not left."""
+        lag = self.metres_of(max(w.behind for w in self.wheels.values()))
+        self.rate = max(0.0, min(1.0, 2 * (1 - lag / self.limits.wait_m)))
+        self.clock += max(0.0, now - self.clock_at) * self.rate
+        self.clock_at = now
+
+    def _there(self, now: float):
+        """Under the lock: is the machine where it was asked to go? By the mean of its wheels: that is its distance, and its angle. Then
+        all of them are told 0 together, and a wheel that is a little short or a little far stays so: its error is in the result."""
+        ws = self.wheels.values()
+        left = sum((abs(w.ask) - w.done) / w.cpr for w in ws) / len(ws)
+        if self.zero_at is None and left <= sum(w.going for w in ws) / len(ws) * self.limits.lead_s:
+            self.zero_at = now
+            for w in ws:
+                w.zero = True
+
+    def _ask(self, w: Wheel) -> float:
+        """Under the lock: this wheel's speed now, magnitude. While the schedule waits, the wheel it waits for keeps the full speed of the
+        schedule (its push builds up on that), and the further a wheel is ahead of it, the nearer it goes to the crawl."""
+        lim = self.limits
+        ws = self.wheels.values()
+        lead = min(1.0, self.metres_of(max(o.behind for o in ws) - w.behind) * 2 / lim.wait_m)
+        v = self.profile.at(self.clock)[1] * (1 - (1 - self.rate) * lead)
+        v += max(-lim.trim_turns_s, min(lim.trim_turns_s, lim.trim_per_s * w.behind))
+        # the braking curve, by what the machine has left or, if that is more, this wheel: trim or not
+        left = max(0.0, sum((abs(o.ask) - o.done) / o.cpr for o in ws) / len(ws), (abs(w.ask) - w.done) / w.cpr)
+        v = min(v, math.sqrt(2 * lim.slow_down_turns_s2 * left), self.top)
+        return max(v, lim.crawl_turns_s)                             # above the node's neutral, and never back
 
     def _spread(self):
         """Under the lock: the largest gap between two wheels, in travel along their own ways."""
@@ -508,6 +561,7 @@ class Moves:
         self.lock = threading.Lock()                      # one start at a time
         self.running: dict[str, Move] = {}
         self.history: dict[str, list] = {m: [] for m in geometries}      # oldest first; replaced whole, never changed
+        self.traces: dict[str, list] = {m: [] for m in geometries}       # the same moves, each wheel ten times a second
         self.chat_may: dict[str, bool] = {m: False for m in geometries}      # off at every start of the program
         self.count = 0
         self.routes: dict[str, Route] = {}                # the running one
@@ -836,6 +890,9 @@ class Moves:
                 d = mv.result()
                 d["still"] = still
                 self.history[machine] = (self.history[machine] + [d])[-MOVES_KEPT:]
+                self.traces[machine] = (self.traces[machine] + [{
+                    "number": mv.number, "ask": mv.ask, "wall": mv.wall, "why": mv.why,
+                    "wheels": {w.position: list(w.trace) for w in mv.wheels.values()}}])[-MOVES_KEPT:]
                 if mv.no_counts and not self.fleet.nodes[mv.no_counts].dead:       # the cross-check had no time to see it
                     self.fleet.mark_dead(mv.no_counts, f"{mv.wheels[mv.no_counts].position}: pushed but no counts until the "
                                                        f"move was ended: encoder or stuck wheel. {ADVICE}")
