@@ -63,7 +63,7 @@ INSTRUCTIONS = (
     "that wheel. If a HANG is marked, tell Scott to tell the node side. identify flashes one node's LED white for 10 s so "
     "Scott can see which board it "
     "is. ONLY move_straight, move_pivot AND move_route CAN MOVE THE ROBOT: one bounded move, or up to ten of them one after "
-    "another in at most 120 s, each up to 2 m or 180 degrees, at up to 0.5 turns/s at the wheel (a pivot 0.2 to 0.66, and 0.5 is the speed that works), refused unless Scott has turned on 'Drive mode' and 'chat may ask' on the page and the "
+    "another in at most 120 s, each up to 1 m or 180 degrees, at up to 0.3 turns/s at the wheel (a pivot 0.2 to 0.66, and 0.5 is the speed that works), refused unless Scott has turned on 'Drive mode' and 'chat may ask' on the page and the "
     "transmitter's handover and enable switches are on. Ask for a move only when Scott has asked for that move in this "
     "conversation; say what you will ask before you do, never repeat a move or a route by yourself after it stopped, and call "
     "move_stop at once if Scott says stop or anything looks wrong. move_status says how a move ended. A pivot's angle "
@@ -213,15 +213,29 @@ def identify(node: str) -> str:
     return _text(fetch("/api/fleet/identify", method="POST", query={"node": node}))
 
 
+CHAT_M, CHAT_TURNS_S = 1.0, 0.3        # a straight move asked by chat: chat's own word of 29 Dec 2026, until it has seen a few. The page may do more
+
+
+def _over_chat(distance_m, speed) -> str | None:
+    """Why chat may not ask for this straight move although the page could; None if it may. What is not a number the program refuses."""
+    if any(isinstance(v, bool) or not isinstance(v, (int, float)) for v in (distance_m, speed)):
+        return None
+    if abs(distance_m) <= CHAT_M and speed <= CHAT_TURNS_S:
+        return None
+    return f"NOT DONE: nothing was sent: a straight move asked by chat is at most {CHAT_M:g} m at {CHAT_TURNS_S:g} turns/s for now; Scott can do more on the page"
+
+
 @logged
 def move_straight(distance_m: float, speed: float) -> str:
     """MOVES THE ROBOT: one bounded straight move of all four wheels, then it stops by itself. distance_m: metres, + is
-    forward, at most 2.0. speed: turns/s at the wheel, above 0 and at most 0.5 (0.5 is about 0.25 m/s). A larger ask is
+    forward, at most 1.0. speed: turns/s at the wheel, above 0 and at most 0.3 (about 0.15 m/s). A larger ask is
     refused, not shortened. It answers as soon as the move has started or was refused; move_status says how it ended.
     It cannot steer, see an obstacle, or do anything without a limit. It is taken only when Scott has the switches
     "Drive mode" and "chat may ask" on the page on, no wheel shows a fault, all four nodes are live and at rest, and the transmitter's enable
     and handover switches are on. The handover switch is Scott's hand on it: off stops all four wheels at once, as does
     enable off. Call it only for a move Scott has asked for. It never starts again by itself, and neither do you."""
+    if why := _over_chat(distance_m, speed):
+        return why
     return _text(fetch("/api/fleet/move/straight", method="POST", query={"distance_m": distance_m, "speed": speed}))
 
 
@@ -238,13 +252,16 @@ def move_pivot(angle_deg: float, speed: float) -> str:
 @logged
 def move_route(moves: list[dict[str, float]]) -> str:
     """MOVES THE ROBOT: up to 10 bounded moves one after another, with a rest of 1 to 3 s between them. moves: a list, each
-    entry either {"distance_m": 0.5, "speed": 0.2} (straight, + is forward, at most 2.0) or {"angle_deg": 90, "speed": 0.5}
-    (pivot, + is left, at most 180), speed at most 0.5 turns/s, in a pivot 0.2 to 0.66 (use 0.5). Every move is checked before the first one starts, and the
+    entry either {"distance_m": 0.5, "speed": 0.2} (straight, + is forward, at most 1.0) or {"angle_deg": 90, "speed": 0.5}
+    (pivot, + is left, at most 180), speed at most 0.3 turns/s, in a pivot 0.2 to 0.66 (use 0.5). Every move is checked before the first one starts, and the
     whole route may take at most 120 s; more is refused, not shortened. It ends at the first move that does not end done,
     and move_status says which. It sees no obstacle, and turning errors add up from move to move: no heading is measured.
     The same conditions and stops as move_straight: "Drive mode", "chat may ask", enable and handover on; Scott's handover switch
     ends the whole route at once, also between two moves, and so does move_stop. Call it only for a route Scott has asked
     for, and tell Scott all its moves before you call it. It never starts again by itself, and neither do you."""
+    for m in moves if isinstance(moves, list) else []:
+        if isinstance(m, dict) and "distance_m" in m and (why := _over_chat(m["distance_m"], m.get("speed"))):
+            return why
     return _text(fetch("/api/fleet/move/route", method="POST", body={"moves": moves}))
 
 

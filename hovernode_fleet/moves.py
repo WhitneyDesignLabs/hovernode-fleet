@@ -17,7 +17,9 @@ at the mean of the four wheels, then all four are told 0 at once. No wheel is dr
 stands still within done_near_m of its target, that is the end too, and what is missing is said (Task 15).
 A pivot is different (Task 15): it is driven as Scott drives it by radio, and he turns well. All four wheels are told the SAME speed at
 every moment, a quick ramp, a steady speed, a quick end that never crawls; none is waited for or held back. While one wheel stands, the
-other three go on turning the machine, which is what breaks it loose; the longest a wheel may stand is the same stall_s. How far it has
+other three go on turning the machine, which is what breaks it loose; the longest a wheel may stand is the same stall_s. How far the wheels
+are apart does not end a pivot (Task 16: it adds up over a long turn with every wheel turning); a wheel that went pivot_times as far as the
+turn needs of it does. How far it has
 turned is read from the wheels the machine's file names (`pivot_wheels`), with the track that belongs to them (`pivot_track_m`).
 The four links share one Move. The first link that finds a reason to stop ends it for all four (`Move.finish`), and each
 of the others sends its own `x` at its next pass, 50 ms at most. Behind that stands each node's own 1 s watchdog, and in
@@ -85,7 +87,7 @@ LIMIT_KEYS = {"speed_turns_s": (0.05, 0.5), "pivot_speed_turns_s": (0.05, 0.66),
               "speed_up_turns_s2": (0.05, 1.0), "trim_turns_s": (0.0, 0.1), "trim_per_s": (0.0, 3.0),
               "trim_room_turns_s": (0.0, 0.1), "wait_m": (0.02, 0.1), "apart_m": (0.03, 0.2), "stall_s": (0.5, 3.0), "stall_push_pct": (5, 20), "done_m": (0.01, 0.2),
               "done_near_m": (0.0, 0.05), "pivot_ramp_turns_s2": (0.1, 2.0), "pivot_end_turns_s": (0.05, 0.3),
-              "pivot_apart_m": (0.1, 0.6), "pivot_stall_push_pct": (5, 20),
+              "pivot_times": (2, 5), "pivot_times_least_m": (0.1, 0.5), "pivot_stall_push_pct": (5, 20),
               "route_moves": (1, 10), "route_seconds": (10, 180), "route_settle_s": (0.2, 5.0)}
 
 
@@ -116,7 +118,8 @@ class Limits:
     done_near_m: float = 0.03
     pivot_ramp_turns_s2: float = 0.6
     pivot_end_turns_s: float = 0.2
-    pivot_apart_m: float = 0.5
+    pivot_times: float = 3.0
+    pivot_times_least_m: float = 0.3
     pivot_stall_push_pct: float = 20.0
     route_moves: float = 10
     route_seconds: float = 120.0
@@ -396,10 +399,13 @@ class Move:
                 stuck = "" if now - w.alive_at < NO_COUNTS_S else (f" and showed no counts for {now - w.alive_at:.1f} s: stuck, held, "
                                                                    f"or its encoder")
                 ahead = min(self.wheels.values(), key=lambda o: o.behind)
-                apart, push = ((self.limits.pivot_apart_m, self.limits.pivot_stall_push_pct) if self.kind == "pivot" else
-                               (self.limits.apart_m, self.limits.stall_push_pct))
+                pivot, apart = self.kind == "pivot", self.limits.apart_m
+                push = self.limits.pivot_stall_push_pct if pivot else self.limits.stall_push_pct
                 why = None
-                if self.metres_of(w.behind - ahead.behind) > apart:
+                if pivot and self.metres(w, w.done) > max(self.limits.pivot_times * self.metres(w, abs(w.ask)), self.limits.pivot_times_least_m):
+                    return (f"{w.position} went {self.metres(w, w.done):.2f} m and this turn needs {self.metres(w, abs(w.ask)):.2f} m: it has lost its grip, "
+                            f"or another wheel its count")
+                if not pivot and self.metres_of(w.behind - ahead.behind) > apart:
                     why = f"{w.position} fell {apart:g} m behind {ahead.position}{stuck or ': too slow to keep in step'}"
                 elif now - w.way_at >= self.limits.stall_s:
                     why = f"{w.position} was driven and made no way for {self.limits.stall_s:g} s{stuck}"

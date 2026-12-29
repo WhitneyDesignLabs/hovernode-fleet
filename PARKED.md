@@ -23,10 +23,10 @@ Newest notes carry their date. The short version is on Scott's Robot session boa
 
 ## The Pi and the fleet program (owner: fleet chat, for the next fleet directive)
 
-- **Record every drive by itself** (29 Dec): the first errand drive of 28 Dec left no recording because Record is a button nobody pressed. Start a recording when enable goes on, end it when enable goes off; keep the size limits.
+- Done in Task 15 (29 Dec): every drive recorded by itself, the chips' stop lists saved at every attach, the node's own word on its wheel shown on the page.
+- Automatic recordings are never deleted by the program (107 GB free; five minutes is under 1 MB). Decide a keeping rule one day.
 
-- The Pi saves each chip's 16 kept stops every time a chip attaches (agreed with the node side, 28 Dec).
-- Show the node's "why I am not armed" line on the page at all times, not only when driving is allowed.
+
 - A voltage sensor for each pack on the Pi, so "rear pack low" shows before a drive (fleet Code's proposal, 28 Dec).
 - A line-by-line view of a recording for chat (tabled 27 Dec).
 - Page login: open decision. The page is on the home network only; it cannot move the robot without both switches.

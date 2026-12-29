@@ -91,7 +91,7 @@ def test_with_a_switch_off_nothing_is_asked(bench):
     assert fm.go(bench.bench) == 1 and bench.door.asked == [] and "chat may ask" in bench.bench.end
 
 
-@pytest.mark.parametrize("name", ["left", "right", "half"])
+@pytest.mark.parametrize("name", ["left", "right"])
 def test_a_set_of_turns_is_one_route_and_comes_round(bench, name):            # Task 15
     assert fm.go(bench.bench, name) == 0, bench.bench.end
     ms = bench.bench.route["moves"]

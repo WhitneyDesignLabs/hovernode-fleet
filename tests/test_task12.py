@@ -269,7 +269,7 @@ def test_the_files_in_the_repo_say_scotts_limits():
     assert c.limit == 0.5 and c.pivot == LIM.pivot_speed_turns_s == 0.66 and len(c.chips) == 5
 
 
-@pytest.mark.parametrize("change", [{"speed_turns_s": 0.6}, {"pivot_speed_turns_s": 0.7}, {"pivot_apart_m": 1}, {"pivot_stall_push_pct": 25}, {"done_near_m": 0.06}, {"distance_m": 2.1}, {"angle_deg": 181}, {"seconds": 31},
+@pytest.mark.parametrize("change", [{"speed_turns_s": 0.6}, {"pivot_speed_turns_s": 0.7}, {"pivot_times": 6}, {"pivot_times_least_m": 1}, {"pivot_stall_push_pct": 25}, {"done_near_m": 0.06}, {"distance_m": 2.1}, {"angle_deg": 181}, {"seconds": 31},
                                     {"seconds": True}, {"distance_m": "2"}, {"distance_m": None}, {"speed_turns_s": float("nan")},
                                     {"extra": 1}, {"quiet_after_attach_s": 5}, {"min_speed_turns_s": 0.05}])
 def test_a_limits_file_can_only_be_stricter(tmp_path, change):
@@ -617,7 +617,11 @@ def test_the_tools(monkeypatch, bot):
     monkeypatch.setattr(face, "fetch", fetch)
     assert face.move_straight(0.3, 0.2).startswith("NOT DONE: refused, nothing was sent")
     bot.moves.set_chat("skid4", True)
-    assert face.move_straight(2.5, 0.2).startswith("NOT DONE") and "limit of 2 m" in face.move_straight(2.5, 0.2)
+    n = len(asked)
+    for m, v in ((1.1, 0.2), (-1.1, 0.2), (0.5, 0.31)):                      # chat's own limit, in its face (Task 16)
+        assert face.move_straight(m, v).startswith("NOT DONE") and "at most 1 m at 0.3" in face.move_straight(m, v)
+        assert "at most 1 m at 0.3" in face.move_route([{"angle_deg": 90, "speed": 0.5}, {"distance_m": m, "speed": v}])
+    assert len(asked) == n                                                   # not even asked
     assert "started" in face.move_pivot(30, 0.2)
     bot.run(1)
     assert "RUNNING: move 1, chat asked pivot +30°" in face.move_status()

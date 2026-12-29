@@ -13,7 +13,7 @@ from .deadwheel import Rule, Watch
 from .drive import DriveConfig, DriveRefused, START_LIMIT_S, not_quiet
 from .moves import Geometry, Limits, Moves
 from .node import BRAKE_EVENTS, NodeLink, NodeState
-from .protocol import fault_text, own_stop_words
+from .protocol import RX_BAD, fault_text, own_stop_words
 from .recorder import DEAD_EVENT, RecordError, Recorder
 from .transport import SerialTransport, Transport, by_id_path
 
@@ -266,11 +266,12 @@ class Fleet:
 
     def auto_record(self, now: float):
         """Ten times a second: every drive is recorded by itself, whoever drives. It begins when enable goes on at any wheel of a machine
-        and ends AUTO_TAIL_S after it was last seen on, so that the wheels' coming to rest is in it. One file for one enable-on: a file that
+        and ends AUTO_TAIL_S after it was last seen on, so that the wheels' coming to rest is in it. A lost radio is enable off: the node goes on
+        saying the last it heard (a transmitter switched off with its switches on, 29 Dec 2026). One file for one enable-on: a file that
         reached its limits, or could not be started, is not followed by another before enable was off."""
         if self.recorder is None:
             return
-        on = {st.machine for st in list(self.nodes.values()) if st.machine and st.connected and st.en and st.mode == "ibus"}
+        on = {st.machine for st in list(self.nodes.values()) if st.machine and st.connected and st.en and st.mode == "ibus" and st.rx not in RX_BAD}
         for machine in on:
             if machine not in self.auto_seen:
                 try:
@@ -283,7 +284,8 @@ class Fleet:
             if machine not in on and now - seen > AUTO_TAIL_S:
                 del self.auto_seen[machine]
                 if self.recorder.view(machine, auto=True):
-                    self.recorder.stop(machine, "enable went off", auto=True)
+                    lost = any(st.machine == machine and st.rx in RX_BAD for st in list(self.nodes.values()))
+                    self.recorder.stop(machine, "the radio went off" if lost else "enable went off", auto=True)
 
     def _line(self, chip: str, text: str, now: float, wall: float, old: float):
         if self.recorder is not None:

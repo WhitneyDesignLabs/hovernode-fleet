@@ -88,7 +88,7 @@ def test_a_wheel_held_fast_ends_it_for_all_four_within_two_seconds(monkeypatch, 
     t0 = r.clk.t
     d, push, longest = watched(r)
     assert d["why"].startswith(f"{p} ") and r.clk.t - t0 < 5
-    most, apart = (LIM.pivot_stall_push_pct, LIM.pivot_apart_m) if kind == "pivot" else (LIM.stall_push_pct, LIM.apart_m)
+    most, apart = (LIM.pivot_stall_push_pct, 9) if kind == "pivot" else (LIM.stall_push_pct, LIM.apart_m)
     assert longest <= 2.2 and push[p] < most + 1.5 and d["spread_m"] < apart + 0.01
     assert r.st(p).dead                                                       # it may as well be its encoder
     t1 = r.clk.t

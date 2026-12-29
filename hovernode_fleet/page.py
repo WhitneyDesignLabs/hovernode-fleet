@@ -585,7 +585,9 @@ class MovesPanel:
             self._set("wheels", self.wheels, rt["why"] or rt["ask"])
         else:
             self._set("state", self.state, "Not moving")
-            self._set("wheels", self.wheels, "")
+            d = v["history"][0] if v["history"] else None
+            self._set("wheels", self.wheels, "" if d is None or d["why"] == "done" else
+                      f"THE LAST MOVE ENDED EARLY ({d['ask']}): {d['why']}. {did_words(d)}")
         ready = not on and v["refusal"] is None
         if self.last.get("ready") != ready:
             self.last["ready"] = ready

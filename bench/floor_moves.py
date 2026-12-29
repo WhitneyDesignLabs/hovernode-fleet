@@ -1,9 +1,10 @@
-"""Short moves ON THE FLOOR, one set for one start (Task 15; the five moves of 29 Dec 2026, Task 14). Runs ON THE PI beside the program.
+"""Short moves ON THE FLOOR, one set for one start (Tasks 15 and 16; the five moves of 29 Dec 2026, Task 14). Runs ON THE PI beside the program.
 
 Only on Scott's word, given for this start: 1 m clear all round, nobody on or near the robot, Scott's hand at the handover switch.
     python3 bench/floor_moves.py --set left --out ~/fleet-data/bench/<name>
     left, right   four quarter turns that way as one route: the robot should face where it faced at the start
-    half          two half turns to the left as one route: the same
+    half-left, half-right     one half turn that way: it should face the other way along the line
+    out, back     two metres forward; two metres back
     metre         a metre forward, a rest to look at the tape, and a metre back
     five          the five moves of 29 Dec
 It asks through the same door as chat, so every limit and check of the fleet program holds and Scott's switches decide. Unlike
@@ -23,9 +24,10 @@ spec.loader.exec_module(wur)
 
 TURN = 0.5             # turns/s: the middle of what Scott's own turns use
 MOVES = (("straight", 0.1, 0.2), ("pivot", 90, TURN), ("straight", 0.1, 0.2), ("pivot", 90, TURN), ("pivot", -90, TURN))
-ROUTES = {"left": [{"angle_deg": 90, "speed": TURN}] * 4, "right": [{"angle_deg": -90, "speed": TURN}] * 4,
-          "half": [{"angle_deg": 180, "speed": TURN}] * 2}
-SINGLES = {"five": (MOVES, 3.0), "metre": ((("straight", 1.0, 0.3), ("straight", -1.0, 0.3)), 8.0)}      # the moves, and the rest between two
+ROUTES = {"left": [{"angle_deg": 90, "speed": TURN}] * 4, "right": [{"angle_deg": -90, "speed": TURN}] * 4}
+SINGLES = {"five": (MOVES, 3.0), "metre": ((("straight", 1.0, 0.3), ("straight", -1.0, 0.3)), 8.0),
+           "out": ((("straight", 2.0, 0.3),), 0.0), "back": ((("straight", -2.0, 0.3),), 0.0),
+           "half-left": ((("pivot", 180, TURN),), 0.0), "half-right": ((("pivot", -180, TURN),), 0.0)}      # the moves, and the rest between two
 SETS = (*ROUTES, *SINGLES)
 
 
@@ -72,6 +74,7 @@ def go(run, name="five"):
                 if i:
                     look(run, rest)
                 run.one(*m)
+                run.say(turned(run.moves[-1]) + f", mean {run.moves[-1]['mean_m'] * 1000:+.1f} mm")
         run.end = f"finished: {name}, all done"
     except wur.End as e:
         run.end = f"ENDED EARLY: {e}"
