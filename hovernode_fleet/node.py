@@ -29,6 +29,9 @@ LATE_EVENT_S = 2.5        # a line that comes this late in the middle of a sessi
 RESTART_MARK_S = 30.0    # how long the "restarted" mark stays up after a restart
 READ_RETRY_S = 3.0       # ask again for what has not been answered
 SEND_GAP_S = 0.03        # at most one queued line this often (the node took bursts of 7 well; we do not need more)
+ASK_EVERY_S = 0.1        # the finer recording's status question: never more often (faster has not been tried on a node)
+ASK_REST_S = 5.0         # not asked again this long after the node did not know the question, or did not answer it for ASK_LOST_S
+ASK_LOST_S = 1.0
 REPLY_WAIT_S = 3.0       # a reply to a configure command is matched to it this long
 SYNC_QUIET_S = 0.3       # after an open, this long with no byte means the next byte starts a line
 DEAD_S = 10.0            # attached but no byte for this long: a dead link (Task 7: a port Linux still lists can
@@ -561,7 +564,7 @@ class NodeLink:
     def __init__(self, transport: Transport, state: NodeState, clock=time.monotonic, on_event=None,
                  configure: bool = False, dead_s: float = DEAD_S, drive_limit: float | None = None,
                  beats: dict | None = None, drive_seconds: float = START_LIMIT_S, drive_hold=None, on_line=None,
-                 on_settings=None):
+                 on_settings=None, asked=None, on_wheel=None):
         self.t = transport
         self.dead_s = dead_s
         self.matched = False            # a whole known line has arrived since the open: only then is anything sent
@@ -593,6 +596,10 @@ class NodeLink:
         self.drive_seconds = drive_seconds                # one Start drives this long at most
         self.drive_hold = drive_hold or (lambda since=None: None)    # the machine's own reason not to drive (the dead-encoder mark)
         self.on_line = on_line or (lambda chip, text, now, wall, old: None)    # every whole R, C and live L line (the recorder)
+        self.asked = asked or (lambda: False)             # whether the finer recording wants this wheel's status now
+        self.on_wheel = on_wheel or (lambda chip, pos, push, now: None)    # counts and push from every live R, L and status line
+        self.ask_at: float | None = None                  # when to ask next; None: not asking
+        self.ask_waits: float | None = None               # asked at, and no answer yet
         self.ages = LineAge()
         self.stored = [0, 0.0]           # the burst being read: how many old lines, the oldest one's age
         self.first_live = False
@@ -918,6 +925,12 @@ class NodeLink:
                 self.parser.iface = self.state.iface
         if p.kind in ("R", "C", "L"):
             self.on_line(self.state.chip, text, now, wall, 0.0)
+        if p.kind in ("R", "status"):
+            self.on_wheel(self.state.chip, int(p.fields["pos"]), float(p.fields["duty"]), now)
+        elif p.kind == "L":
+            self.on_wheel(self.state.chip, int(p.fields["p"]), abs(float(p.fields["u"])), now)
+        if p.kind == "status":
+            self.ask_waits = None
         reading = bool(self.need_reads)
         if p.kind == "id":
             if "id" in self.need_reads and self.state.iface in protocol.STOP_LIST_IFACES:
@@ -965,6 +978,8 @@ class NodeLink:
                     with self.lock:
                         self.state.attach_error, self.state.attach_tries = None, 0
                 if p.kind == "other" and (what := not_known(text)):
+                    if self.ask_at is not None:
+                        self.ask_at, self.ask_waits = now + ASK_REST_S, None     # it is not listening: another line would keep it so
                     self._unasked(what, p, now)
                 if p.kind == "boot":
                     self.ages.restarted()
@@ -1007,6 +1022,25 @@ class NodeLink:
                     cmd = self.queue.popleft()
             if cmd is not None:
                 self.send(cmd)
+            else:
+                self.ask_step(now)
+
+    def ask_step(self, now: float):
+        """The finer recording asks `s`, ten times a second at most, and only when nothing else is to be sent: never while the
+        Pi drives this wheel (its count lines come by themselves then) and never before the node's settings have been read."""
+        if not self.asked() or self.drive is not None or self.stop_asked is not None or self.need_reads or self.pending is not None:
+            self.ask_at = self.ask_waits = None
+            return
+        if self.ask_at is None:
+            self.ask_at = now
+        if self.ask_waits is not None and now - self.ask_waits >= ASK_LOST_S:
+            self.ask_at, self.ask_waits = now + ASK_REST_S, None
+        if now < self.ask_at:
+            return
+        self.t.write(build_line(protocol.STATUS_LINE, asking=True))
+        self.last_send_at = now
+        self.ask_waits = now if self.ask_waits is None else self.ask_waits
+        self.ask_at = max(self.ask_at + ASK_EVERY_S, now + ASK_EVERY_S / 2)      # on average not more often than ASK_EVERY_S
 
     # -------------------------------------------------------------- thread
     def start(self, open_first: bool = False):

@@ -411,6 +411,13 @@ class StandIn:
         if c.startswith("v ") and self.cfg["mode"] == "ibus":
             self._v(c)
             return
+        if c == "s":
+            self._emit(f"# status mode=pwm duty={self._duty():.1f} tgt=0.0 cap={self.cap():.1f} max=13.0 pos={int(self.pos)} dir=F out=pwm-ok "
+                       f"rst={self.rst} boot={self.boot} | loop=off cpr={self.cpr} kp=1.55 ki=23.80 kv=5.45 d0=0.78 kpp=6.00 vmax=0.50 pdz=1 "
+                       f"slew=400 ilim=0.00 kb=25.0 kbe=0.030 lgp=3.50 lgd=1500 lgw=60 | set=file v2 (save #{self.save_no}) | brake=off | "
+                       f"sg=10.0/0.20/500 | in={self.cfg['mode']} sim=0 wifi=off | flt={self.flt} stop={self.stop_code} stops={self.stops} "
+                       f"unlock={int(self.cfg['unlock'] == 'true')}")
+            return
         if c == "stops" and self.iface >= 7:
             self._stops_cmd()
             return

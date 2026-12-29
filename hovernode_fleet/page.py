@@ -691,15 +691,16 @@ class SonarPanel:
         s, v = self.fleet.sonar, self.fleet.sonar.view(now)
         mm = v["mm"] or (None,) * 6
 
-        def tile(x):
-            kind = " bad" if x == sonar.SILENT else "" if x else " none"
-            return f'<div class="tile{kind}">{sonar.mm_words(x)}</div>'
-        rows = "".join(f"<div>{side}</div>" + "".join(tile(mm[i]) for i in ix) for side, ix in sonar.OF_SIDE.items())
+        def tile(i):
+            x, near = mm[i], v["close"][i] and v["mm"] and mm[i] == sonar.NOTHING
+            kind = " bad" if x == sonar.SILENT or near else "" if x else " none"
+            return f'<div class="tile{kind}">{"too close" if near else sonar.mm_words(x)}</div>'
+        rows = "".join(f"<div>{side}</div>" + "".join(tile(i) for i in ix) for side, ix in sonar.OF_SIDE.items())
         quiet = "" if v["mm"] else (f"<div><b>No reading from the sensor board{': ' + html.escape(v['error']) if v['error'] else ''}</b></div>")
         o = self.fleet.all_moves.last_obstacle[self.machine]
         there = "".join(f"<div><b>In the way: {html.escape(obstacle_words(*o))}</b></div>" for o in self.fleet.all_moves.obstacles[self.machine].items())
         return ("<b>Distance sensors</b> " + ('<span class="fake">STAND-IN VALUES, no sensor is attached</span>' if s.standin else "") +
-                f'<div class="grid">{rows}</div>{quiet}{there}<div>{html.escape(sonar.rule_words(self.fleet.guard.stop_mm))}</div>'
+                f'<div class="grid">{rows}</div>{quiet}{there}<div>{html.escape(sonar.rule_words(self.fleet.guard.stop_mm, self.fleet.guard.decided))}</div>'
                 f'<div class="hn-small">{html.escape(sonar.last_words(o))}</div>')
 
     def update(self, now: float):

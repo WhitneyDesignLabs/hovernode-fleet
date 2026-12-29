@@ -23,6 +23,7 @@ braking = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(braking)
 
 RULE = ((0.3, 300.0), (0.5, 500.0))
+NO = {"source": None, "stop_mm": None, "stop_rule_on": False}
 
 
 # ============================================================================================================ three seconds
@@ -100,9 +101,9 @@ def test_readings_grow_old_and_a_silent_sensor_is_not_a_clear_way():
 
 
 # ================================================================================================================ its settings
-@pytest.mark.parametrize("d", [{"source": "stand-in"}, {"source": "/dev/ttyACM0", "stop_mm": None}, {"source": "COM11", "stop_mm": None}, {"source": 1, "stop_mm": None},
-                               {"source": None, "stop_mm": 300}, {"source": None, "stop_mm": {}}, {"source": None, "stop_mm": {"0.3": 10}},
-                               {"source": None, "stop_mm": {"0.3": 500, "0.5": 300}}, {"source": None, "stop_mm": None, "x": 1}, []])
+@pytest.mark.parametrize("d", [{"source": "stand-in"}, NO | {"source": "/dev/ttyACM0"}, NO | {"source": "COM11"}, NO | {"source": 1},
+                               NO | {"stop_mm": 300}, NO | {"stop_mm": {}}, NO | {"stop_mm": {"0.3": 10}}, NO | {"stop_mm": {"0.3": 500, "0.5": 300}},
+                               NO | {"x": 1}, NO | {"stop_rule_on": True}, NO | {"stop_rule_on": 1, "stop_mm": {"0.3": 300}}, []])
 def test_a_wrong_file_means_no_sensors(tmp_path, d):
     (tmp_path / "s.json").write_text(json.dumps(d))
     with pytest.raises(sonar.SonarConfigError):
@@ -110,9 +111,9 @@ def test_a_wrong_file_means_no_sensors(tmp_path, d):
 
 
 def test_the_rule_is_off_in_the_repo_and_never_on_with_stand_in_values_and_real_wheels(monkeypatch, tmp_path):
-    assert sonar.load_config(ROOT / "config" / "sonar.json") == sonar.Config("stand-in", ())
+    assert sonar.load_config(ROOT / "config" / "sonar.json") == sonar.Config("stand-in", ((0.3, 300.0), (0.5, 400.0)), False)
     r = Robot(monkeypatch, tmp_path, iface=10)
-    (tmp_path / "s.json").write_text(json.dumps({"source": "stand-in", "stop_mm": {"0.5": 500, "0.3": 300}}))
+    (tmp_path / "s.json").write_text(json.dumps({"source": "stand-in", "stop_rule_on": True, "stop_mm": {"0.5": 500, "0.3": 300}}))
     monkeypatch.setattr(sonar.Reader, "start", lambda self: None)
     for real, rule in ((True, ()), (False, RULE)):
         assert attach_sonar(r.fleet, tmp_path / "s.json", real) is not None and r.fleet.guard.stop_mm == rule

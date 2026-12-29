@@ -35,6 +35,9 @@ CFG_READ_KEYS_V7 = ("cap", "kp", "ki", "kv", "d0", "sgp", "sgv", "sgd")
 # anything that can refuse, stop or change the drive; it does not feed the watchdog; stopListCmd only prints.
 STOPS_LINE = "stops"
 READ_LINES = frozenset({"id", STOPS_LINE} | {f"cfg get {k}" for k in CFG_READ_KEYS + CFG_READ_KEYS_V7})
+# `s` prints one status line and changes nothing; since version 2 it does not feed the watchdog. It is not among the reads above: only the
+# finer recording asks it, at most ten times a second, which the node side has tried; faster never (NODE-INTERFACE.md, section 8).
+STATUS_LINE = "s"
 ALLOWED_LINES = READ_LINES        # the reads; what a --read-only program can send
 
 # Configure (off with --read-only): Identify, the three text settings, mode serial or ibus, and save (the page asks for
@@ -93,12 +96,13 @@ def v_line(wire_tps: float) -> str:
     return f"v {x if x else 0.0:.3f}"         # never "-0.000"
 
 
-def build_line(cmd: str, configure: bool = False, drive_limit: float | None = None) -> OutLine:
+def build_line(cmd: str, configure: bool = False, drive_limit: float | None = None, asking: bool = False) -> OutLine:
     """The one place that builds outgoing lines: checks `cmd` against the closed list, ends it with one LF.
 
     configure=False: the reads only. configure=True adds identify, cfg set name|machine|position <text>, cfg set mode
     serial|ibus, cfg save.
     drive_limit (turns/s): adds `x` and `v <number>` with three decimals and a magnitude of at most the limit.
+    asking: adds the status question `s`, for the finer recording (NodeLink.ask_step) and nothing else.
     """
     if not isinstance(cmd, str):
         raise RefusedLine(f"not text: {cmd!r}")
@@ -106,7 +110,7 @@ def build_line(cmd: str, configure: bool = False, drive_limit: float | None = No
         raise RefusedLine("an empty line is a stop on a node: never sent")
     if "\n" in cmd or "\r" in cmd:
         raise RefusedLine("one line only")
-    ok = cmd in READ_LINES
+    ok = cmd in READ_LINES or (asking and cmd == STATUS_LINE)
     if not ok and configure:
         if cmd in CONFIGURE_FIXED:
             ok = True

@@ -7,6 +7,10 @@ The Pi only listens: nothing here sends anything. One file per recording, one JS
                                         came in a burst after its port was opened. History: `m` is not when it was so
   {"k": "machine", "m": ..., "w": ..., "e": "move 3: chat asked ..."}   the machine's own events (Task 12)
   {"m": ..., "w": ..., "n": "LF", "e": "stop: ..."}              an event (stops, marks, attached, detached ...)
+  {"k": "row", "m": ..., "w": ..., "p": [LF, RF, LR, RR], "a": [...], "u": [...], "c": [8 channels], "s": [6]}   the finer recording
+                                        (Task 18, off unless config/recording.json says so): `p` each wheel's counts as the node says them (wire
+                                        sign), `a` how old each count is in ms, `u` its push in %, `c` the transmitter's first eight channels in us,
+                                        `s` the six distances in mm (0 nothing, -1 no answer). null where there is none
   {"k": "node", ...}                    a node that joined, or was read again, while recording
   {"k": "end", ...}                     why it ended, and a summary
 `m` is the Pi's monotonic clock and `w` its wall clock, both in seconds, when the line was read from the port. Line the
@@ -43,6 +47,18 @@ QUEUE_MAX = 50_000
 NAME_OK = re.compile(r"[A-Za-z0-9_-]{1,80}\.jsonl")
 DEAD_EVENT = "WHEEL CHECK: "          # how the dead-encoder mark's event starts (fleet.py)
 HANG_EVENT = "HANG "
+
+
+def load_rows(path: str | Path) -> float:
+    """Rows a second of the finer recording from config/recording.json; 0: off, and off too for anything that is not exactly right."""
+    try:
+        v = json.loads(Path(path).read_text(encoding="utf-8"))["rows_a_second"]
+        good = v is None or not isinstance(v, bool) and isinstance(v, (int, float)) and 1 <= v <= 10
+    except (OSError, ValueError, KeyError, TypeError) as e:
+        v, good = e, False
+    if not good:
+        log.error("NO FINER RECORDING: %s must have rows_a_second, null or 1 to 10: %s", path, v)
+    return float(v) if good and v else 0.0
 
 
 class RecordError(RuntimeError):
@@ -311,6 +327,13 @@ class Recorder:
         """An event of the machine itself: a move asked for, refused, started, ended."""
         for a in self._of(machine):
             a.put({"k": "machine", "m": round(self.clock(), 4), "w": round(wall, 3), "e": text})
+
+    def wanted(self, machine: str) -> bool:
+        return bool(self._of(machine))
+
+    def row(self, machine: str, d: dict, now: float, wall: float):
+        for a in self._of(machine):
+            a.put({"k": "row", "m": round(now, 4), "w": round(wall, 3), **d})
 
     def node(self, st):
         for a in self._of(st.machine or ""):

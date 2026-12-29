@@ -20,6 +20,8 @@ from .transport import SerialTransport, Transport, by_id_path
 log = logging.getLogger("hovernode_fleet")
 
 NODE_VID, NODE_PID = 0x303A, 0x1001   # Espressif's own USB serial; the same on every node
+ROW_WHEELS = ("LF", "RF", "LR", "RR")   # the order of the four numbers in a row of the finer recording
+ROW_OLD_S = 3.0                        # a count older than this (a wheel at rest reports every 2 s) is not put in a row
 WATCH_EVERY_S = 0.1                    # the dead-encoder cross-check looks this often
 AUTO_TAIL_S = 3.0        # a recording that started by itself goes on this long after enable was last seen on
 CLOCK_STEP_S = 2.0                     # the wall clock moved this much against the monotonic one: it was set
@@ -91,6 +93,8 @@ class Fleet:
         self.all_moves = Moves(self, move_limits, geometries) if self.drive_config and move_limits and geometries else None
         self.sonar = self.guard = None             # the distance sensors and their watch (sonar.py), set by the program
         self.watch = Watch(rule)                   # the dead-encoder cross-check (deadwheel.py)
+        self.rows_hz = 0.0                         # rows a second of the finer recording (recorder.load_rows), set by the program; 0: off
+        self.wheel_now: dict[str, tuple] = {}      # chip -> (counts, push %, when), from its newest live line
         self.auto_seen: dict[str, float] = {}      # machine -> when its enable was last seen on (auto_record)
         self.recorder = recorder                   # None: no folder to record into
         if recorder is not None:
@@ -296,6 +300,35 @@ class Fleet:
         if self.recorder is not None:
             self.recorder.line(self.nodes[chip], text, now, wall, old)
 
+    # ------------------------------------------------------------------ the finer recording (Task 18)
+    def _rows_wanted(self, machine: str | None) -> bool:
+        return self.rows_hz > 0 and self.recorder is not None and bool(machine) and self.recorder.wanted(machine)
+
+    def _wheel(self, chip: str, pos: int, push: float, now: float):
+        self.wheel_now[chip] = (pos, push, now)
+
+    def row_once(self, now: float, wall: float):
+        """One row for each machine that is being recorded: what is known of its wheels, the sticks and the distances at this moment."""
+        for machine in {st.machine for st in list(self.nodes.values()) if st.machine}:
+            if not self._rows_wanted(machine):
+                continue
+            sts = {st.position: st for st in list(self.nodes.values()) if st.machine == machine and st.connected}
+            got = [self.wheel_now.get(sts[p].chip) if p in sts else None for p in ROW_WHEELS]
+            got = [g if g is not None and now - g[2] <= ROW_OLD_S else None for g in got]
+            heard = max((st for st in sts.values() if st.c_fresh(now) and st.ch), key=lambda st: st.c_at, default=None)
+            v = self.sonar.view(now)["mm"] if self.sonar is not None and not self.sonar.standin else None     # made-up distances are not data
+            self.recorder.row(machine, {"p": [g and g[0] for g in got], "a": [g and round((now - g[2]) * 1000) for g in got],
+                                        "u": [g and g[1] for g in got], "c": heard and heard.ch[:8], "s": v}, now, wall)
+
+    def _rows(self):
+        due = time.monotonic()
+        while not self._stop.wait(max(0.0, due - time.monotonic())):
+            due = max(due + 1 / self.rows_hz, time.monotonic())
+            try:
+                self.row_once(self.clock(), time.time())
+            except Exception:  # noqa: BLE001  (a recording must never take anything else down)
+                log.exception("a row of the recording failed this once")
+
     def _settings(self, chip: str):
         if self.recorder is not None:
             self.recorder.node(self.nodes[chip])
@@ -406,7 +439,8 @@ class Fleet:
         link = NodeLink(f.make_transport(), st, clock=self.clock, on_event=self.event,
                         configure=not self.read_only, drive_limit=self.drive_limit(chip), beats=self.beats,
                         drive_seconds=self.drive_config.seconds if self.drive_config else START_LIMIT_S,
-                        drive_hold=lambda since=None: self.machine_hold(chip, since), on_line=self._line, on_settings=self._settings, **kw)
+                        drive_hold=lambda since=None: self.machine_hold(chip, since), on_line=self._line, on_settings=self._settings,
+                        asked=lambda: self._rows_wanted(st.machine), on_wheel=self._wheel, **kw)
         self.links[chip] = link
         link.set_drive_limit(self.drive_limit(chip))      # again: drive mode may have been switched since the lines above
         link.start(open_first=True)
@@ -446,6 +480,8 @@ class Fleet:
         self.thread.start()
         self.watcher = threading.Thread(target=self._watch, name="fleet-watch", daemon=True)
         self.watcher.start()
+        if self.rows_hz > 0 and self.recorder is not None:
+            threading.Thread(target=self._rows, name="fleet-rows", daemon=True).start()
 
     def clock_once(self):
         """The Pi has no clock of its own: it starts with the time of its last shut-down and is set over the network later. An event

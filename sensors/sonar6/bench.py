@@ -1,6 +1,7 @@
 """The sensor board on this PC's USB: put its program on, and watch what it reads. Not for the robot's Pi.
     python sensors/sonar6/bench.py flash        compiles sonar6.ino and writes it to the one spare chip that is plugged in
     python sensors/sonar6/bench.py look [seconds]      the six distances, live; at the end how often each sensor answered
+    python sensors/sonar6/bench.py measure [seconds]   front left only: mean, middle, lowest, highest, spread, how many were 0 or -1
 It refuses a chip that belongs to a wheel (config/drive.json), a chip that talks like a node, and more than one chip at once.
 The board must not be on the Pi's 5 V pin while it is on USB.
 """
@@ -46,10 +47,17 @@ def opened(port):
 
 
 def talks_like_a_node(port, seconds=3.0):
-    with opened(port) as s:
-        t_end, text = time.monotonic() + seconds, ""
-        while time.monotonic() < t_end:
-            text += s.read(4096).decode("ascii", "replace")
+    """Listens only. A blank chip restarts every second or two and drops off USB each time: so the port is opened again, not given up."""
+    t_end, text = time.monotonic() + seconds, ""
+    while time.monotonic() < t_end:
+        try:
+            with opened(port) as s:
+                while time.monotonic() < t_end:
+                    text += s.read(4096).decode("ascii", "replace")
+        except (serial.SerialException, OSError):
+            time.sleep(0.05)
+    if "invalid header: 0xffffffff" in text:
+        print("it is blank: no program on it yet")
     return any(w in text for w in NODE_WORDS)
 
 
@@ -96,10 +104,30 @@ def look(seconds):
         print(f"  {name}: " + ", ".join(f"{k} {v}" for k, v in c.most_common()))
 
 
+def measure(seconds, which=0):
+    got, chip = [], the_chip()
+    with opened(chip.device) as s:
+        s.reset_input_buffer()
+        t_end, buf = time.monotonic() + seconds, b""
+        while time.monotonic() < t_end:
+            buf += s.read(s.in_waiting or 1)
+            *whole, buf = buf.split(b"\n")
+            got += [r[1][which] for r in (parse_line(w.decode("ascii", "replace").strip()) for w in whole) if r]
+    real = sorted(v for v in got if v > 0)
+    print(f"{NAMES[which]}, {seconds:g} s: {len(got)} readings, {got.count(0)} times nothing, {got.count(-1)} times no answer")
+    if real:
+        mean = sum(real) / len(real)
+        near = sum(abs(v - real[len(real) // 2]) <= 20 for v in real)
+        print(f"  mean {mean:.0f} mm, middle {real[len(real) // 2]}, lowest {real[0]}, highest {real[-1]}; {near} of {len(real)} within 2 cm of the middle")
+    print("  " + " ".join(map(str, got)))
+
+
 if __name__ == "__main__":
     if sys.argv[1:2] == ["flash"]:
         flash()
     elif sys.argv[1:2] == ["look"]:
         look(float(sys.argv[2]) if len(sys.argv) > 2 else 60)
+    elif sys.argv[1:2] == ["measure"]:
+        measure(float(sys.argv[2]) if len(sys.argv) > 2 else 5)
     else:
         raise SystemExit(__doc__)

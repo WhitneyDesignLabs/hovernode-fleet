@@ -38,7 +38,8 @@ def main():
                   move_limits=load_limits(ROOT / "config" / "moves.json"),
                   geometries={"skid4": load_geometry(ROOT / "machines" / "skid4.json")}, drive_on=False)
     fleet.sonar = sonar.Sonar(standin=True)
-    fleet.guard = sonar.Guard(fleet.sonar, fleet.all_moves, "skid4", ((0.3, 300.0), (0.5, 500.0)) if "rule" in sys.argv else ())
+    fleet.guard = sonar.Guard(fleet.sonar, fleet.all_moves, "skid4", ((0.3, 300.0), (0.5, 400.0)) if "rule" in sys.argv else (),
+                              ((0.3, 300.0), (0.5, 400.0)))
     reader = sonar.Reader(fleet.sonar, sonar.STANDIN)
     reader.start()
     fleet.start()

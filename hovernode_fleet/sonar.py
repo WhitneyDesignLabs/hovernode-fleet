@@ -6,8 +6,12 @@ The board (sensors/sonar6/sonar6.ino) sends one line a cycle, about 9 a second:
 Millimetres; 0: the sensor heard nothing; -1: the sensor does not answer. It is no node: nothing here speaks the node's protocol, and
 nothing is ever sent to the board.
 
-THE STOP RULE IS OFF as long as config/sonar.json says "stop_mm": null: the readings are shown and end nothing. With stand-in values and
+THE STOP RULE IS OFF unless config/sonar.json says "stop_rule_on": true: the readings are shown and end nothing. With stand-in values and
 real wheels it cannot be turned on at all (__main__.py).
+
+TOO CLOSE LOOKS LIKE NOTHING (measured 29 Dec 2026, Task 18): a book moved up to the sensor was read rightly down to about 2 cm and then as
+"nothing there", the same as an open room. So a sensor that saw something near and then nothing is taken as "too close", an obstacle,
+until it sees something further off again.
 """
 from __future__ import annotations
 
@@ -28,6 +32,10 @@ OF_SIDE = {"front": (0, 1, 2), "rear": (3, 4, 5)}
 NOTHING, SILENT = 0, -1
 MOST_MM = 5000            # a larger number is not one of this board's
 STALE_S = 0.5             # no line for this long (about five cycles): the readings are no longer true
+NEAR_MM = 150             # something nearer than this that then shows as nothing has come too close to be seen
+NEAR_TWICE = 2            # ... if it was near in this many readings one after another: a single odd one is not a thing
+AWAY_TIMES, AWAY_MM = 3, 100    # gone again: this many readings one after another that are further off and agree to this much
+TOO_CLOSE_MM = 20         # what a sensor that is too close to something counts as
 CLEAR_MM = 50             # an obstacle is gone when it is this much further away than what it was stopped for
 WHO = "the distance sensors"
 STANDIN = "stand-in"
@@ -42,7 +50,8 @@ class SonarConfigError(ValueError):
 @dataclass(frozen=True)
 class Config:
     source: str | None = None                 # STANDIN, one of PORTS, or None: no panel
-    stop_mm: tuple = ()                       # ((speed in turns/s, mm), ...) by rising speed. Empty: the rule is off
+    stop_mm: tuple = ()                       # ((speed in turns/s, mm), ...) by rising speed: what was decided
+    on: bool = False                          # whether it is used
 
 
 def load_config(path: str | Path) -> Config:
@@ -51,9 +60,11 @@ def load_config(path: str | Path) -> Config:
         d = json.loads(Path(path).read_text(encoding="utf-8"))
     except (OSError, ValueError) as e:
         raise SonarConfigError(f"{path}: {e}") from e
-    if not isinstance(d, dict) or {k for k in d if not k.startswith("_")} != {"source", "stop_mm"}:
-        raise SonarConfigError(f"{path}: it must have source and stop_mm, and nothing else")
-    src, rule = d["source"], d["stop_mm"]
+    if not isinstance(d, dict) or {k for k in d if not k.startswith("_")} != {"source", "stop_mm", "stop_rule_on"}:
+        raise SonarConfigError(f"{path}: it must have source, stop_mm and stop_rule_on, and nothing else")
+    src, rule, on = d["source"], d["stop_mm"], d["stop_rule_on"]
+    if not isinstance(on, bool) or on and rule is None:
+        raise SonarConfigError(f"{path}: stop_rule_on must be true or false, and true only with distances in stop_mm")
     if src is not None and src != STANDIN and src not in PORTS:
         raise SonarConfigError(f"{path}: source must be null, \"{STANDIN}\" or one of {', '.join(PORTS)}")
     if rule is None:
@@ -65,7 +76,7 @@ def load_config(path: str | Path) -> Config:
         good = False
     if not good:
         raise SonarConfigError(f"{path}: stop_mm must be null, or distances of 50 to 2000 mm by speed in turns/s, not shorter for a higher speed")
-    return Config(src, rows)
+    return Config(src, rows, on)
 
 
 def checksum(text: str) -> str:
@@ -107,6 +118,8 @@ class Sonar:
         self.at: float | None = None
         self.count: int | None = None
         self.lines = self.bad = self.missed = self.starts = 0
+        self.last = [[] for _ in NAMES]       # the last distances of each sensor, "nothing" left out
+        self.close = [False] * len(NAMES)     # too close to something to see it
         self.error = ""                       # why the port is not being read
         self.on_reading = lambda now: None    # the guard
 
@@ -124,7 +137,21 @@ class Sonar:
         elif self.count is not None:
             self.missed += n - self.count - 1
         self.count, self.mm, self.at, self.lines = n, mm, now, self.lines + 1
+        for i, v in enumerate(mm):
+            self._closeness(i, v)
         self.on_reading(now)
+
+    def _closeness(self, i: int, v: int):
+        last = self.last[i]
+        if v > 0:
+            self.last[i] = last = [*last, v][-AWAY_TIMES:]
+            if self.close[i] and len(last) == AWAY_TIMES and min(last) >= NEAR_MM and max(last) - min(last) <= AWAY_MM:
+                self.close[i] = False
+        elif v == NOTHING:
+            if len(last) >= NEAR_TWICE and max(last[-NEAR_TWICE:]) < NEAR_MM:
+                self.close[i] = True
+            if self.close[i]:
+                self.last[i] = []             # stray echoes with nothing between them do not add up to "gone"
 
     def fresh(self, now: float) -> bool:
         return self.at is not None and now - self.at <= STALE_S
@@ -135,11 +162,12 @@ class Sonar:
         if not self.fresh(now):
             return False, None
         vs = [self.mm[i] for i in OF_SIDE[side]]
-        seen = [v for v in vs if v > 0]
+        seen = [TOO_CLOSE_MM if self.close[i] and not 0 < self.mm[i] < NEAR_MM else self.mm[i]
+                for i in OF_SIDE[side] if self.mm[i] > 0 or self.close[i]]
         return SILENT not in vs, min(seen) if seen else None
 
     def view(self, now: float) -> dict:
-        return {"mm": self.mm if self.fresh(now) else None, "standin": self.standin, "age": None if self.at is None else now - self.at,
+        return {"mm": self.mm if self.fresh(now) else None, "close": list(self.close), "standin": self.standin, "age": None if self.at is None else now - self.at,
                 "lines": self.lines, "bad": self.bad, "missed": self.missed, "starts": self.starts, "error": self.error}
 
 
@@ -147,8 +175,8 @@ class Guard:
     """Turns readings into the obstacle stop: a straight move is ended when the side it goes to sees something nearer than the distance for
     its speed, or cannot be trusted. Looked at with every line and ten times a second. With no distances set it does nothing."""
 
-    def __init__(self, sonar: Sonar, moves, machine: str, stop_mm: tuple):
-        self.sonar, self.moves, self.machine, self.stop_mm = sonar, moves, machine, stop_mm
+    def __init__(self, sonar: Sonar, moves, machine: str, stop_mm: tuple, decided: tuple = ()):
+        self.sonar, self.moves, self.machine, self.stop_mm, self.decided = sonar, moves, machine, stop_mm, decided
         self.held: dict[str, float | None] = {}        # side -> the distance it must be further than, to be clear again
         self.lock = threading.Lock()
         if stop_mm:
@@ -241,10 +269,13 @@ class Reader:
                 buf = buf[-200:]                  # no line is that long: noise
 
 
-def rule_words(stop_mm: tuple) -> str:
+def rule_words(stop_mm: tuple, decided: tuple = ()) -> str:
+    """stop_mm: the rule in use, empty when it is off. decided: what the settings hold for the day it is turned on."""
+    def at(rule):
+        return ", ".join(f"{mm / 10:.0f} cm up to {v:g} turns/s" for v, mm in rule)
     if not stop_mm:
-        return "The stop rule is OFF: nothing ends a move on these readings."
-    return "The stop rule is ON: a straight move is ended at " + ", ".join(f"{mm / 10:.0f} cm up to {v:g} turns/s" for v, mm in stop_mm) + "."
+        return "The stop rule is OFF: nothing ends a move on these readings." + (f" Decided for later: straight moves end at {at(decided)}; turns will NOT be watched." if decided else "")
+    return f"The stop rule is ON: a straight move is ended at {at(stop_mm)}. Turns are NOT watched: the robot can swing into something."
 
 
 def last_words(o: dict | None) -> str:

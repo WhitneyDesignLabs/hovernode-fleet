@@ -4,8 +4,11 @@ Six HC-SR04P on an ESP32-S3 SuperMini, wired by `chassis/chassis-01-skid4-crate/
 reads them by itself and sends one text line a cycle. It takes no commands. It is no wheel node and speaks none of the nodes'
 protocol.
 
-**State, 29 Dec 2026: it compiles for the board and does the right thing against simulated sensors (`test/`). It has not run on a
-real chip yet, and no real sensor has been read.**
+**State, 29 Dec 2026: on its chip (MAC ending 2C:F0) and reading its first sensor, front left.** The RCWL-9610A board answers in trigger and
+echo mode as delivered, from 3.3 V: right to about 1 cm from 2 cm to 1 m (`handoff/task18_from_code.md`). Not yet tried: six at once,
+the TX pin into the Pi.
+
+**Nearer than about 2 cm it says "nothing", the same as an open room.** The Pi's side takes that as "too close" (`hovernode_fleet/sonar.py`).
 
 ## The line
 
@@ -37,5 +40,6 @@ The board on the PC's USB, **not** on the Pi's pins. From the repo's folder:
 
     .venv\Scripts\python sensors\sonar6\bench.py flash
     .venv\Scripts\python sensors\sonar6\bench.py look
+    .venv\Scripts\python sensors\sonar6\bench.py measure 20
 
 `flash` refuses a wheel's chip, a chip that talks like a node, and more than one chip.
