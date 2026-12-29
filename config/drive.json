@@ -1,6 +1,8 @@
 {
   "_note": "Which chips the fleet program may drive, how fast (turns/s), and for how long after one Start (seconds; the page counts down, and at 0 the program stops as it does for STOP). Used only in drive mode (the switch on the page, off at every start of the program). A chip not in the list cannot be sent a speed by any path. Task 9: S3-02 (EFFC). Task 12: the four skid4 chips LF, RF, LR, RR, which can only be driven together, as a bounded move (config/moves.json): a machine move needs all four here.",
   "limit_turns_s": 0.50,
+  "pivot_limit_turns_s": 0.66,
+  "_pivot_limit_turns_s": "In a pivot of the whole machine only (Task 15, chat's word of 29 Dec 2026): what Scott's own turns by radio use, his stick hard over in MIDDLE. One wheel driven alone keeps the limit above.",
   "start_limit_s": 30,
   "chips": ["D4:05:92:40:EF:FC",
             "D4:05:92:48:BD:30", "D4:05:92:4B:5C:74", "D4:05:92:41:96:54", "D4:05:92:40:13:CC"]

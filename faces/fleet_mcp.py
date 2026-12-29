@@ -63,7 +63,7 @@ INSTRUCTIONS = (
     "that wheel. If a HANG is marked, tell Scott to tell the node side. identify flashes one node's LED white for 10 s so "
     "Scott can see which board it "
     "is. ONLY move_straight, move_pivot AND move_route CAN MOVE THE ROBOT: one bounded move, or up to ten of them one after "
-    "another in at most 120 s, each up to 2 m, 180 degrees and 0.5 turns/s at the wheel, refused unless Scott has turned on 'Drive mode' and 'chat may ask' on the page and the "
+    "another in at most 120 s, each up to 2 m or 180 degrees, at up to 0.5 turns/s at the wheel (a pivot 0.2 to 0.66, and 0.5 is the speed that works), refused unless Scott has turned on 'Drive mode' and 'chat may ask' on the page and the "
     "transmitter's handover and enable switches are on. Ask for a move only when Scott has asked for that move in this "
     "conversation; say what you will ask before you do, never repeat a move or a route by yourself after it stopped, and call "
     "move_stop at once if Scott says stop or anything looks wrong. move_status says how a move ended. A pivot's angle "
@@ -228,9 +228,9 @@ def move_straight(distance_m: float, speed: float) -> str:
 @logged
 def move_pivot(angle_deg: float, speed: float) -> str:
     """MOVES THE ROBOT: turns it on the spot by one bounded angle, then it stops by itself. angle_deg: + is left
-    (anticlockwise from above), at most 180 either way. speed: turns/s at the wheel, above 0 and at most 0.5. The angle
-    is worked out from tyre travel; the tyres scrub, so the true heading is NOT measured and will differ: say so when
-    you report it. The same conditions, limits and stops as move_straight: "Drive mode", "chat may ask", enable and handover on,
+    (anticlockwise from above), at most 180 either way. speed: turns/s at the wheel, 0.2 to 0.66; use 0.5,
+    the speed Scott's own turns use (slower, the tyres stick). The angle is worked out from the travel of two wheels, with a
+    factor fitted to Scott's turns; the true heading is NOT measured and will differ: say so when you report it. The same conditions, limits and stops as move_straight: "Drive mode", "chat may ask", enable and handover on,
     and Scott's handover switch ends it at once. Call it only for a turn Scott has asked for."""
     return _text(fetch("/api/fleet/move/pivot", method="POST", query={"angle_deg": angle_deg, "speed": speed}))
 
@@ -238,8 +238,8 @@ def move_pivot(angle_deg: float, speed: float) -> str:
 @logged
 def move_route(moves: list[dict[str, float]]) -> str:
     """MOVES THE ROBOT: up to 10 bounded moves one after another, with a rest of 1 to 3 s between them. moves: a list, each
-    entry either {"distance_m": 0.5, "speed": 0.2} (straight, + is forward, at most 2.0) or {"angle_deg": 90, "speed": 0.2}
-    (pivot, + is left, at most 180), speed at most 0.5 turns/s. Every move is checked before the first one starts, and the
+    entry either {"distance_m": 0.5, "speed": 0.2} (straight, + is forward, at most 2.0) or {"angle_deg": 90, "speed": 0.5}
+    (pivot, + is left, at most 180), speed at most 0.5 turns/s, in a pivot 0.2 to 0.66 (use 0.5). Every move is checked before the first one starts, and the
     whole route may take at most 120 s; more is refused, not shortened. It ends at the first move that does not end done,
     and move_status says which. It sees no obstacle, and turning errors add up from move to move: no heading is measured.
     The same conditions and stops as move_straight: "Drive mode", "chat may ask", enable and handover on; Scott's handover switch

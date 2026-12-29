@@ -11,13 +11,14 @@ then `sudo systemctl enable --now hovernode-fleet` (the stand-ins: `sudo systemc
 Only one program may hold a node's port: stop the service (`sudo systemctl stop hovernode-fleet`) before a bench
 script opens a node, and start it again after.
 
-**Before any restart of the service or the Pi: enable off and handover off on the transmitter. The packs may be in.** The Pi of
+**Before any restart of the service or the Pi: enable off and handover off on the transmitter, nothing more. The packs stay in, also between tests (Scott, 29 Dec 2026).** With them in, the Pi
+draws on the front pack all the time; the foot of the page says how long it has been up on the packs. The Pi of
 skid4 runs from the front pack, so the power order is: in, front pack, then rear pack; out, "Shut the Pi down" on the page, then
 the rear pack, then the front pack. Still true for a chip that is plugged in, unplugged or flashed by hand: battery plugs out.
 
 Drive mode is off at every start of the program, also after a crash. The switch "Drive mode" at the top of the page turns it on,
 without a restart and without SSH, only while every attached wheel is at rest and the handover switch is seen off; it turns it
-off at any time, and that ends a running move. Which chips, and the limit: `config/drive.json`. The page has no login: whoever is on the
+off at any time, and that ends a running move. Which chips, and the limits: `config/drive.json`. The page has no login: whoever is on the
 home network can use the switch. (`deploy/drive-session.sh` is the old way, by a restart; it is not needed any more.)
 
 In drive mode a machine whose geometry is in `machines/*.json` has bounded moves (Task 12): a straight distance or a
@@ -28,6 +29,12 @@ on; this program never sends `clear`). Each move and its end is in the event rec
 another; it ends at the first that does not end done. `systemctl stop` ends a move with an `x` to every wheel. A program that
 is killed outright sends nothing (each node stops by its own 1 s rule), and systemd starts it again after 5 s with drive mode
 off; no move ever starts by itself.
+
+A straight move keeps its four wheels in step. A pivot does not (Task 15): all four are told one speed, as the radio does it, and how
+far the robot has turned is read from the wheels and with the track that `machines/*.json` names (`pivot_wheels`, `pivot_track_m`).
+
+Every drive is recorded by itself, by radio or by the Pi: from enable on to 3 s after enable off, in `recordings/` with a name that
+ends in `_auto`, with the limits of the Record button (2 h, 100 MB, not with less than 1 GB free). Nothing deletes old files.
 
 ## Wi-Fi beside Ethernet (Task 11)
 The Pi 3B does not notice when its Ethernet cable is pulled (seen with `dwc_otg.speed=1`; not tried without): the network

@@ -7,14 +7,16 @@
     "LR": [1, 0], "RR": [1, 1]
   },
   "geometry": {
-    "_note": "For the bounded moves (Task 12). A pivot of A radians needs A x track / 2 x scrub of travel at each tyre.",
+    "_note": "For the bounded moves (Task 12). A pivot of A radians needs A x pivot_track_m / 2 of travel, by the mean of pivot_wheels.",
     "left": ["LF", "LR"],
     "right": ["RF", "RR"],
     "tyre_circumference_m": 0.508,
     "_tyre_circumference_m": "Scott's measure, 20 Dec 2026: how far the machine goes in one wheel turn.",
     "track_m": 0.40,
     "_track_m": "Centre to centre of the tyres, left to right. Scott's measure, 27 Dec 2026: 40 cm.",
-    "scrub": 1.0,
-    "_scrub": "Travel really needed for a pivot / travel by plain geometry. Four fixed wheels must slide sideways to pivot, so on a real floor it is above 1. 1.0 is the start value; no heading has been measured."
+    "pivot_track_m": 0.545,
+    "_pivot_track_m": "The track the robot turns as if it had. Four fixed wheels must slide sideways to pivot, so each angle takes more travel than track_m says. From Scott's ten turns by radio of 29 Dec 2026 (recording skid4_2026-12-29_08-53-08): 428 mm for a quarter turn, both ways, scatter 3 %, and his eye for 90 degrees is good to about 5 degrees (6 %). Used only to turn an angle into wheel travel and back. Left out, it is track_m.",
+    "pivot_wheels": ["LF", "RR"],
+    "_pivot_wheels": "Whose travel says how far it has turned. LF and RR carry the load in a left turn (twice the push of the others) and slip least; LR and RF ran up to twice as far in the same turn. By these two all ten turns agree within 4 degrees; by all four within 12. Left out: all four."
   }
 }

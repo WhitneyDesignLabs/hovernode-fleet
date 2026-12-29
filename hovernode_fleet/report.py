@@ -88,7 +88,7 @@ def node_block(n: dict, wall: float) -> str:
              f"  speed {fmt(sp.get('machine'))} turns/s{' (avg of R)' if src == 'R' else ''}, "
              f"target {fmt(sp.get('target_machine'))} (machine sign: + is forward for the machine) · "
              f"duty {f['duty'][0]} · brake {f['brake'][0]}",
-             f"  radio: {f['radio'][0]} · drive: {f['drive'][0]} · fault: {f['fault'][0]}",
+             f"  radio: {f['radio'][0]} · drive: {f['drive'][0]} · the node says of its drive: {f['node says'][0]} · fault: {f['fault'][0]}",
              f"  last stop: {f['last stop'][0]} · boot {f['boot'][0]} · speed limit: {f['speed limit'][0]} · "
              f"frozen-radio stop: {f['frozen stop'][0]}",
              f"  {counters(n)}"]
@@ -186,7 +186,7 @@ def moves_text(v: dict) -> str:
     """One machine's moves (Moves.view), for the MCP face."""
     lim, run = v["limits"], v["running"]
     lines = [f"{v['machine']}: bounded moves. Limits: {lim.distance_m:g} m, {lim.angle_deg:g} degrees, "
-             f"{lim.speed_turns_s:g} turns/s at the wheel, {lim.seconds:g} s for a whole move; more is refused.",
+             f"{lim.speed_turns_s:g} turns/s at the wheel (a pivot {lim.least_speed('pivot'):g} to {lim.pivot_speed_turns_s:g}, best at 0.5), {lim.seconds:g} s for a whole move; more is refused.",
              f"A route: {lim.route_moves:g} moves and {lim.route_seconds:g} s at most, one after another.",
              f"Chat may ask: {'YES' if v['chat_may'] else 'no (Scott turns the switch on, on the page)'}"]
     lines += [f"FAULT: {t}" for t in v["faults"]]

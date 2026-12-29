@@ -190,6 +190,8 @@ class NodeState:
 
     # ------------------------------------------------------------------ derived values
     _last_ident: str = ""
+    stops_tell: bool = False                  # the next whole stop list goes into the event record: one at every attach
+    drive_says: tuple | None = None           # (wall time, text): the node's newest `# drive:` line, why it is armed or not
     _list_in: dict | None = None              # the stop list being read: its head and the items so far
     _list_whole: bool = False                 # the last stop list read came whole
 
@@ -325,6 +327,11 @@ class NodeState:
                 ev.append(f"in the chip's stop list: {stop_words(protocol.STOP_RESTART)} (code 23)")
         self.stop_list, self.stop_list_at = got["items"], wall
         self.stop_total, self.stop_start = got["total"], got["start"]
+        if self.stops_tell:                 # the chip's own memory of its stops, kept where a new start can not push it out (node reply 020)
+            self.stops_tell = False
+            ev.append(f"at this attach the chip's stop list says: {len(got['items'])} kept of {got['total']}, start {got['start']}, newest first" +
+                      "".join(f" | n={e['n']} boot={e['boot']} ms={e['ms']} code={e['code']} flt={e['flt']} duty={e['duty']} vt={e['vt']} v={e['v']} "
+                              f"mode={e['mode']} part={e['part']}" for e in got["items"]))
         return ev
 
     def commander(self) -> str:
@@ -364,6 +371,8 @@ class NodeState:
                 ev.append("setup mode off")
             if p.plain:
                 self.last_plain = (wall, p.plain)
+                if p.plain.startswith("# drive: "):
+                    self.drive_says = (wall, p.plain[9:].split(" | t=")[0])
             return False, ev
         if p.text is not None:
             self.recent.append((now, p.text))
@@ -720,8 +729,9 @@ class NodeLink:
                 return "the node's settings are being read again"
             return blocked(st, now, d.target or None)
 
-    def _drive_write(self, cmd: str, now: float):
-        line = build_line(cmd, drive_limit=self.drive_limit)
+    def _drive_write(self, cmd: str, now: float, top: float = 0.0):
+        """top: the highest speed of the move this wheel is part of. In a pivot it may be above the limit of one Start (config/drive.json)."""
+        line = build_line(cmd, drive_limit=None if self.drive_limit is None else max(self.drive_limit, top))
         self.t.write(line)
         self.sent.append((now, line.text))
         del self.sent[:-20000]
@@ -761,7 +771,7 @@ class NodeLink:
                         self.drive_limit, self.limit_ends = None, False
             elif d and (d.last_sent is None or now - d.last_sent >= SEND_EVERY_S or mv is not None and (
                     abs(d.target - d.sent_target) >= SEND_STEP or not d.target and d.sent_target)):
-                self._drive_write(v_line(d.wire), now)
+                self._drive_write(v_line(d.wire), now, mv.top if mv is not None and mv.kind == "pivot" else 0.0)
                 d.last_sent, d.sent_target = now, d.target
 
     def _drive_x(self, why: str, d: Drive | None, now: float):
@@ -811,7 +821,8 @@ class NodeLink:
             self.state.source = self.t.describe
             self.state.echo_open = echo
             self.state.r_at = self.state.c_at = None       # nothing from before this open counts as fresh
-            self.state.handover_check = True
+            self.state.handover_check = self.state.stops_tell = True
+            self.state.drive_says = None
         how = "" if echo is None else ("; echo was ON at the open, set off" if echo else "; echo already off")
         self.on_event(self.state.chip, f"attached ({self.t.describe}{how})")
 

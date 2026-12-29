@@ -43,10 +43,11 @@ class DriveConfig:
     chips: frozenset
     limit: float             # turns/s, magnitude
     seconds: float = START_LIMIT_S     # one Start drives this long at most
+    pivot: float | None = None         # turns/s in a pivot of a whole machine (Task 15); None: the same as `limit`
 
-    def limit_for(self, chip: str) -> float | None:
-        """The limit for this chip, or None: it may not be driven."""
-        return self.limit if chip.upper() in self.chips else None
+    def limit_for(self, chip: str, kind: str = "") -> float | None:
+        """The limit for this chip, or None: it may not be driven. kind "pivot": as one wheel of a machine's pivot."""
+        return None if chip.upper() not in self.chips else self.pivot if kind == "pivot" and self.pivot else self.limit
 
 
 def load_config(path: str | Path) -> DriveConfig:
@@ -63,9 +64,12 @@ def load_config(path: str | Path) -> DriveConfig:
     sec = d.get("start_limit_s", START_LIMIT_S)
     if isinstance(sec, bool) or not isinstance(sec, (int, float)) or not 1 <= sec <= START_LIMIT_MAX_S:
         raise DriveConfigError(f"{path}: start_limit_s must be 1 to {START_LIMIT_MAX_S:g} seconds")
+    piv = d.get("pivot_limit_turns_s", lim)
+    if isinstance(piv, bool) or not isinstance(piv, (int, float)) or not 0 < piv <= CONFIG_LIMIT_MAX:
+        raise DriveConfigError(f"{path}: pivot_limit_turns_s must be above 0 and at most {CONFIG_LIMIT_MAX:g}")
     if not isinstance(chips, list) or not all(isinstance(c, str) and re.fullmatch(CHIP, c.upper()) for c in chips):
         raise DriveConfigError(f"{path}: chips must be a list of whole chip ids (AA:BB:CC:DD:EE:FF)")
-    return DriveConfig(frozenset(c.upper() for c in chips), float(lim), float(sec))
+    return DriveConfig(frozenset(c.upper() for c in chips), float(lim), float(sec), float(piv))
 
 
 @dataclass

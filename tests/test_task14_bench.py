@@ -24,6 +24,8 @@ class Door:
     def call(self, method, path, body=None, timeout=3.0):
         u = urlsplit(path)
         q = {k: float(v[0]) for k, v in parse_qs(u.query).items()}
+        if body is not None:
+            return api.move_route(self.r.fleet, body["moves"])
         if method == "POST":
             self.asked.append((u.path.rsplit("/", 1)[1], *q.values()))
             return api.move(self.r.fleet, *self.asked[-1])
@@ -87,3 +89,21 @@ def test_a_stuck_wheel_ends_it_all(bench):
 def test_with_a_switch_off_nothing_is_asked(bench):
     bench.moves.chat_may["skid4"] = False
     assert fm.go(bench.bench) == 1 and bench.door.asked == [] and "chat may ask" in bench.bench.end
+
+
+@pytest.mark.parametrize("name", ["left", "right", "half"])
+def test_a_set_of_turns_is_one_route_and_comes_round(bench, name):            # Task 15
+    assert fm.go(bench.bench, name) == 0, bench.bench.end
+    ms = bench.bench.route["moves"]
+    assert len(ms) == len(fm.ROUTES[name]) and sum(m["angle_deg"] for m in ms) == pytest.approx(-360 if name == "right" else 360, abs=8)
+
+
+def test_the_metre_out_and_back(bench):
+    assert fm.go(bench.bench, "metre") == 0
+    assert bench.door.asked == [("straight", 1.0, 0.3), ("straight", -1.0, 0.3)]
+    assert abs(sum(m["mean_m"] for m in bench.bench.moves)) < 0.02
+
+
+def test_a_switch_off_in_a_route_of_turns_ends_it(bench):
+    bench.at = {bench.clk.t + 6: lambda: bench.tx(auto=False)}
+    assert fm.go(bench.bench, "left") == 1 and "ENDED EARLY" in bench.bench.end and len(bench.moves.history["skid4"]) < 4

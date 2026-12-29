@@ -11,7 +11,7 @@ from pathlib import Path
 
 log = logging.getLogger("hovernode_fleet")
 
-WARNING = "On the transmitter first: enable OFF and handover OFF. The packs stay in until the Pi is down."
+WARNING = "On the transmitter first: enable OFF and handover OFF. The packs stay in: between tests, over a restart, and until the Pi is down."
 STEPS = {"shut down": ("Shut the Pi down here and wait until its green light has stopped blinking.", "Then the REAR pack out.",
                        "Then the FRONT pack out: the Pi and the receiver run from it."),
          "restart": ("The packs stay in. The page comes back by itself in a minute or two, with drive mode off.",)}
@@ -23,6 +23,21 @@ MODEL = Path("/proc/device-tree/model")
 
 class PowerRefused(RuntimeError):
     pass
+
+
+def uptime_s(path: Path = Path("/proc/uptime")) -> float | None:
+    """How long the Pi has been up; None where that is not known."""
+    try:
+        return float(path.read_text(encoding="ascii").split()[0])
+    except (OSError, ValueError, IndexError):
+        return None
+
+
+def uptime_words(seconds: float) -> str:
+    """The packs stay in between tests (Scott, 29 Dec 2026), and the Pi draws on the front one all that time, driving or not."""
+    m = int(seconds // 60)
+    long = f"{m // 1440} d {m % 1440 // 60} h" if m >= 1440 else f"{m // 60} h {m % 60:02d} min" if m >= 60 else f"{m} min"
+    return f"The Pi has been up on the packs for {long}, and draws on the front pack all the time, driving or not"
 
 
 def on_a_pi(model: Path = MODEL) -> bool:

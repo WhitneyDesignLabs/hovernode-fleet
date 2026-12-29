@@ -153,9 +153,9 @@ class Run:
             raise End(bad)
         self.base = f["nodes"]
 
-    def a_route(self):
+    def a_route(self, moves=None):
         base = self.wait_ready(15)["nodes"]
-        r = self.rig.call("POST", "/api/fleet/move/route", {"moves": ROUTE})
+        r = self.rig.call("POST", "/api/fleet/move/route", {"moves": moves or ROUTE})
         if not r["ok"]:
             raise End(f"the route was not taken: {r['text']}")
         t_end = time.monotonic() + 130

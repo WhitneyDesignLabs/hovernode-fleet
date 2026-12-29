@@ -215,7 +215,7 @@ class DrivePanel:
 
 
 class NodeCard:
-    FACTS = ("mode", "commanding", "radio", "drive", "duty", "brake", "fault", "last stop", "boot", "speed limit",
+    FACTS = ("mode", "commanding", "radio", "drive", "node says", "duty", "brake", "fault", "last stop", "boot", "speed limit",
              "frozen stop")
 
     def __init__(self, chip: str, fleet: Fleet, page: str = ""):
@@ -444,7 +444,7 @@ class NodeCard:
 
         for k, (text, bad) in facts(n, wall).items():
             self._set(k, self.facts[k], text)
-            if k in ("radio", "fault"):
+            if k in ("radio", "fault", "node says"):
                 self._cls(k, self.facts[k], "hn-v" + (" bad" if bad else ""))
             elif k == "commanding":
                 self._cls(k, self.facts[k], "hn-v who")
@@ -467,6 +467,9 @@ class NodeCard:
         self._set("small", self.small, counters(n))
 
 
+USUAL = {"straight": 0.2, "pivot": 0.5}      # turns/s the page starts with. A pivot: about the middle of what Scott's own turns use
+
+
 class MovesPanel:
     """Bounded moves of one machine. It only asks, as chat does: every rule is in moves.py, which checks again."""
 
@@ -484,7 +487,7 @@ class MovesPanel:
                         with ui.row().classes("items-center gap-3"):
                             ui.label(kind.capitalize()).classes("font-bold w-16")
                             a = ui.number(label=what, value=value, min=-big, max=big, step=step).classes("w-44")
-                            v = ui.number(label="speed, turns/s", value=0.2, min=0, max=lim.speed_turns_s, step=0.05,
+                            v = ui.number(label="speed, turns/s", value=USUAL[kind], min=0, max=lim.top_speed(kind), step=0.05,
                                           format="%.2f").classes("w-32")
                             go = ui.button("Start", on_click=lambda kind=kind: self.start(kind)).props("no-caps color=green-8")
                         self.fields[kind] = (a, v)
@@ -494,7 +497,8 @@ class MovesPanel:
             self.wheels = ui.label("").classes("hn-small")
             self.why = ui.label("").classes("font-bold")
             ui.label(f"At most {lim.distance_m:g} m, {lim.angle_deg:g}°, {lim.speed_turns_s:g} turns/s at the wheel (about "
-                     f"{lim.speed_turns_s * fleet.all_moves.geometries[machine].circumference_m:.2f} m/s) and {lim.seconds:g} s for "
+                     f"{lim.speed_turns_s * fleet.all_moves.geometries[machine].circumference_m:.2f} m/s), in a pivot "
+                     f"{lim.least_speed('pivot'):g} to {lim.pivot_speed_turns_s:g} turns/s, and {lim.seconds:g} s for "
                      f"a whole move. More is refused. A pivot's angle is what the wheels say: the true heading is not "
                      f"measured.").classes("hn-small")
             ui.label("The transmitter always wins: handover switch off, or enable off, stops all four wheels.").classes("law")
@@ -528,7 +532,7 @@ class MovesPanel:
         with self.list, ui.row().classes("items-center gap-3") as line:
             k = ui.select({"straight": "Straight, m", "pivot": "Pivot, degrees"}, value=kind).classes("w-36")
             a = ui.number(label="how far", value=amount, step=0.1 if kind == "straight" else 5).classes("w-24")
-            v = ui.number(label="speed, turns/s", value=speed, min=0, max=self.moves.limits.speed_turns_s, step=0.05,
+            v = ui.number(label="speed, turns/s", value=speed, min=0, max=self.moves.limits.pivot_speed_turns_s, step=0.05,
                           format="%.2f").classes("w-28")
             row = (line, k, a, v)
             ui.button("Remove", on_click=lambda: self.drop_row(row)).props("no-caps flat dense")
@@ -536,6 +540,7 @@ class MovesPanel:
         def other_kind(e):                    # metres are no degrees: never keep the number
             a.set_value(0.5 if e.value == "straight" else 90)
             a.props(f"step={0.1 if e.value == 'straight' else 5}")
+            v.set_value(USUAL[e.value])
         k.on_value_change(other_kind)
         self.rows.append(row)
 
@@ -615,6 +620,7 @@ class RecPanel:
             with ui.row().classes("items-center gap-3"):
                 self.btn = ui.button("Record", on_click=self.press).props("no-caps color=red-9")
                 self.now = ui.label("").classes("font-bold")
+            self.auto = ui.label("").classes("hn-small")
             with ui.expansion("recordings").classes("w-full text-sm") as self.fold:
                 self.files = ui.html("", sanitize=False)
 
@@ -629,7 +635,13 @@ class RecPanel:
 
     def update(self):
         rec = self.fleet.recorder
-        v = rec.view(self.machine)
+        v, a = rec.view(self.machine), rec.view(self.machine, auto=True)
+        every = f"RECORDING THIS DRIVE BY ITSELF {hms(a['seconds'])} · {size_words(a['bytes'])}" if a else ""
+        if a and a["lost"]:
+            every += f" · {a['lost']} LINES LOST"
+        if self.last.get("auto") != every:
+            self.last["auto"] = every
+            self.auto.set_text(every or "Every drive is recorded by itself, from enable on to enable off (its file ends in _auto).")
         text = (f"RECORDING {hms(v['seconds'])} · {size_words(v['bytes'])}" +
                 (f" · {v['lost']} LINES LOST" if v["lost"] else "") if v else
                 f"Not recording. A recording stops by itself after {rec.limit_s / 3600:g} h or {rec.limit_bytes / 1e6:g} MB.")
@@ -649,7 +661,8 @@ class RecPanel:
                 e = html.escape(d["name"])
                 t = "-" if d.get("seconds") is None else hms(d["seconds"])
                 get = "running" if d["running"] else f"<a href='/api/fleet/recordings/{e}' download>download</a>"
-                note = "" if d["whole"] or d["running"] else "cut off (no end line)"
+                note = "by itself" if d["name"].endswith("_auto.jsonl") else ""
+                note += "" if d["whole"] or d["running"] else " cut off (no end line)"
                 size = "" if d["running"] else size_words(d["bytes"])
                 rows.append(f"<tr><td>{e}</td><td>{'' if d['running'] else t}</td><td>{size}</td><td>{get}</td>"
                             f"<td>{note}</td></tr>")
@@ -738,7 +751,7 @@ def drive_words(fleet: Fleet) -> str:
     if fleet.all_moves:
         lim = fleet.all_moves.limits
         return (f"BOUNDED MOVES ARE ON for {', '.join(fleet.all_moves.geometries)}: at most {lim.distance_m:g} m, {lim.angle_deg:g}°, "
-                f"{lim.speed_turns_s:g} turns/s, {lim.seconds:g} s. Brain drive list: {chips}")
+                f"{lim.speed_turns_s:g} turns/s ({lim.pivot_speed_turns_s:g} in a pivot), {lim.seconds:g} s. Brain drive list: {chips}")
     return f"BRAIN DRIVE IS ON for {chips}, limit {fleet.drive_config.limit:.2f} turns/s, {fleet.drive_config.seconds:g} s for one Start"
 
 
@@ -792,9 +805,10 @@ def build(fleet: Fleet, layouts: list[Layout], power=None):
                         "dense no-caps outline color=red-9")
                     ui.button("Restart the Pi…", on_click=lambda: power_ask("restart", power)).props(
                         "dense no-caps outline color=red-9")
+            up = ui.label("").classes("hn-small") if power is not None else None
             foot = ui.label("").classes("hn-foot")
         state = {"sig": None, "cards": {}, "tx": {}, "rec": {}, "moves": {}, "dead": {}, "t": time.monotonic(), "n": 0, "busy": 0.0, "worst": 0.0,
-                 "since": time.monotonic(), "foot": None}
+                 "since": time.monotonic(), "foot": None, "up": 0.0}
 
         def rebuild(nodes):
             placed, unplaced = place(nodes, layouts)
@@ -867,6 +881,10 @@ def build(fleet: Fleet, layouts: list[Layout], power=None):
             ft = (f"{browsers} browser{'s' if browsers != 1 else ''} connected · {len(nodes)} node"
                   f"{'s' if len(nodes) != 1 else ''} · interface versions {IFACE_WORDS} · "
                   f"{'read-only' if fleet.read_only else 'configure on'}")
+            if up is not None and now >= state["up"]:
+                state["up"] = now + 20
+                s = pipower.uptime_s()
+                up.set_text("" if s is None else pipower.uptime_words(s))
             if ft != state["foot"]:
                 state["foot"] = ft
                 foot.set_text(ft)

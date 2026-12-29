@@ -12,6 +12,9 @@ The Pi only listens: nothing here sends anything. One file per recording, one JS
 `m` is the Pi's monotonic clock and `w` its wall clock, both in seconds, when the line was read from the port. Line the
 wheels up on `m`, never on the lines' own ms= (request 004: the chips' clocks differ by about 50 ppm).
 
+Every drive is recorded by itself too (Task 15, Fleet.auto_record): from enable on to enable off, radio or Pi, in a file of its own whose name
+ends in _auto and whose header says "auto": true. The Record button works beside it: both files then get every line.
+
 A line handed over is only put in a queue: the links' threads never wait for the SD card (one of them may be driving).
 """
 from __future__ import annotations
@@ -130,8 +133,8 @@ class Active:
     """One running recording and its writer thread."""
 
     def __init__(self, path: Path, machine: str, states: list, commit: str, clock, limit_s: float, limit_bytes: int,
-                 on_end, free=None):
-        self.path, self.machine, self.clock = path, machine, clock
+                 on_end, free=None, auto: bool = False):
+        self.path, self.machine, self.clock, self.auto = path, machine, clock, auto
         self.limit_s, self.limit_bytes, self.on_end = limit_s, limit_bytes, on_end
         self.free = free or (lambda: shutil.disk_usage(path.parent).free)
         self.q: deque = deque()
@@ -145,7 +148,7 @@ class Active:
         self.wake = threading.Event()
         self.done = threading.Event()
         self.f = open(path, "x", encoding="utf-8", newline="\n")
-        self._write({"k": "header", "format": FORMAT, "machine": machine,
+        self._write({"k": "header", "format": FORMAT, "machine": machine, "auto": auto,
                      "started": time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(self.wall)),
                      "wall": round(self.wall, 3), "mono": round(self.started, 4), "program": commit,
                      "speaks": IFACE_WORDS, "limit_s": limit_s, "limit_bytes": limit_bytes,
@@ -237,80 +240,82 @@ class Recorder:
         self.folder, self.commit, self.clock = Path(folder), commit, clock
         self.limit_s, self.limit_bytes, self.free = limit_s, limit_bytes, free
         self.on_end = on_end or (lambda machine, text: None)
-        self.active: dict[str, Active] = {}
+        self.active: dict[str, Active] = {}     # machine -> the recording its button started
+        self.autos: dict[str, Active] = {}      # machine -> the one that started by itself
         self.lock = threading.Lock()
         self.cache: dict[str, tuple] = {}       # name -> ((size, mtime), facts)
         self.version = 0                        # goes up when the list of files changes
 
     # ---------------------------------------------------------------- start and stop (the page)
-    def start(self, machine: str, states: list) -> str:
+    def _of(self, machine: str) -> list:
+        return [a for d in (self.active, self.autos) if (a := d.get(machine)) is not None]
+
+    def start(self, machine: str, states: list, auto: bool = False) -> str:
         if not machine:
             raise RecordError("no machine named")
         states = [s for s in states if s.machine == machine]
         if not any(s.connected for s in states):
             raise RecordError(f"no node of {machine} is attached")
         with self.lock:
-            if machine in self.active:
+            running = self.autos if auto else self.active
+            if machine in running:
                 raise RecordError(f"{machine} is already being recorded")
             try:
                 self.folder.mkdir(parents=True, exist_ok=True)
                 room = (self.free or (lambda: shutil.disk_usage(self.folder).free))()
                 if room < FREE_MIN_BYTES:
                     raise RecordError(f"only {size_words(room)} free on the card")
-                base = f"{re.sub(r'[^A-Za-z0-9_-]', '_', machine)}_{time.strftime('%Y-%m-%d_%H-%M-%S')}"
+                base = f"{re.sub(r'[^A-Za-z0-9_-]', '_', machine)}_{time.strftime('%Y-%m-%d_%H-%M-%S')}{'_auto' if auto else ''}"
                 path = self.folder / f"{base}.jsonl"
                 a = Active(path, machine, states, self.commit, self.clock, self.limit_s, self.limit_bytes, self._ended,
-                           self.free)
+                           self.free, auto)
             except OSError as e:
                 raise RecordError(f"the file could not be made: {e}") from e
-            self.active[machine] = a
+            running[machine] = a
             self.version += 1
         return path.name
 
-    def stop(self, machine: str, why: str = "Stop on the page"):
-        a = self.active.get(machine)
+    def stop(self, machine: str, why: str = "Stop on the page", auto: bool = False):
+        a = (self.autos if auto else self.active).get(machine)
         if a is None:
             raise RecordError(f"{machine} is not being recorded")
         a.stop(why)
 
     def close(self, why: str = "the fleet program stopped"):
-        for a in list(self.active.values()):
+        for a in (*self.active.values(), *self.autos.values()):
             a.stop(why)
             a.done.wait(3)
 
     def _ended(self, a: Active):
         with self.lock:
-            if self.active.get(a.machine) is a:
-                del self.active[a.machine]
+            running = self.autos if a.auto else self.active
+            if running.get(a.machine) is a:
+                del running[a.machine]
             self.version += 1
         self.on_end(a.machine, f"recording {a.path.name} ended: {a.why} ({hms(self.clock() - a.started)}, "
                                f"{size_words(a.bytes)})")
 
     # ---------------------------------------------------------------- what the links and the fleet hand over
     def line(self, st, text: str, now: float, wall: float, old: float = 0.0):
-        a = self.active.get(st.machine or "")
-        if a is not None:
+        for a in self._of(st.machine or ""):
             a.put({"m": round(now, 4), "w": round(wall, 3), "n": a.label(st), "l": text} |
                   ({"old": round(old, 1)} if old else {}))
 
     def event(self, st, text: str, wall: float):
-        a = self.active.get(st.machine or "")
-        if a is not None:
+        for a in self._of(st.machine or ""):
             a.put({"m": round(self.clock(), 4), "w": round(wall, 3), "n": a.label(st), "e": text})
 
     def machine_event(self, machine: str, text: str, wall: float):
         """An event of the machine itself: a move asked for, refused, started, ended."""
-        a = self.active.get(machine)
-        if a is not None:
+        for a in self._of(machine):
             a.put({"k": "machine", "m": round(self.clock(), 4), "w": round(wall, 3), "e": text})
 
     def node(self, st):
-        a = self.active.get(st.machine or "")
-        if a is not None:
+        for a in self._of(st.machine or ""):
             a.put({"k": "node", "at": round(self.clock(), 4), **node_facts(st, a.label(st))})
 
-    def view(self, machine: str) -> dict | None:
-        a = self.active.get(machine)
+    def view(self, machine: str, auto: bool = False) -> dict | None:
+        a = (self.autos if auto else self.active).get(machine)
         return a.view() if a else None
 
     # ---------------------------------------------------------------- the files
@@ -324,13 +329,13 @@ class Recorder:
         return p
 
     def running(self, name: str) -> bool:
-        return any(a.path.name == name for a in self.active.values())
+        return any(a.path.name == name for a in (*self.active.values(), *self.autos.values()))
 
     def items(self) -> list[dict]:
         """Every recording, newest first: name, machine, started, seconds, bytes, running, whole (it has its end)."""
         if not self.folder.is_dir():
             return []
-        out, live = [], {a.path.name: a for a in list(self.active.values())}
+        out, live = [], {a.path.name: a for a in (*self.active.values(), *self.autos.values())}
         for p in self.folder.iterdir():
             if not NAME_OK.fullmatch(p.name):
                 continue

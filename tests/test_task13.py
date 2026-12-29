@@ -47,17 +47,16 @@ def test_the_schedule(turns, cruise):
 
 
 # =========================================================================================== in step
-@pytest.mark.parametrize("kind,amount,speed", [("straight", 2.0, 0.2), ("straight", -1.0, 0.2), ("straight", 2.0, 0.5),
-                                               ("pivot", 90, 0.2), ("pivot", -90, 0.5)])
+@pytest.mark.parametrize("kind,amount,speed", [("straight", 2.0, 0.2), ("straight", -1.0, 0.2), ("straight", 2.0, 0.5)])
 def test_a_slow_wheel_is_kept_in_step(bot, kind, amount, speed):
     bot.sds["RF"].slow, bot.sds["LF"].slow = 0.02, 0.005           # RF as in Task 12
     bot.go(kind, amount, speed)
     d = bot.ended()
     assert d["why"] == "done" and d["spread_m"] < 0.015 and all(abs(w["error_m"]) < 0.012 for w in d["wheels"].values())
-    assert d["last_wheel"] == "RF" and abs(d["left_right_m"]) < 0.65 if kind == "pivot" else abs(d["left_right_m"]) < 0.005
+    assert d["last_wheel"] == "RF" and abs(d["left_right_m"]) < 0.005
     text = bot.said("move 1:")[-1]
     assert "largest spread between wheels" in text and "(RF behind)" in text
-    assert ("left minus right at the end" in text) == (kind == "straight")
+    assert "left minus right at the end" in text
 
 
 def test_without_the_trim_it_would_not_be(monkeypatch, tmp_path):

@@ -31,7 +31,7 @@ def main():
                       script="idle", iface=10, settings={"ibus_auto": "6", "speed_max": "2", "ibus_range": "7"})
            for i, (p, s, f) in enumerate(WHEELS, 1)}
     found = [Found(s.chip, (lambda s=s: InProcessTransport(s)), standin=True) for s in sds.values()]
-    fleet = Fleet([lambda: found], drive=DriveConfig(frozenset(s.chip for s in sds.values()), 0.5),
+    fleet = Fleet([lambda: found], drive=DriveConfig(frozenset(s.chip for s in sds.values()), 0.5, pivot=0.66),
                   event_log=data / "events.jsonl", recorder=Recorder(data / "recordings", program_commit()),
                   move_limits=load_limits(ROOT / "config" / "moves.json"),
                   geometries={"skid4": load_geometry(ROOT / "machines" / "skid4.json")}, drive_on=False)

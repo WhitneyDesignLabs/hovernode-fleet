@@ -14,13 +14,14 @@ from .drive import DriveConfig, DriveRefused, START_LIMIT_S, not_quiet
 from .moves import Geometry, Limits, Moves
 from .node import BRAKE_EVENTS, NodeLink, NodeState
 from .protocol import fault_text, own_stop_words
-from .recorder import DEAD_EVENT, Recorder
+from .recorder import DEAD_EVENT, RecordError, Recorder
 from .transport import SerialTransport, Transport, by_id_path
 
 log = logging.getLogger("hovernode_fleet")
 
 NODE_VID, NODE_PID = 0x303A, 0x1001   # Espressif's own USB serial; the same on every node
 WATCH_EVERY_S = 0.1                    # the dead-encoder cross-check looks this often
+AUTO_TAIL_S = 3.0        # a recording that started by itself goes on this long after enable was last seen on
 CLOCK_STEP_S = 2.0                     # the wall clock moved this much against the monotonic one: it was set
 RETRY_MAX_S = 30.0                     # a chip that keeps failing to attach is tried at least this often
 
@@ -89,6 +90,7 @@ class Fleet:
         # bounded moves (moves.py): only with good limits and a machine whose geometry is known
         self.all_moves = Moves(self, move_limits, geometries) if self.drive_config and move_limits and geometries else None
         self.watch = Watch(rule)                   # the dead-encoder cross-check (deadwheel.py)
+        self.auto_seen: dict[str, float] = {}      # machine -> when its enable was last seen on (auto_record)
         self.recorder = recorder                   # None: no folder to record into
         if recorder is not None:
             recorder.on_end = self._machine_event
@@ -262,6 +264,27 @@ class Fleet:
             raise LookupError("this program was started with no folder for recordings")
         self.recorder.stop(machine)
 
+    def auto_record(self, now: float):
+        """Ten times a second: every drive is recorded by itself, whoever drives. It begins when enable goes on at any wheel of a machine
+        and ends AUTO_TAIL_S after it was last seen on, so that the wheels' coming to rest is in it. One file for one enable-on: a file that
+        reached its limits, or could not be started, is not followed by another before enable was off."""
+        if self.recorder is None:
+            return
+        on = {st.machine for st in list(self.nodes.values()) if st.machine and st.connected and st.en and st.mode == "ibus"}
+        for machine in on:
+            if machine not in self.auto_seen:
+                try:
+                    name = self.recorder.start(machine, list(self.nodes.values()), auto=True)
+                    self.machine_event(machine, f"recording {name} started by itself: enable is on")
+                except RecordError as e:
+                    self.machine_event(machine, f"THIS DRIVE IS NOT RECORDED by itself: {e}")
+            self.auto_seen[machine] = now
+        for machine, seen in list(self.auto_seen.items()):
+            if machine not in on and now - seen > AUTO_TAIL_S:
+                del self.auto_seen[machine]
+                if self.recorder.view(machine, auto=True):
+                    self.recorder.stop(machine, "enable went off", auto=True)
+
     def _line(self, chip: str, text: str, now: float, wall: float, old: float):
         if self.recorder is not None:
             self.recorder.line(self.nodes[chip], text, now, wall, old)
@@ -292,8 +315,8 @@ class Fleet:
         self._link(chip).save()
 
     # ------------------------------------------------------------------ brain drive (only in drive mode)
-    def drive_limit(self, chip: str) -> float | None:
-        return self.drive.limit_for(chip) if self.drive else None
+    def drive_limit(self, chip: str, kind: str = "") -> float | None:
+        return self.drive.limit_for(chip, kind) if self.drive else None
 
     def drive_start(self, chip: str, target: float, owner: str):
         """target: turns/s in the machine's sign; owner: the page. Raises DriveRefused, LookupError, PermissionError."""
@@ -428,6 +451,10 @@ class Fleet:
     def _watch(self):
         while not self._stop.wait(WATCH_EVERY_S):
             self.clock_once()
+            try:
+                self.auto_record(self.clock())
+            except Exception:  # noqa: BLE001  (a recording must never be the reason that a wheel is not watched)
+                log.exception("the recording by itself failed this once")
             try:
                 self.watch_once()
             except Exception:  # noqa: BLE001  (a warning must not die of one odd reading)

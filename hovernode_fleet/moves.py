@@ -13,7 +13,12 @@ is behind or ahead of the schedule. It never reverses.
 On the floor (Task 14). The four wheels are tied together through the ground, and in a pivot each must first build up push. So the
 schedule WAITS for the slowest wheel (`Move._advance`), and the wheels ahead of it slow down to the crawl; what ends the move is a wheel
 too far behind another wheel, or one that makes no way for stall_s, not a distance behind a clock. And the move is there when the MACHINE is:
-at the mean of the four wheels, then all four are told 0 at once. No wheel is driven on alone against three that stand.
+at the mean of the four wheels, then all four are told 0 at once. No wheel is driven on alone against three that stand. If the machine
+stands still within done_near_m of its target, that is the end too, and what is missing is said (Task 15).
+A pivot is different (Task 15): it is driven as Scott drives it by radio, and he turns well. All four wheels are told the SAME speed at
+every moment, a quick ramp, a steady speed, a quick end that never crawls; none is waited for or held back. While one wheel stands, the
+other three go on turning the machine, which is what breaks it loose; the longest a wheel may stand is the same stall_s. How far it has
+turned is read from the wheels the machine's file names (`pivot_wheels`), with the track that belongs to them (`pivot_track_m`).
 The four links share one Move. The first link that finds a reason to stop ends it for all four (`Move.finish`), and each
 of the others sends its own `x` at its next pass, 50 ms at most. Behind that stands each node's own 1 s watchdog, and in
 front of it the transmitter: handover off, enable off or radio lost stops each wheel in its own node.
@@ -72,18 +77,22 @@ def _number(d: dict, key: str, lo: float, hi: float, where) -> float:
 
 
 # key: (smallest, largest) a config file may say. The first four are Scott's limits of 27 Dec 2026: a file can only lower them.
-LIMIT_KEYS = {"speed_turns_s": (0.05, 0.5), "distance_m": (0.05, 2.0), "angle_deg": (5, 180), "seconds": (1, 30),
+# The pivot's speed: chat's word of 29 Dec 2026, what Scott's own turns use, 0.66 turns/s (his stick hard over in MIDDLE).
+LIMIT_KEYS = {"speed_turns_s": (0.05, 0.5), "pivot_speed_turns_s": (0.05, 0.66), "distance_m": (0.05, 2.0), "angle_deg": (5, 180), "seconds": (1, 30),
               "min_speed_turns_s": (0.03, 0.5), "min_distance_m": (0.01, 0.5), "min_angle_deg": (1, 45),
               "quiet_after_attach_s": (10, 120), "slow_down_turns_s2": (0.05, 1.0), "crawl_turns_s": (0.03, 0.2),
               "lead_s": (0.0, 0.5), "past_m": (0.02, 0.3),
               "speed_up_turns_s2": (0.05, 1.0), "trim_turns_s": (0.0, 0.1), "trim_per_s": (0.0, 3.0),
               "trim_room_turns_s": (0.0, 0.1), "wait_m": (0.02, 0.1), "apart_m": (0.03, 0.2), "stall_s": (0.5, 3.0), "stall_push_pct": (5, 20), "done_m": (0.01, 0.2),
+              "done_near_m": (0.0, 0.05), "pivot_ramp_turns_s2": (0.1, 2.0), "pivot_end_turns_s": (0.05, 0.3),
+              "pivot_apart_m": (0.1, 0.6), "pivot_stall_push_pct": (5, 20),
               "route_moves": (1, 10), "route_seconds": (10, 180), "route_settle_s": (0.2, 5.0)}
 
 
 @dataclass(frozen=True)
 class Limits:
     speed_turns_s: float = 0.5
+    pivot_speed_turns_s: float = 0.66
     distance_m: float = 2.0
     angle_deg: float = 180.0
     seconds: float = 30.0
@@ -104,9 +113,20 @@ class Limits:
     stall_s: float = 2.0
     stall_push_pct: float = 13.0
     done_m: float = 0.05
+    done_near_m: float = 0.03
+    pivot_ramp_turns_s2: float = 0.6
+    pivot_end_turns_s: float = 0.2
+    pivot_apart_m: float = 0.5
+    pivot_stall_push_pct: float = 20.0
     route_moves: float = 10
     route_seconds: float = 120.0
     route_settle_s: float = 0.5
+
+    def top_speed(self, kind: str) -> float:
+        return self.pivot_speed_turns_s if kind == "pivot" else self.speed_turns_s
+
+    def least_speed(self, kind: str) -> float:
+        return max(self.min_speed_turns_s, self.pivot_end_turns_s) if kind == "pivot" else self.min_speed_turns_s
 
 
 def load_limits(path: str | Path) -> Limits:
@@ -131,9 +151,10 @@ class Geometry:
     machine: str
     circumference_m: float       # of a tyre: travel in one wheel turn
     track_m: float               # centre to centre of the tyres, left to right
-    scrub: float                 # tyre travel really needed for a pivot / the travel by plain geometry
     left: tuple
     right: tuple
+    pivot_track_m: float         # the track the machine turns as if it had: tyres that scrub sideways need more travel than track_m says
+    pivot_wheels: tuple          # the wheels whose travel, taken together, says how far it has turned
 
     @property
     def wheels(self) -> tuple:
@@ -141,11 +162,12 @@ class Geometry:
 
     def pivot_travel_m(self, angle_deg: float) -> float:
         """How far each tyre goes for this angle: the left ones back and the right ones forward for a plus angle."""
-        return math.radians(angle_deg) * self.track_m / 2 * self.scrub
+        return math.radians(angle_deg) * self.pivot_track_m / 2
 
-    def angle_deg(self, left_m: float, right_m: float) -> float:
-        """What the wheels say the machine turned, + is left. Not a measured heading."""
-        return math.degrees((right_m - left_m) / (self.track_m * self.scrub))
+    def angle_deg(self, did: dict) -> float:
+        """What the wheels say the machine turned, + is left, from {position: metres}. Not a measured heading."""
+        m = sum(-did[p] if p in self.left else did[p] for p in self.pivot_wheels) / len(self.pivot_wheels)
+        return math.degrees(2 * m / self.pivot_track_m)
 
 
 def load_geometry(path: str | Path) -> Geometry | None:
@@ -163,8 +185,12 @@ def load_geometry(path: str | Path) -> Geometry | None:
     if not all(isinstance(s, list) and s and all(p in d["positions"] for p in s) for s in (left, right)) or \
             len(set(left + right)) != len(left) + len(right) or set(left + right) != set(d["positions"]):
         raise MoveConfigError(f"{path}: left and right must name every position of the machine once")
-    return Geometry(d["machine"], _number(g, "tyre_circumference_m", 0.05, 5, path), _number(g, "track_m", 0.05, 5, path),
-                    _number(g, "scrub", 0.5, 3, path), tuple(left), tuple(right))
+    track = _number(g, "track_m", 0.05, 5, path)
+    by = g.get("pivot_wheels", left + right)
+    if not isinstance(by, list) or not by or len(set(by)) != len(by) or not set(by) <= set(left + right):
+        raise MoveConfigError(f"{path}: pivot_wheels must name wheels of the machine, each once")
+    return Geometry(d["machine"], _number(g, "tyre_circumference_m", 0.05, 5, path), track, tuple(left), tuple(right),
+                    _number(g, "pivot_track_m", track * 0.5, track * 3, path) if "pivot_track_m" in g else track, tuple(by))
 
 
 # ----------------------------------------------------------------------------------------------- the schedule
@@ -272,6 +298,9 @@ class Move:
     rate: float = 1.0            # how fast it runs now: 1 as the clock on the wall, 0 waiting
     spread: float = 0.0          # turns: the largest gap so far between the wheel furthest on and the one furthest behind
     last_wheel: str = ""         # which wheel was the one behind then
+    far: float = 0.0             # turns: how far the machine had come when it last made way, and when that was
+    far_at: float = 0.0
+    stood: bool = False          # it stood still close to its target and was ended there
     no_counts: str | None = None     # chip of a wheel that fell behind and showed no counts
     lock: threading.Lock = field(default_factory=threading.Lock)
 
@@ -283,12 +312,27 @@ class Move:
     def title(self) -> str:
         return title_words(self.number, self.route)
 
+    @property
+    def by(self) -> list:
+        """The wheels that say how far the machine has come: all of them, in a pivot those its file names."""
+        return [w for w in self.wheels.values() if self.kind != "pivot" or w.position in self.geometry.pivot_wheels]
+
+    def left(self) -> float:
+        """Turns the machine still has to go; below 0: it is past its target."""
+        ws = self.by
+        return sum((abs(w.ask) - w.done) / w.cpr for w in ws) / len(ws)
+
+    @property
+    def near(self) -> float:
+        """Turns: standing still this close to the target is the end of the move."""
+        return min(self.limits.done_near_m / self.geometry.circumference_m, self.profile.turns / 4)
+
     def taken(self, chip: str, now: float):
         """This node has taken a `v`. The schedule starts when all of them have taken the first one, which is 0."""
         with self.lock:
             self.wheels[chip].ready = True
             if self.begun is None and all(w.ready for w in self.wheels.values()):
-                self.begun = self.clock_at = now
+                self.begun = self.clock_at = self.far_at = now
                 for w in self.wheels.values():
                     w.alive_pos, w.alive_at, w.way_at = w.pos, now, now
 
@@ -312,6 +356,13 @@ class Move:
         at its target and all were at rest again. But a wheel that is there early is told 0, its node lets the brake go after
         0.5 s, and the robot can then roll it away while another wheel is still on its way: on 27 Dec 2026 RF and RR ended
         12 cm short that way, "done"."""
+        if self.kind == "pivot":             # its wheels scrub, each its own way: what counts is how far the machine has turned
+            m = self.metres_of(self.left())
+            most = min(self.limits.done_m, max(DONE_LEAST_M, self.metres_of(self.profile.turns) / 2))
+            still = [w.position for w in self.wheels.values() if self.metres(w, w.done) < DONE_LEAST_M / 2]
+            deg = math.degrees(2 * abs(m) / self.geometry.pivot_track_m)
+            off = [f"{deg:.0f}° {'short' if m > 0 else 'too far'}"] if abs(m) > most else [f"{p} did not turn" for p in sorted(still)]
+            return f"NOT where it was asked to go: {', '.join(off)}" if off else "done"
         off = [t for w in sorted(self.wheels.values(), key=lambda w: self.geometry.wheels.index(w.position)) if (t := self._off_by(w))]
         return f"NOT where it was asked to go: {', '.join(off)}" if off else "done"
 
@@ -335,7 +386,9 @@ class Move:
             if not w.zero and now - self.begun > POS_GRACE_S and now - w.pos_at > POS_MAX_S:
                 return f"no new count from {w.position} for {now - w.pos_at:.1f} s"
             past = self._counts(self.limits.past_m, w)
-            if w.done - abs(w.ask) > past:
+            if self.kind == "pivot" and self.metres_of(-self.left()) > self.limits.past_m:
+                return f"the machine turned {self.limits.past_m:g} m at the wheel past its target"
+            if self.kind != "pivot" and w.done - abs(w.ask) > past:
                 return f"{w.position} went {self.limits.past_m:g} m past its target"
             if w.done < -past:
                 return f"{w.position} turned {self.limits.past_m:g} m the wrong way"
@@ -343,13 +396,18 @@ class Move:
                 stuck = "" if now - w.alive_at < NO_COUNTS_S else (f" and showed no counts for {now - w.alive_at:.1f} s: stuck, held, "
                                                                    f"or its encoder")
                 ahead = min(self.wheels.values(), key=lambda o: o.behind)
+                apart, push = ((self.limits.pivot_apart_m, self.limits.pivot_stall_push_pct) if self.kind == "pivot" else
+                               (self.limits.apart_m, self.limits.stall_push_pct))
                 why = None
-                if self.metres_of(w.behind - ahead.behind) > self.limits.apart_m:
-                    why = f"{w.position} fell {self.limits.apart_m:g} m behind {ahead.position}{stuck or ': too slow to keep in step'}"
+                if self.metres_of(w.behind - ahead.behind) > apart:
+                    why = f"{w.position} fell {apart:g} m behind {ahead.position}{stuck or ': too slow to keep in step'}"
                 elif now - w.way_at >= self.limits.stall_s:
                     why = f"{w.position} was driven and made no way for {self.limits.stall_s:g} s{stuck}"
-                elif now - w.way_at >= STANDS_S and w.push >= self.limits.stall_push_pct:
+                elif now - w.way_at >= STANDS_S and w.push >= push:
                     why = f"{w.position} was pushed with {w.push:.0f} % and made no way for {now - w.way_at:.1f} s{stuck}"
+                if why and now - w.way_at >= STANDS_S and self.left() <= self.near:      # a wheel that stands so close to the end
+                    self.stood, why = True, None
+                    self._all_zero(now)
                 if why:
                     if stuck:
                         self.no_counts = chip
@@ -375,9 +433,13 @@ class Move:
                 w.alive_pos, w.alive_at = w.pos, now
             if w.done >= w.way + ALIVE_COUNTS:
                 w.way, w.way_at = w.done, now
-            self._advance(now)
-            # The wheel against the schedule at the moment of its count, so that counts of different age compare fairly.
-            w.behind = self.profile.at(self.clock - (0.0 if w.zero else self.rate * min(now - w.pos_at, POS_MAX_S)))[0] - w.done / w.cpr
+            if self.kind == "pivot":
+                self.clock_at = now
+                w.behind = -w.done / w.cpr                           # only the gaps between the wheels count
+            else:
+                self._advance(now)
+                # The wheel against the schedule at the moment of its count, so that counts of different age compare fairly.
+                w.behind = self.profile.at(self.clock - (0.0 if w.zero else self.rate * min(now - w.pos_at, POS_MAX_S)))[0] - w.done / w.cpr
             self._spread()
             self._there(now)
             v = 0.0 if w.zero else self._ask(w)
@@ -398,17 +460,28 @@ class Move:
     def _there(self, now: float):
         """Under the lock: is the machine where it was asked to go? By the mean of its wheels: that is its distance, and its angle. Then
         all of them are told 0 together, and a wheel that is a little short or a little far stays so: its error is in the result."""
-        ws = self.wheels.values()
-        left = sum((abs(w.ask) - w.done) / w.cpr for w in ws) / len(ws)
-        if self.zero_at is None and left <= sum(w.going for w in ws) / len(ws) * self.limits.lead_s:
-            self.zero_at = now
-            for w in ws:
-                w.zero = True
+        if self.zero_at is not None:
+            return
+        ws, left = self.by, self.left()
+        if self.profile.turns - left >= self.far + ALIVE_COUNTS / ws[0].cpr:
+            self.far, self.far_at = self.profile.turns - left, now
+        self.stood = left <= self.near and now - self.far_at >= STANDS_S
+        if self.stood or left <= sum(w.going for w in ws) / len(ws) * self.limits.lead_s:
+            self._all_zero(now)
+
+    def _all_zero(self, now: float):
+        self.zero_at = now
+        for w in self.wheels.values():
+            w.zero = True
 
     def _ask(self, w: Wheel) -> float:
         """Under the lock: this wheel's speed now, magnitude. While the schedule waits, the wheel it waits for keeps the full speed of the
         schedule (its push builds up on that), and the further a wheel is ahead of it, the nearer it goes to the crawl."""
         lim = self.limits
+        if self.kind == "pivot":             # the same for all four: up the ramp, on, and down by what the MACHINE has left to turn
+            end, up = lim.pivot_end_turns_s, 2 * lim.pivot_ramp_turns_s2
+            v = min(self.top, self.profile.cruise, end + up / 2 * (self.clock_at - self.begun), math.sqrt(end * end + up * max(0.0, self.left())))
+            return max(v, min(end, self.top))
         ws = self.wheels.values()
         lead = min(1.0, self.metres_of(max(o.behind for o in ws) - w.behind) * 2 / lim.wait_m)
         v = self.profile.at(self.clock)[1] * (1 - (1 - self.rate) * lead)
@@ -433,6 +506,9 @@ class Move:
     def metres_of(self, turns: float) -> float:
         return turns * self.geometry.circumference_m
 
+    def _travel_m(self) -> float:
+        return self.metres_of(self.profile.turns)
+
     def result(self) -> dict:
         with self.lock:
             rows = {}
@@ -442,6 +518,8 @@ class Move:
                                     "known": not w.gone}
             mean = {s: sum(rows[p]["did_m"] for p in ps) / len(ps)
                     for s, ps in (("left", self.geometry.left), ("right", self.geometry.right))}
+            did = {p: r["did_m"] for p, r in rows.items()}
+            ask = self._travel_m()
             told = self.zero_at if self.zero_at is not None else self.ended
             moved = [w.moved_at for w in self.wheels.values() if w.moved_at is not None]
             d = {"number": self.number, "machine": self.machine, "kind": self.kind, "amount": self.amount, "speed": self.speed,
@@ -450,7 +528,11 @@ class Move:
                  "seconds": (self.ended if self.ended is not None else self.started) - self.started, "wheels": rows,
                  # from the last wheel told 0 (or the stop) to the last count that still changed
                  "rest_s": max(0.0, max(moved) - told) if moved and told is not None else None,
-                 "mean_m": sum(mean.values()) / 2, "angle_deg": self.geometry.angle_deg(mean["left"], mean["right"])}
+                 "mean_m": sum(mean.values()) / 2, "angle_deg": self.geometry.angle_deg(did),
+                 # a pivot: the travel it is judged by, and what was asked of it; and what was missing where it stood still
+                 "by": list(self.geometry.pivot_wheels) if self.kind == "pivot" else list(self.geometry.wheels),
+                 "turn_m": ask - self.metres_of(self.left()), "turn_ask_m": ask,
+                 "short_m": self.metres_of(self.left()) if self.stood else None}
         return d
 
 
@@ -476,17 +558,24 @@ def step_words(d: dict) -> str:
 
 def did_words(d: dict) -> str:
     """What the wheels say was done, in one line. A heading is never claimed."""
+    stood = "" if d["short_m"] is None else f". It stood still {d['short_m'] * 1000:.0f} mm before the end and was ended there"
     if d["kind"] == "straight":
-        return f"asked {d['amount']:+.3f} m, wheels say {d['mean_m']:+.3f} m on average"
-    return f"asked {d['amount']:+.0f}°, wheels say {d['angle_deg']:+.0f}°, true heading not measured"
+        return f"asked {d['amount']:+.3f} m, wheels say {d['mean_m']:+.3f} m on average{stood}"
+    return (f"asked {d['amount']:+.0f}°, wheels say {d['angle_deg']:+.0f}° (by {' and '.join(d['by']) if len(d['by']) < 4 else 'all four'}), "
+            f"true heading not measured{stood}")
 
 
 def so_far_words(d: dict) -> str:
     """While it runs: no error yet."""
+    if d["kind"] == "pivot":
+        return " · ".join(f"{p} {w['did_m']:+.2f} m" for p, w in d["wheels"].items()) + f" · turned {d['turn_m']:.2f} m of {d['turn_ask_m']:.2f}"
     return " · ".join(f"{p} {w['did_m']:+.2f} m of {w['ask_m']:+.2f}" for p, w in d["wheels"].items())
 
 
 def wheel_words(d: dict) -> str:
+    if d["kind"] == "pivot":                 # every wheel scrubs its own way: there is no error of one wheel
+        return " · ".join(f"{p} {w['did_m']:+.3f} m{'' if w['known'] else ' (LAST COUNT BEFORE ITS LINK WAS LOST)'}" for p, w in d["wheels"].items()) + \
+               f" · {' and '.join(d['by']) if len(d['by']) < 4 else 'all four'} {d['turn_m']:.3f} m of {d['turn_ask_m']:.3f}"
     return " · ".join(f"{p} {w['did_m']:+.3f} m of {w['ask_m']:+.3f} (error {w['error_m'] * 1000:+.0f} mm"
                       f"{'' if w['known'] else ', LAST COUNT BEFORE ITS LINK WAS LOST'})" for p, w in d["wheels"].items())
 
@@ -581,10 +670,11 @@ class Moves:
         lim, amount, speed = self.limits, float(amount), float(speed)
         if speed <= 0:
             raise DriveRefused("the speed must be above 0: the direction is the sign of the distance or the angle")
-        if speed > lim.speed_turns_s:
-            raise DriveRefused(f"speed {speed:g} turns/s is above the limit of {lim.speed_turns_s:g} turns/s")
-        if speed < lim.min_speed_turns_s:
-            raise DriveRefused(f"speed {speed:g} turns/s is under the smallest of {lim.min_speed_turns_s:g} turns/s")
+        what = " for a pivot" if kind == "pivot" else " for a straight move"
+        if speed > lim.top_speed(kind):
+            raise DriveRefused(f"speed {speed:g} turns/s is above the limit of {lim.top_speed(kind):g} turns/s{what}")
+        if speed < lim.least_speed(kind):
+            raise DriveRefused(f"speed {speed:g} turns/s is under the smallest of {lim.least_speed(kind):g} turns/s{what}")
         big, small, unit = ((lim.distance_m, lim.min_distance_m, "m") if kind == "straight" else
                             (lim.angle_deg, lim.min_angle_deg, "degrees"))
         what = "distance" if kind == "straight" else "angle"
@@ -606,6 +696,9 @@ class Moves:
         a slow wheel can still be trimmed up."""
         lim = self.limits
         turns = abs(self._travel(g, kind, amount)[g.wheels[0]]) / g.circumference_m
+        if kind == "pivot":
+            end = min(lim.pivot_end_turns_s, room)
+            return Profile(turns, max(end, min(speed, room)), lim.pivot_ramp_turns_s2, lim.pivot_ramp_turns_s2, end)
         cruise = max(lim.crawl_turns_s, min(speed, room - lim.trim_room_turns_s))
         return Profile(turns, cruise, lim.speed_up_turns_s2, lim.slow_down_turns_s2, lim.crawl_turns_s)
 
@@ -616,7 +709,7 @@ class Moves:
         if machine not in self.geometries:
             raise DriveRefused(f"{machine} has no geometry: it has no moves")
         amount, speed = self._numbers(kind, amount, speed)
-        need = self._profile(self.geometries[machine], kind, amount, speed, self.limits.speed_turns_s)
+        need = self._profile(self.geometries[machine], kind, amount, speed, self.limits.top_speed(kind))
         if need.seconds > self.limits.seconds:
             raise DriveRefused(f"it would take about {need.seconds:.0f} s, and the limit for one move is {self.limits.seconds:g} s: "
                                f"ask for less, or for a higher speed")
@@ -715,9 +808,9 @@ class Moves:
                 raise DriveRefused(why)
             states = {p: ns[0] for p, ns in self.nodes_of(machine).items()}
             links = [fleet.links[states[p].chip] for p in sorted(states, key=lambda p: states[p].chip)]
-            room = self.limits.speed_turns_s
+            room = self.limits.top_speed(kind)
             for p, st in states.items():
-                lim = fleet.drive_limit(st.chip)
+                lim = fleet.drive_limit(st.chip, kind)
                 if lim is None or speed > lim:
                     raise DriveRefused(f"{p}: config/drive.json allows " + (f"{lim:g} turns/s" if lim else "it no speed"))
                 room = min(room, lim, (range_share(st) or 0) * (st.cfg.get("speed_max") or 0))

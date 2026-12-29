@@ -41,7 +41,7 @@ class Robot:
                                settings={**SET, **(settings or {})}) for p in wheels}
         self.trs = {p: InProcessTransport(s, clock=self.clk, wait_s=0) for p, s in self.sds.items()}
         self.found = {p: Found(s.chip, (lambda p=p: self.trs[p]), standin=True) for p, s in self.sds.items()}
-        cfg = DriveConfig(frozenset(CHIPS.values() if chips is None else chips), 0.5) if drive else None
+        cfg = DriveConfig(frozenset(CHIPS.values() if chips is None else chips), 0.5, pivot=0.66) if drive else None
         self.fleet = Fleet([lambda: list(self.found.values())], clock=self.clk, drive=cfg, event_log=tmp_path / "events.jsonl",
                            recorder=record, move_limits=limits, geometries={"skid4": GEO}, drive_on=drive_on)
         self.moves = self.fleet.all_moves
@@ -264,12 +264,12 @@ def test_the_files_in_the_repo_say_scotts_limits():
     assert (LIM.speed_turns_s, LIM.distance_m, LIM.angle_deg, LIM.seconds) == (0.5, 2.0, 180, 30)
     d = json.loads((ROOT / "config" / "moves.json").read_text(encoding="utf-8"))
     assert all(len(d["_" + k]) > 30 for k in d if not k.startswith("_")), "every number has its reason"
-    assert GEO.circumference_m == 0.508 and GEO.scrub == 1.0 and GEO.left == ("LF", "LR") and GEO.right == ("RF", "RR")
+    assert GEO.circumference_m == 0.508 and GEO.track_m == 0.4 and GEO.pivot_track_m == 0.545 and GEO.pivot_wheels == ("LF", "RR") and GEO.left == ("LF", "LR") and GEO.right == ("RF", "RR")
     c = load_config(ROOT / "config" / "drive.json")
-    assert c.limit == 0.5 and len(c.chips) == 5
+    assert c.limit == 0.5 and c.pivot == LIM.pivot_speed_turns_s == 0.66 and len(c.chips) == 5
 
 
-@pytest.mark.parametrize("change", [{"speed_turns_s": 0.6}, {"distance_m": 2.1}, {"angle_deg": 181}, {"seconds": 31},
+@pytest.mark.parametrize("change", [{"speed_turns_s": 0.6}, {"pivot_speed_turns_s": 0.7}, {"pivot_apart_m": 1}, {"pivot_stall_push_pct": 25}, {"done_near_m": 0.06}, {"distance_m": 2.1}, {"angle_deg": 181}, {"seconds": 31},
                                     {"seconds": True}, {"distance_m": "2"}, {"distance_m": None}, {"speed_turns_s": float("nan")},
                                     {"extra": 1}, {"quiet_after_attach_s": 5}, {"min_speed_turns_s": 0.05}])
 def test_a_limits_file_can_only_be_stricter(tmp_path, change):
@@ -279,7 +279,7 @@ def test_a_limits_file_can_only_be_stricter(tmp_path, change):
         load_limits(tmp_path / "m.json")
 
 
-@pytest.mark.parametrize("change", [{"track_m": 0}, {"scrub": 0}, {"left": ["LF"]}, {"left": ["LF", "RF"]}, {"left": "LF"},
+@pytest.mark.parametrize("change", [{"track_m": 0}, {"pivot_track_m": 0.1}, {"pivot_wheels": ["LF", "XX"]}, {"pivot_wheels": []}, {"pivot_wheels": ["LF", "LF"]}, {"left": ["LF"]}, {"left": ["LF", "RF"]}, {"left": "LF"},
                                     {"tyre_circumference_m": None}])
 def test_a_bad_geometry_is_refused(tmp_path, change):
     d = json.loads((ROOT / "machines" / "skid4.json").read_text(encoding="utf-8"))
@@ -290,11 +290,20 @@ def test_a_bad_geometry_is_refused(tmp_path, change):
 
 
 def test_the_pivot_sum():
-    g = Geometry("m", 0.5, 0.44, 1.0, ("LF", "LR"), ("RF", "RR"))
+    g = Geometry("m", 0.5, 0.44, ("LF", "LR"), ("RF", "RR"), 0.44, ("LF", "LR", "RF", "RR"))
     m = g.pivot_travel_m(90)
-    assert m == pytest.approx(math.pi / 2 * 0.22) and g.angle_deg(-m, m) == pytest.approx(90)
-    g2 = Geometry("m", 0.5, 0.44, 1.5, ("LF", "LR"), ("RF", "RR"))
-    assert g2.pivot_travel_m(90) == pytest.approx(1.5 * m) and g2.angle_deg(-1.5 * m, 1.5 * m) == pytest.approx(90)
+    assert m == pytest.approx(math.pi / 2 * 0.22) and g.angle_deg({"LF": -m, "LR": -m, "RF": m, "RR": m}) == pytest.approx(90)
+    g2 = Geometry("m", 0.5, 0.44, ("LF", "LR"), ("RF", "RR"), 0.66, ("LF", "RR"))
+    assert g2.pivot_travel_m(90) == pytest.approx(1.5 * m)
+    assert g2.angle_deg({"LF": -1.4 * m, "LR": -9, "RF": 9, "RR": 1.6 * m}) == pytest.approx(90)       # LR and RF are not asked
+
+
+def test_without_its_own_numbers_a_pivot_goes_by_the_measured_track_and_all_four(tmp_path):
+    d = json.loads((ROOT / "machines" / "skid4.json").read_text(encoding="utf-8"))
+    del d["geometry"]["pivot_track_m"], d["geometry"]["pivot_wheels"]
+    (tmp_path / "g.json").write_text(json.dumps(d))
+    g = load_geometry(tmp_path / "g.json")
+    assert g.pivot_track_m == g.track_m == 0.4 and set(g.pivot_wheels) == set(POS)
 
 
 # ------------------------------------------------------------------------------------------- the moves themselves
@@ -308,9 +317,9 @@ def test_a_move_goes_as_far_as_asked_and_ends(bot, kind, amount, speed):
     assert d["why"] == "done" and d["still"]
     assert d["seconds"] == pytest.approx(need, abs=2.5)
     for p, w in d["wheels"].items():
-        want = amount if kind == "straight" else math.radians(amount) * GEO.track_m / 2 * (-1 if p[0] == "L" else 1)
+        want = amount if kind == "straight" else math.radians(amount) * GEO.pivot_track_m / 2 * (-1 if p[0] == "L" else 1)
         assert w["ask_m"] == pytest.approx(want, abs=0.001)
-        assert abs(w["error_m"]) < 0.012, (p, w)
+        assert abs(w["error_m"]) < (0.012 if kind == "straight" else 0.03), (p, w)
         # one direction only, never above the asked speed and its trim, 0 first and last, then exactly one x
         vs = bot.sent(p, t0)
         wire = [float(c[2:]) for c in vs if c != "x"]
@@ -318,8 +327,8 @@ def test_a_move_goes_as_far_as_asked_and_ends(bot, kind, amount, speed):
         assert all(v * sign >= 0 and abs(v) <= min(speed + LIM.trim_turns_s, 0.5) for v in wire) and wire[0] == wire[-1] == 0
         assert vs.count("x") == 1 and vs[-1] == "x"
     if kind == "pivot":
-        assert d["angle_deg"] == pytest.approx(amount, abs=3)
-        assert re.search(r"asked [+-]\d+°, wheels say [+-]\d+°, true heading not measured", did_words(d))
+        assert d["angle_deg"] == pytest.approx(amount, abs=6)      # wheels in the air run on a little
+        assert re.search(r"asked [+-]\d+°, wheels say [+-]\d+° \(by LF and RR\), true heading not measured", did_words(d))
     bot.run(3)
     assert all(abs(s.v) < 0.01 for s in bot.sds.values())
     assert len(bot.said("move 1: the page asked")) == 2

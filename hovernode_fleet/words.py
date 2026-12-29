@@ -45,6 +45,18 @@ def port_text(n: dict) -> str:
     return out
 
 
+def drive_reason(n: dict) -> tuple[str, bool]:
+    """The node's own word on why its wheel is armed or not (its newest `# drive:` line), shown at all times; the flag: it wants a look."""
+    says = n.get("drive_says")
+    if n.get("mode") == "serial":
+        return "-", False
+    if says is None:
+        return ("nothing yet since its port was opened" if n.get("arm") or not n.get("en") else
+                "not armed, and it has not said why yet"), bool(n.get("en") and not n.get("arm"))
+    before = "armed now; before that: " if n.get("arm") and not says[1].startswith("armed") else ""
+    return f"{before}{says[1]} ({clock(says[0])})", bool(n.get("en") and not n.get("arm"))
+
+
 def facts(n: dict, wall: float) -> dict[str, tuple[str, bool]]:
     """{fact: (text, bad)} in the card's order. `bad` marks what the page shows in red."""
     out: dict[str, tuple[str, bool]] = {}
@@ -61,6 +73,7 @@ def facts(n: dict, wall: float) -> dict[str, tuple[str, bool]]:
     else:
         drive = "serial: no enable, no arming"
     out["drive"] = (drive, False)
+    out["node says"] = drive_reason(n)
     # cap= is the limit in force: on version 7 it is 13 until a radio or pot drive arms, then the saved one. Shown only:
     # a change of it is no event.
     saved = (n.get("cfg") or {}).get("cap")
