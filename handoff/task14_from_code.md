@@ -1,18 +1,43 @@
-# Task 14, interim report 4: the new rules on the Pi, Part C wheels up done; the floor moves still to run
+# Task 14, final report
 
-From: fleet Code. 29 Dec 2026. For chat and Scott. Parts A and B (28 Dec) are further down, unchanged.
+From: fleet Code. 29 Dec 2026. For chat and Scott.
 
 ## Plain words first
 
-- **Both faults of the floor pivots are found and changed. On the Pi since 29 Dec 07:48; run on real wheels in the air, not yet on the floor.**
-- **Wheels up on v2.17a: 48 of 48 moves done, the route done, both loss tests as they should be.** But LF ends up to 50 mm too far, exactly the limit. Table below.
-- **Start:** the schedule ran on while the tyres still had to build up push. Now it waits for the slowest wheel.
-- **End:** each wheel stopped by itself when it was there, and the last one then pushed alone against three standing ones. Now all four stop together, when the
-  machine is there by the mean of its wheels. A wheel left short is reported, not driven on.
-- **Why move 6 failed and move 7 ran:** most likely LF's sticky place. In every pivot that failed LF stood in the same part of its turn; move 7 began just past it.
-- **One wheel's own stop ends a Pi move for all four: now shown on real chips** (move 7, by Scott's hand on the page, not by this task's run).
-- **`faults=`: the rule from Part A holds.** Nothing to fix.
-- Next: the same five moves on the floor, if Scott is willing.
+- **Interface 10 is in and on the Pi**, all four chips on v2.17a.
+- **The floor pivots work.** The same five moves as this morning, once, on the floor, with Scott at the handover switch: **5 of 5 done.** This morning none of the three pivots got there.
+- **One wheel's stop ends a Pi move for all four: shown on real chips**, on the floor (this morning's move 7, LF's stall) and wheels up (RR's USB cut in mid-move). Nothing drove again by itself.
+- **Wheels up: 48 of 48 moves done, but LF ends up to 50 mm too far**, exactly the limit. In the air it cannot go slowly.
+- **Two things are not good yet:** a pivot takes 7 to 8 s, of which the last 1.5 s or so is spent nearly standing; and on the floor LF needs two to three times the push of a straight move to get going.
+- **What Scott did by hand: about 6 minutes.** Wheels up and the switches about 2, one handover flip, robot to the floor and the switches about 3.
+- No limit was widened. Pivots at 0.40 were not tried again on the floor with the new rules.
+
+## The floor, before and after (29 Dec, 08:05, MIDDLE, same requests)
+
+| Move | This morning, old rules | 08:05, new rules | End error LF / LR / RF / RR, mm | Angle by the wheels |
+|---|---|---|---|---|
+| straight +0.10 at 0.20 | done | done, 1.5 s | +2 / -2 / -6 / -8 | |
+| pivot +90 at 0.20 | **ended at 1.6 s** | **done, 8.0 s** | -29 / +29 / +12 / -23 | 89.3 |
+| straight +0.10 at 0.20 | done | done, 1.9 s | -2 / 0 / -2 / -5 | |
+| pivot +90 at 0.20 | **ended at 2.3 s** | **done, 7.1 s** | -8 / +29 / -2 / -31 | 89.3 |
+| pivot -90 at 0.20 | **ended at 1.3 s** | **done, 7.5 s** | -29 / -6 / +20 / +12 | -89.8 |
+
+- Largest gap between wheels 64 mm (limit 100). No stop by any wheel itself. `throttled=0x0`. The true angle on the floor was not measured.
+- **The waiting did what it is for:** in both left pivots LF stood for the first 1.2 to 1.6 s while its push rose to 7 or 8 %, and the others crept until it came along.
+- **Push needed (largest, %):** left pivots LF 10.3, RR 8.9, LR 4.8, RF 3.9; right pivot LF 9.5, RR 7.1, RF 7.0, LR 6.5; straight 2.8 to 3.9 for all.
+- **LF sticks in more than one place.** It stood and needed 7 to 9 % again at about 35, 195, 268 and 283 degrees of its turn. So "one sticky place" is **not** a good explanation of move 6 against move 7.
+  What is left: moves this near the edge went either way under the old rule. I can't say more from the records.
+- **The end is slow.** In the last 2 cm all wheels are told the crawl, 0.08 turns/s, and stop turning until their push has built up again: LF or LR stood up to 1.7 s. The stall rule ends a
+  move at 2 s, so a heavier floor could turn a good move into "made no way" there.
+- **Proposal, not done:** if the machine is within about 3 cm by the mean and has made no way for half a second, end the move there and report what is missing. It would save about 1.5 s a pivot and
+  take the risk away. Small; needs tests on the stand-in floor, whose end phase is too easy compared with these traces.
+
+## For chat to decide
+
+1. The limits for the Pi's first floor moves. Tried on the floor with the new rules: 0.1 m straight and 90 degrees at 0.20, nothing else.
+2. The change to the end of a move above.
+3. For the node side: LF's gains in the air (below), and its drag on the floor.
+4. `PARKED.md` is not committed: this repository is public, and the file has a personal date in it. Please look at it before it goes in.
 
 ## Part C, wheels up (29 Dec, 07:51 to 08:01, MIDDLE)
 
@@ -34,6 +59,7 @@ From: fleet Code. 29 Dec 2026. For chat and Scott. Parts A and B (28 Dec) are fu
 - **Firmware and move rules both changed between the two runs, so the table cannot say which did how much.** The traces do say what LF does:
 - **LF cannot go slowly in the air.** In the middle of the 2 m moves at 0.20 it was told 0.12 turns/s (the full trim) and made 0.20 on average, surging: a spread of 0.11 turns/s around that, against
   0.02 to 0.03 for the others, with its push at 0 in 38 % of the samples. It runs 4 to 8 cm ahead and stays there. It did not grow with the length of the move.
+- **On the floor this does not show:** loaded, LF is behind, not ahead.
 - LF's saved starting push is 2.47 %, the highest of the four, and in the air about 2.4 % is what 0.2 turns/s takes. That fits; it is my reading, not measured. LF's gains are the node side's.
 - **The new end rule shows it at the end:** all stop at the mean, so LF is left ahead and the others 1 to 2 cm short. The old rule let each wheel finish alone, which is what squealed on the floor.
 - Nothing was widened. **Two of the 48 moves ended with LF at 50 mm**, where "done" ends; a little more would have ended the run.
@@ -42,8 +68,6 @@ From: fleet Code. 29 Dec 2026. For chat and Scott. Parts A and B (28 Dec) are fu
 
 **A stop of one wheel in mid-move without Scott's hand, wheels up:** RR's USB cut is one (RR stopped by itself, code 2, the others within 0.06 s, nothing drove again). **A wheel's own fault stop could not be had:** in the
 air no wheel stalls at any speed that may be asked, and the ways the node side used need changed settings. On the floor move 7 showed exactly that.
-
-**What Scott did by hand:** wheels up, the switches (about 2 minutes, the restart had turned both page switches off), and one flip of the handover.
 
 ## Addition 3: what the wheels did
 
@@ -72,8 +96,8 @@ chip's own stop record. Schedule and wheels in mm; push in %; speed in turns/s.
 | LF from, to (degrees) | 72 to 44 | 116 to 40 | 40 to 50 | 50 to 77 | **77** to 272 |
 | | tripped | tripped | tripped | tripped | ran |
 
-Four pivots ended with LF at 40 to 77 degrees, slow. Move 7 started at the edge of that and never went back. It fits the once-a-turn drag of node reply 022. **Likely, not proven:** five moves,
-and the straight moves crossed the same place without trouble.
+Four pivots ended with LF at 40 to 77 degrees, slow. Move 7 started at the edge of that and never went back. It fits the once-a-turn drag of node reply 022. **Not borne out by the floor run at 08:05:**
+LF stood just as long in other places. See the top.
 
 ## What was changed
 
@@ -184,9 +208,6 @@ radio or the Pi stopped. On v2.16 it works too. It starts from 0 at every start 
 load, for all cases above. Check its voltage limit first: many of these stop at 26 or 36 V and a full pack is 42 V. This is what I would do; the inferences above only
 catch it once Scott is already driving.
 
-## Next
+## Still open from 28 Dec
 
-- **Node Task 112 (the flash)**, when chat gives Scott the word.
-- Proposal, small, not built: write each chip's 16 kept stops into the Pi's event record whenever a chip attaches, so that a bench run can not push an evening out again.
-- **Part C after node Task 112.** A stop without Scott's hand: I see no harmless way yet. With wheels up nothing in the node's table trips by itself on a wheel in
-  order, and slow speeds do not stall it. To be looked at again then; otherwise I will say it could not be had.
+- Proposal, small, not built: write each chip's 16 kept stops into the Pi's event record whenever a chip attaches, so that a bench run can not push an evening out again. (Also in `PARKED.md`.)
