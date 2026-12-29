@@ -578,3 +578,13 @@ page on port 8080. On the Pi it runs as `hovernode-fleet.service`.
 - 29 Dec 09:00 (chat): node replies 023 and 024: LF's gains put back to the 26 Dec values (the Task 116 measure had taken its drag for friction); **no teardown of LF** (Scott: used hoverboard wheels will always vary; deal with it in tuning and code); holder v7 and shield v3 parked; a start rule for a sticky wheel proposed, not built; the node side is parked (`DRIVE-STATE.md`). Scott proposes a **demonstration session**: he turns the robot by radio the way that works (stick hard over), recorded, and the Pi's pivots are built from it. Task 15 Addition 1 written: C0 demonstration, C1 analysis (effective track and its scatter, the shape of a good turn), C2 the Pi repeats it; pivot limit raised to what he uses, at most 1.4 turns/s.
 - 29 Dec 08:53, Scott's demonstration drive recorded: `skid4_2026-12-29_08-53-08.jsonl`, 2:54, LOW range, stick hard over, top wheel speeds 0.59 to 0.66 turns/s, no wheel stop. His notes (some turns overshot and corrected, some left at about 87 or 88 degrees, the half turns probably right, the metre to tape within a few cm) are in Task 15 Addition 2.
 - 29 Dec 09:10 (chat): correction: the demonstration was most likely driven in MIDDLE (Scott's belief; the chips' last frame shows channel 7 at 1500 us), not LOW as chat guessed from the 0.6 turns/s top speed. Fleet Code is to read range and stick from the recording.
+
+## 29 Dec, Code: Task 15 done
+
+- Report: `handoff/task15_from_code.md`. On the Pi since 09:33: `c347d1d`. 940 tests.
+- **Pivots are driven as Scott drives them:** all four wheels at one speed (0.50 turns/s, 0.20 to 0.66 allowed), nobody waits, no crawl. How far it has turned is read from LF and RR with an effective track of 0.545 m (`pivot_wheels`, `pivot_track_m` in `machines/skid4.json`; `scrub` is gone).
+- **Floor, 09:34: eight quarter turns, four each way, 8 of 8, back on the line by Scott's eye.** 3 to 4 s each. The metre: about 2 cm short out, back on its mark.
+- **A half turn left ended itself at 142 degrees** on the pivot's gap limit (0.5 m, adds up over the turn). Proposal in the report; until chat decides, ask for two quarter turns.
+- Every drive is recorded by itself (`_auto`), stop lists go into the event record at every attach, "node says" on each card, time on the packs at the foot of the page.
+- First demonstration set: `skid4_2026-12-29_08-53-08.jsonl` on the Pi.
+- The private line is out of the public history. GitHub still opens the old commits by number until its Support removes them.
