@@ -2,6 +2,8 @@
     python tools/task13_standin_page.py [port] [data folder]
 http://127.0.0.1:<port>/       skid4 with a Moves panel; the limits and the geometry are the repo's own files
 http://127.0.0.1:<port>/act?auto=1&enable=1&on=1&stuck=RF&heal=RF&hang=LF&slow=RF&fault=RF&brownout=LR   (any of them; answers the state)
+http://127.0.0.1:<port>/act?front=250&rear=-1     what the stand-in distance sensors see in the middle, mm (0 nothing, -1 no answer). Start with
+                               a third argument "rule" to have the obstacle stop on: here, and only here, the wheels are stand-ins too
 Drive mode is off at the start, as on the Pi: the switch on the page turns it on."""
 import logging
 import sys
@@ -13,7 +15,7 @@ sys.path.insert(0, str(ROOT))
 
 from nicegui import app, ui  # noqa: E402
 
-from hovernode_fleet import api, layout, page  # noqa: E402
+from hovernode_fleet import api, layout, page, sonar  # noqa: E402
 from hovernode_fleet.drive import DriveConfig  # noqa: E402
 from hovernode_fleet.fleet import Fleet, Found  # noqa: E402
 from hovernode_fleet.moves import load_geometry, load_limits  # noqa: E402
@@ -35,17 +37,24 @@ def main():
                   event_log=data / "events.jsonl", recorder=Recorder(data / "recordings", program_commit()),
                   move_limits=load_limits(ROOT / "config" / "moves.json"),
                   geometries={"skid4": load_geometry(ROOT / "machines" / "skid4.json")}, drive_on=False)
+    fleet.sonar = sonar.Sonar(standin=True)
+    fleet.guard = sonar.Guard(fleet.sonar, fleet.all_moves, "skid4", ((0.3, 300.0), (0.5, 500.0)) if "rule" in sys.argv else ())
+    reader = sonar.Reader(fleet.sonar, sonar.STANDIN)
+    reader.start()
     fleet.start()
     page.build(fleet, layout.load_all(ROOT / "machines"))
     api.register(app, fleet)
 
     @app.get("/act")
     def act(auto: int | None = None, enable: int | None = None, on: int | None = None, stuck: str = "", heal: str = "",
-            hang: str = "", slow: str = "", fault: str = "", brownout: str = ""):
+            hang: str = "", slow: str = "", fault: str = "", brownout: str = "", front: int | None = None, rear: int | None = None):
         for s in sds.values():
             for name, v in (("tx_auto", auto), ("tx_enable", enable), ("tx_on", on)):
                 if v is not None:
                     setattr(s, name, bool(v))
+        for i, v in ((1, front), (4, rear)):
+            if v is not None:
+                reader.board.mm[i] = v
         if stuck in sds:
             sds[stuck].stuck = True
         if heal in sds:

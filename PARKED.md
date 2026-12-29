@@ -6,6 +6,8 @@ Newest notes carry their date. The short version is on Scott's Robot session boa
 
 ## Printed parts and encoders (owner: node chat)
 
+- **LF does not break loose in about one left turn in seven** (29 Dec): written up as `requests-to-node/020`, to hand to the node chat when Scott next has that side open.
+
 - **Fit holder v7 to LF and RF, and find LF's once-a-turn drag, in one teardown each** (28 Dec). v6 put the fronts just over the 45 % spacing line; v7 (`ender2pro-hb-sensor-holder-v7-x1-brim-petg-black.gcode`) centres them. LF's drag dates from 27 Dec, when the three drum screws that also hold the motor case were backed off.
 
 - **Light shield: widen the gap the drum's skirt turns through** (Scott, 28 Dec 15:26). It need not be as tight as
@@ -38,12 +40,30 @@ Newest notes carry their date. The short version is on Scott's Robot session boa
 - A separate fused tap for the Pi's supply at the front pack; three wires share the LF controller's power screw.
 - Sonar sensor board: the six HC-SR04P are on hand (seen 28 Dec). Pin plan in
   `chassis/chassis-01-skid4-crate/sensor-node-wiring.md`. Then the Pi's "stop all four when something is close".
+- A cheap gyro for measuring single turns (29 Dec): a GY-521 MPU6050 board is good enough for a 3 s pivot (its drift matters only for holding a heading over minutes; chat's advice of 27 Dec to skip it was too narrow). Scott's hoverboard leftovers may hold the same chip on their foot-pad boards. It would go on the sonar board's chip on two spare pins.
 - Heading sensor: BNO085 or BNO086 breakout, gyro heading without the compass. Could not arrive in time in
   December. Buy later.
 - A proper 36/48 V to 5 V 3 A converter rated 60 V or more, as the Pi's long-term supply.
 - Whether the printed Pi case fits: never reported. It covers the camera connector.
 
 ## Ideas held, not planned
+
+- **From the voice talk of 29 Dec (Scott driving, chat by voice):**
+  - A rough map from the sonar: each ping is a fuzzy arc; with the wheels' travel the Pi can paint a coarse grid of
+    walls and open floor, good to perhaps 2 m, smearing in turns. Live on the page first; a kept floor plan needs a
+    gyro, landmarks (tape lines, tags) and stitching on the workstation.
+  - **A tiny neural net on the Pi 3B, trained from his own driving:** six sonar readings and the wheels in, his stick
+    out. An hour of varied driving recorded, trained on the workstation in minutes, run on the Pi, with the sonar
+    stop rule underneath as the safety net. He calls it a life mile marker: his net, his data, his chassis, on board.
+    Needs first: the sonar board, and recordings at 10 to 20 lines a second, not 2.
+  - A hybrid: when the on-board net does not know what to do, it asks a larger model over the network for one
+    decision (go on, stop, flag). No phone app needed. Held until the net exists.
+  - Chassis 2 computers he has: a Jetson Orin Nano Super for the neural net, and a Radxa board with an RP2040 and a
+    40-pin header for the wiring side. What carries over from this robot is the pipeline (recording format, tools,
+    training steps), not the driving data: other weight, other scrub.
+
+- The Pi was slowed once by heat (63 C, four test lanes at once, 29 Dec). A heatsink on the Pi, if it ever shows in normal use.
+- This floor slopes: the robot slides 6 to 7 cm downhill in a half turn, unseen by the wheels. Position will drift from move to move until something measures it.
 
 - Radio optional: a physical stop button, then perhaps an Xbox gamepad over Bluetooth to the Pi.
 - A Pi camera on the ribbon connector for snapshots on request.

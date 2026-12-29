@@ -191,6 +191,7 @@ def moves_text(v: dict) -> str:
              f"Chat may ask: {'YES' if v['chat_may'] else 'no (Scott turns the switch on, on the page)'}"]
     lines += [f"FAULT: {t}" for t in v["faults"]]
     lines += v["own_stops"]
+    lines += [f"IN THE WAY: {t}: no straight move that way" for t in v["obstacles"]]
     rt = v["route"]
     if rt:
         lines.append(f"ROUTE {rt['number']} RUNNING: {rt['who']} asked {rt['ask']}; move {rt['at']} of {rt['of']}, {rt['done']} done, "

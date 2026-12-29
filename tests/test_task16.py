@@ -23,7 +23,7 @@ PI = [(1.42, .5, 6), (1.70, .7, 10), (1.50, .6, 7), (1.54, .6, 7), (1.11, .6, 7)
 
 def test_none_of_the_nineteen_real_turns_would_be_ended():
     assert len(SCOTT) == 10 and len(PI) == 9
-    assert all(a < LIM.pivot_times and b < LIM.stall_s and c < LIM.pivot_stall_push_pct for a, b, c in SCOTT + PI)
+    assert all(a < LIM.pivot_times and b < LIM.pivot_stall_s and c < LIM.pivot_stall_push_pct for a, b, c in SCOTT + PI)
 
 
 @pytest.mark.parametrize("lf_deg", [0, 60, 190, 270, 330])
@@ -43,13 +43,13 @@ def test_a_gap_that_adds_up_over_a_half_turn_does_not_end_it(monkeypatch, tmp_pa
 
 
 @pytest.mark.parametrize("p", POS)
-def test_a_wheel_held_still_ends_a_half_turn_within_two_seconds(monkeypatch, tmp_path, p):
+def test_a_wheel_held_still_ends_a_half_turn_soon(monkeypatch, tmp_path, p):
     r, floor = on_the_floor(monkeypatch, tmp_path)
     r.go("pivot", 180, 0.5)
     r.run(1.5)
     floor.stuck, t0 = {p}, r.clk.t
     d = r.ended()
-    assert d["why"].startswith(f"{p} ") and "no way" in d["why"] and r.clk.t - t0 < 4
+    assert d["why"].startswith(f"{p} ") and "no way" in d["why"] and r.clk.t - t0 < 5
 
 
 def test_a_wheel_that_loses_its_count_is_not_carried_for_a_whole_turn(monkeypatch, tmp_path):

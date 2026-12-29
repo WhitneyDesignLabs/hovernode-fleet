@@ -1,0 +1,256 @@
+"""The six distance sensors (Task 17): the board's lines read into six readings, a stand-in board, and the watch that asks for the
+obstacle stop (moves.Moves.obstacle_stop).
+
+The board (sensors/sonar6/sonar6.ino) sends one line a cycle, about 9 a second:
+    S,<count>,<front left>,<front centre>,<front right>,<rear left>,<rear centre>,<rear right>[,later values]*<check>
+Millimetres; 0: the sensor heard nothing; -1: the sensor does not answer. It is no node: nothing here speaks the node's protocol, and
+nothing is ever sent to the board.
+
+THE STOP RULE IS OFF as long as config/sonar.json says "stop_mm": null: the readings are shown and end nothing. With stand-in values and
+real wheels it cannot be turned on at all (__main__.py).
+"""
+from __future__ import annotations
+
+import json
+import logging
+import math
+import threading
+import time
+from dataclasses import dataclass
+from pathlib import Path
+
+from .moves import SIDES, obstacle_words
+
+log = logging.getLogger("hovernode_fleet")
+
+NAMES = ("front left", "front centre", "front right", "rear left", "rear centre", "rear right")
+OF_SIDE = {"front": (0, 1, 2), "rear": (3, 4, 5)}
+NOTHING, SILENT = 0, -1
+MOST_MM = 5000            # a larger number is not one of this board's
+STALE_S = 0.5             # no line for this long (about five cycles): the readings are no longer true
+CLEAR_MM = 50             # an obstacle is gone when it is this much further away than what it was stopped for
+WHO = "the distance sensors"
+STANDIN = "stand-in"
+PORTS = ("/dev/serial0", "/dev/ttyS0", "/dev/ttyAMA0")      # the Pi's own serial pins. Never a USB port: those are the wheels' nodes
+RETRY_S = 5.0
+
+
+class SonarConfigError(ValueError):
+    pass
+
+
+@dataclass(frozen=True)
+class Config:
+    source: str | None = None                 # STANDIN, one of PORTS, or None: no panel
+    stop_mm: tuple = ()                       # ((speed in turns/s, mm), ...) by rising speed. Empty: the rule is off
+
+
+def load_config(path: str | Path) -> Config:
+    """Raises SonarConfigError on anything that is not exactly right: then there are no sensors at all."""
+    try:
+        d = json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, ValueError) as e:
+        raise SonarConfigError(f"{path}: {e}") from e
+    if not isinstance(d, dict) or {k for k in d if not k.startswith("_")} != {"source", "stop_mm"}:
+        raise SonarConfigError(f"{path}: it must have source and stop_mm, and nothing else")
+    src, rule = d["source"], d["stop_mm"]
+    if src is not None and src != STANDIN and src not in PORTS:
+        raise SonarConfigError(f"{path}: source must be null, \"{STANDIN}\" or one of {', '.join(PORTS)}")
+    if rule is None:
+        return Config(src)
+    try:
+        rows = tuple(sorted((float(v), float(mm)) for v, mm in rule.items()))
+        good = bool(rows) and all(0 < v <= 1 and 50 <= mm <= 2000 for v, mm in rows) and all(a[1] <= b[1] for a, b in zip(rows, rows[1:]))
+    except (AttributeError, TypeError, ValueError):
+        good = False
+    if not good:
+        raise SonarConfigError(f"{path}: stop_mm must be null, or distances of 50 to 2000 mm by speed in turns/s, not shorter for a higher speed")
+    return Config(src, rows)
+
+
+def checksum(text: str) -> str:
+    x = 0
+    for c in text.encode("ascii", "replace"):
+        x ^= c
+    return f"{x:02X}"
+
+
+def make_line(count: int, mm) -> str:
+    body = f"S,{count}," + ",".join(str(int(v)) for v in mm)
+    return f"{body}*{checksum(body)}"
+
+
+def parse_line(text: str) -> tuple[int, tuple] | None:
+    """(count, six distances) or None for anything that is not a whole, true line of the board."""
+    body, star, check = text.strip().rpartition("*")
+    if not star or not body.startswith("S,") or checksum(body) != check:
+        return None
+    try:
+        v = [int(x) for x in body[2:].split(",")[:7]]
+    except ValueError:
+        return None
+    if len(v) != 7 or v[0] < 0 or not all(SILENT <= x <= MOST_MM for x in v[1:]):
+        return None
+    return v[0], tuple(v[1:])
+
+
+def mm_words(v: int | None) -> str:
+    return "-" if v is None else "no answer" if v == SILENT else "nothing" if v == NOTHING else f"{v / 10:.0f} cm"
+
+
+class Sonar:
+    """The newest reading of each sensor. Fed with whole lines from one thread; read from any."""
+
+    def __init__(self, standin: bool = False, clock=time.monotonic):
+        self.standin, self.clock = standin, clock
+        self.mm: tuple | None = None
+        self.at: float | None = None
+        self.count: int | None = None
+        self.lines = self.bad = self.missed = self.starts = 0
+        self.error = ""                       # why the port is not being read
+        self.on_reading = lambda now: None    # the guard
+
+    def line(self, text: str, now: float | None = None):
+        now = self.clock() if now is None else now
+        if not text or text.startswith("#"):
+            return
+        got = parse_line(text)
+        if got is None:
+            self.bad += 1
+            return
+        n, mm = got
+        if self.count is not None and n <= self.count:
+            self.starts += 1                  # the board started again
+        elif self.count is not None:
+            self.missed += n - self.count - 1
+        self.count, self.mm, self.at, self.lines = n, mm, now, self.lines + 1
+        self.on_reading(now)
+
+    def fresh(self, now: float) -> bool:
+        return self.at is not None and now - self.at <= STALE_S
+
+    def nearest(self, side: str, now: float) -> tuple[bool, int | None]:
+        """(whether that side can be trusted, the nearest thing it sees in mm or None). A sensor that does not answer is not
+        a clear way: then, and with no new line, the side is not trusted."""
+        if not self.fresh(now):
+            return False, None
+        vs = [self.mm[i] for i in OF_SIDE[side]]
+        seen = [v for v in vs if v > 0]
+        return SILENT not in vs, min(seen) if seen else None
+
+    def view(self, now: float) -> dict:
+        return {"mm": self.mm if self.fresh(now) else None, "standin": self.standin, "age": None if self.at is None else now - self.at,
+                "lines": self.lines, "bad": self.bad, "missed": self.missed, "starts": self.starts, "error": self.error}
+
+
+class Guard:
+    """Turns readings into the obstacle stop: a straight move is ended when the side it goes to sees something nearer than the distance for
+    its speed, or cannot be trusted. Looked at with every line and ten times a second. With no distances set it does nothing."""
+
+    def __init__(self, sonar: Sonar, moves, machine: str, stop_mm: tuple):
+        self.sonar, self.moves, self.machine, self.stop_mm = sonar, moves, machine, stop_mm
+        self.held: dict[str, float | None] = {}        # side -> the distance it must be further than, to be clear again
+        self.lock = threading.Lock()
+        if stop_mm:
+            sonar.on_reading = self.look
+
+    def distance(self, speed: float) -> float:
+        """For the next speed in the list at or above this one; above the last one it grows with the speed."""
+        for v, mm in self.stop_mm:
+            if speed <= v + 1e-9:
+                return mm
+        v, mm = self.stop_mm[-1]
+        return mm * speed / v
+
+    def look(self, now: float):
+        if not self.stop_mm or self.moves is None or not self.moves.fleet.drive_on:
+            return
+        with self.lock:
+            mv = self.moves.running.get(self.machine)
+            for side, sign in SIDES.items():
+                sure, mm = self.sonar.nearest(side, now)
+                toward = mv is not None and mv.why is None and mv.kind == "straight" and mv.amount * sign > 0
+                limit = self.distance(mv.speed) if toward else self.stop_mm[0][1]
+                near = mm is not None and mm < limit
+                if near or not sure:                  # a neighbour's distance is not the cause when a sensor is silent
+                    self.held[side] = max(limit, self.held.get(side) or 0)
+                    (self.moves.obstacle_stop if toward else self.moves.obstacle_report)(side, mm if near else None, WHO, self.machine)
+                elif side in self.held and (mm is None or mm >= self.held[side] + CLEAR_MM):
+                    del self.held[side]
+                    self.moves.obstacle_clear(side, "nothing near" if mm is None else f"{mm:.0f} mm now", self.machine)
+
+
+# ----------------------------------------------------------------------------------------------- where the lines come from
+class StandInBoard:
+    """What the board would send: walls that can be moved (tests, the demo page), breathing a little so that a page is seen to live."""
+
+    CYCLE_S = 0.105
+
+    def __init__(self):
+        self.mm = [1840, 2210, 1630, 940, 0, 1180]
+        self.count, self.next, self.dead = 0, 0.0, False
+
+    def poll(self, now: float) -> list[str]:
+        if self.dead or now < self.next:
+            return []
+        self.next = now + self.CYCLE_S
+        wave = [v if v <= 0 else max(1, round(v + 12 * math.sin(now * 0.7 + i))) for i, v in enumerate(self.mm)]
+        self.count += 1
+        return [make_line(self.count - 1, wave)]
+
+
+class Reader:
+    """The thread that feeds a Sonar, from the Pi's serial pins or from the stand-in. A port that fails is tried again; it only reads."""
+
+    def __init__(self, sonar: Sonar, source: str, board: StandInBoard | None = None):
+        self.sonar, self.source, self.board = sonar, source, board or StandInBoard()
+        self._stop = threading.Event()
+        self.thread = threading.Thread(target=self._run, name="sonar", daemon=True)
+
+    def start(self):
+        self.thread.start()
+
+    def stop(self):
+        self._stop.set()
+        self.thread.join(timeout=2)
+
+    def _run(self):
+        while not self._stop.is_set():
+            try:
+                self._standin() if self.source == STANDIN else self._serial()
+            except Exception as e:  # noqa: BLE001  (a sensor must never take the program down)
+                if str(e) != self.sonar.error:
+                    log.warning("distance sensors: %s", e)
+                self.sonar.error = f"{e}"
+                self._stop.wait(RETRY_S)
+
+    def _standin(self):
+        while not self._stop.wait(0.02):
+            for text in self.board.poll(time.monotonic()):
+                self.sonar.line(text)
+
+    def _serial(self):
+        import serial
+        with serial.Serial(self.source, 115200, timeout=0.2) as s:
+            self.sonar.error, buf = "", b""
+            while not self._stop.is_set():
+                buf += s.read(s.in_waiting or 1)
+                *whole, buf = buf.split(b"\n")
+                for raw in whole:
+                    self.sonar.line(raw.decode("ascii", "replace").strip())
+                buf = buf[-200:]                  # no line is that long: noise
+
+
+def rule_words(stop_mm: tuple) -> str:
+    if not stop_mm:
+        return "The stop rule is OFF: nothing ends a move on these readings."
+    return "The stop rule is ON: a straight move is ended at " + ", ".join(f"{mm / 10:.0f} cm up to {v:g} turns/s" for v, mm in stop_mm) + "."
+
+
+def last_words(o: dict | None) -> str:
+    """What the obstacle stop last did."""
+    if o is None:
+        return "The obstacle stop has not ended a move since the program started."
+    t = time.strftime("%H:%M:%S", time.localtime(o["wall"]))
+    ran = f", the robot went {o['ran_mm']:.0f} mm on after it" if o.get("ran_mm") is not None else ""
+    return f"Last obstacle stop {t}: {obstacle_words(o['side'], o)}. It ended {o['ended']}{ran}."

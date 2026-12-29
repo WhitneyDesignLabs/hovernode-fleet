@@ -592,7 +592,7 @@ class NodeLink:
         self.beats = beats if beats is not None else {}   # page -> when it was last heard from (kept by the fleet)
         self.drive_seconds = drive_seconds                # one Start drives this long at most
         self.drive_hold = drive_hold or (lambda since=None: None)    # the machine's own reason not to drive (the dead-encoder mark)
-        self.on_line = on_line or (lambda chip, text, now, wall, old: None)    # every whole R and C line (the recorder)
+        self.on_line = on_line or (lambda chip, text, now, wall, old: None)    # every whole R, C and live L line (the recorder)
         self.ages = LineAge()
         self.stored = [0, 0.0]           # the burst being read: how many old lines, the oldest one's age
         self.first_live = False
@@ -916,7 +916,7 @@ class NodeLink:
             restarted, evs = self.state.apply(p, now, wall)
             if p.kind == "id":
                 self.parser.iface = self.state.iface
-        if p.kind in ("R", "C"):
+        if p.kind in ("R", "C", "L"):
             self.on_line(self.state.chip, text, now, wall, 0.0)
         reading = bool(self.need_reads)
         if p.kind == "id":

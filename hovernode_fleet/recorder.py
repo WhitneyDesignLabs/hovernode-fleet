@@ -101,6 +101,8 @@ class Summary:
             nd["old"] += 1
             return
         line = d.get("l", "")
+        if line.startswith("L "):
+            return
         if line.startswith("C "):
             nd["C"] += 1
             return

@@ -1,0 +1,7 @@
+{
+  "_note": "The six distance sensors (Task 17, hovernode_fleet/sonar.py). Used for the page's panel and, once chat has decided the rule, for the obstacle stop.",
+  "source": "stand-in",
+  "_source": "stand-in: made-up values, shown as such, until the board exists. /dev/serial0: the board (sensors/sonar6) on the Pi's pins 8 and 10. null: no panel.",
+  "stop_mm": null,
+  "_stop_mm": "null: the stop rule is OFF, nothing ends a move on a reading. Chat decides the rule. Then distances in mm by speed in turns/s, for example {\"0.3\": 300, \"0.5\": 500}: a straight move is ended when the side it goes to sees something nearer, or does not answer. With stand-in values and real wheels it stays off whatever stands here."
+}

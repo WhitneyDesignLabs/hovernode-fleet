@@ -16,6 +16,7 @@ takes a raw line, a duty, a speed for one wheel, or anything without a limit.
   GET  /api/fleet/recordings/<name>        the file itself
   POST /api/fleet/identify?node=LF         (refused with --read-only)
   GET  /api/fleet/facts                    numbers for a bench program (bench/): counts, chip clocks, stop records, how moves ended
+  GET  /api/fleet/sonar                    the six distances, the stop rule, and what the obstacle stop last did
   GET  /api/fleet/move                     limits, whether chat may ask, what runs, the last moves
   POST /api/fleet/move/straight?distance_m=0.3&speed=0.2     (in drive mode only, as the two below)
   POST /api/fleet/move/pivot?angle_deg=90&speed=0.2
@@ -33,7 +34,7 @@ import time
 
 from starlette.requests import Request
 
-from . import report, usbview
+from . import report, sonar, usbview
 from .drive import CHAT, DriveRefused, switch_on
 from .fleet import Fleet
 from .moves import parse_route
@@ -192,6 +193,16 @@ def identify(fleet: Fleet, node: str, wait_s: float = IDENTIFY_WAIT_S, sleep=tim
                                 f"node_events for {report.label(n)} will show it."}
 
 
+def distances(fleet: Fleet) -> dict:
+    s, g = fleet.sonar, fleet.guard
+    if s is None:
+        return {"ok": False, "text": "no distance sensors are set up (config/sonar.json)"}
+    v = s.view(fleet.clock())
+    seen = "; ".join(f"{n} {sonar.mm_words(mm)}" for n, mm in zip(sonar.NAMES, v["mm"] or (None,) * 6))
+    return {"ok": True, **v, "text": ("STAND-IN VALUES, no sensor is attached: " if s.standin else "") + seen + ". " + sonar.rule_words(g.stop_mm) +
+            " " + sonar.last_words(fleet.all_moves.last_obstacle[g.machine])}
+
+
 NO_MOVES = "drive mode is off, so no move can be asked for (only Scott turns it on, with the switch on the page)"
 
 
@@ -288,6 +299,10 @@ def register(app, fleet: Fleet) -> None:
         except RecordError as e:
             return answer({"ok": False, "text": str(e)})
         return FileResponse(path, media_type="application/x-ndjson", filename=name)
+
+    @app.get("/api/fleet/sonar")
+    def _sonar():
+        return answer(distances(fleet))
 
     @app.get("/api/fleet/move")
     def _move_status():

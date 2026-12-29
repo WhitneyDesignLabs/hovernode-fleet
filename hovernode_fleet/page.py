@@ -17,11 +17,11 @@ import time
 
 from nicegui import Client, run, ui
 
-from . import pipower, transmitter
+from . import pipower, sonar, transmitter
 from .drive import DriveRefused
 from .fleet import Fleet
 from .layout import Layout, place
-from .moves import did_words, route_end_words, so_far_words, step_words, wheel_words
+from .moves import did_words, obstacle_words, route_end_words, so_far_words, step_words, wheel_words
 from .protocol import IFACE_WORDS, RefusedLine, fault_words, text_problem
 from .recorder import RecordError, hms, size_words
 from .words import (FROZEN_MARK, ago, clock, counters, facts, fault_mark, fmt, frozen_stops, hang_mark, label, own_stop_lines, start_mark,
@@ -100,6 +100,12 @@ body { background:#f4f4f2; }
 .hn-moves table { font-size:.9rem; font-variant-numeric:tabular-nums; } .hn-moves td { padding:2px 12px 2px 0; vertical-align:top; }
 .hn-moves .big { font-size:1.5rem; font-weight:800; font-variant-numeric:tabular-nums; }
 .hn-moves .chaton { background:#ffcc80; border-radius:6px; padding:2px 8px; font-weight:700; }
+.hn-sonar { background:#fff; border:2px solid #90a4ae; border-radius:10px; padding:8px 10px; }
+.hn-sonar .grid { display:grid; grid-template-columns:max-content repeat(3, minmax(0, 8rem)); gap:6px; align-items:center; margin:6px 0; }
+.hn-sonar .tile { border:1px solid #cfd8dc; border-radius:6px; padding:3px 8px; font-size:1.2rem; font-weight:800; text-align:center;
+  font-variant-numeric:tabular-nums; } .hn-sonar .tile.none { color:#888; font-weight:400; font-size:1rem; }
+.hn-sonar .tile.bad { color:#c62828; border-color:#c62828; font-size:1rem; }
+.hn-sonar .fake { background:#455a64; color:#fff; font-weight:700; border-radius:4px; padding:1px 8px; }
 .hn-foot { font-size:.85rem; color:#555; }
 @media (max-width: 640px) { .hn-speed { font-size:1.6rem; } .hn-tread { height:80px; width:36px; } }
 """
@@ -673,6 +679,36 @@ class RecPanel:
             self.files.set_content(f"<table>{''.join(rows)}</table>{more}" if rows else "none yet")
 
 
+class SonarPanel:
+    """The six distances as the robot has them, front above rear, and what the obstacle stop last did. It only shows."""
+
+    def __init__(self, machine: str, fleet: Fleet):
+        self.machine, self.fleet, self.last = machine, fleet, None
+        with ui.element("div").classes("hn-sonar w-full"):
+            self.body = ui.html("", sanitize=False)
+
+    def html(self, now: float) -> str:
+        s, v = self.fleet.sonar, self.fleet.sonar.view(now)
+        mm = v["mm"] or (None,) * 6
+
+        def tile(x):
+            kind = " bad" if x == sonar.SILENT else "" if x else " none"
+            return f'<div class="tile{kind}">{sonar.mm_words(x)}</div>'
+        rows = "".join(f"<div>{side}</div>" + "".join(tile(mm[i]) for i in ix) for side, ix in sonar.OF_SIDE.items())
+        quiet = "" if v["mm"] else (f"<div><b>No reading from the sensor board{': ' + html.escape(v['error']) if v['error'] else ''}</b></div>")
+        o = self.fleet.all_moves.last_obstacle[self.machine]
+        there = "".join(f"<div><b>In the way: {html.escape(obstacle_words(*o))}</b></div>" for o in self.fleet.all_moves.obstacles[self.machine].items())
+        return ("<b>Distance sensors</b> " + ('<span class="fake">STAND-IN VALUES, no sensor is attached</span>' if s.standin else "") +
+                f'<div class="grid">{rows}</div>{quiet}{there}<div>{html.escape(sonar.rule_words(self.fleet.guard.stop_mm))}</div>'
+                f'<div class="hn-small">{html.escape(sonar.last_words(o))}</div>')
+
+    def update(self, now: float):
+        text = self.html(now)
+        if text != self.last:
+            self.last = text
+            self.body.set_content(text)
+
+
 class DeadBanner:
     """The machine's red banner: every wheel of it with a latched fault, or pushed without counts. Under it, in orange, one line
     for the chips whose last start was not a plain power-on; then the wheels' own stops, counted, the newest first."""
@@ -809,12 +845,13 @@ def build(fleet: Fleet, layouts: list[Layout], power=None):
                         "dense no-caps outline color=red-9")
             up = ui.label("").classes("hn-small") if power is not None else None
             foot = ui.label("").classes("hn-foot")
-        state = {"sig": None, "cards": {}, "tx": {}, "rec": {}, "moves": {}, "dead": {}, "t": time.monotonic(), "n": 0, "busy": 0.0, "worst": 0.0,
+        state = {"sig": None, "cards": {}, "tx": {}, "rec": {}, "moves": {}, "sonar": None, "dead": {}, "t": time.monotonic(), "n": 0, "busy": 0.0, "worst": 0.0,
                  "since": time.monotonic(), "foot": None, "up": 0.0}
 
         def rebuild(nodes):
             placed, unplaced = place(nodes, layouts)
             body.clear()
+            state["sonar"] = None
             cards, txs, recs, deads, moves = {}, {}, {}, {}, {}
             kept = {d["machine"] for d in fleet.recorder.items()} if fleet.recorder is not None else set()
             with body:
@@ -829,6 +866,8 @@ def build(fleet: Fleet, layouts: list[Layout], power=None):
                     deads[lay.machine] = DeadBanner()
                     if fleet.all_moves and lay.machine in fleet.all_moves.geometries:
                         moves[lay.machine] = MovesPanel(lay.machine, fleet, client.id)
+                        if fleet.sonar is not None and fleet.guard.machine == lay.machine:
+                            state["sonar"] = SonarPanel(lay.machine, fleet)
                     if fleet.recorder is not None:
                         recs[lay.machine] = RecPanel(lay.machine, fleet)
                     txs[lay.machine] = TxPanel()
@@ -876,6 +915,8 @@ def build(fleet: Fleet, layouts: list[Layout], power=None):
                 banner.update([n for n in nodes if n.get("machine") == machine])
             for mp in state["moves"].values():
                 mp.update()
+            if state["sonar"] is not None:
+                state["sonar"].update(now)
             for rec in state["rec"].values():
                 rec.update()
             browsers = sum(1 for c in Client.instances.values() if c.has_socket_connection)

@@ -89,6 +89,7 @@ class Fleet:
         self.drive_on = bool(self.drive_config and drive_on)
         # bounded moves (moves.py): only with good limits and a machine whose geometry is known
         self.all_moves = Moves(self, move_limits, geometries) if self.drive_config and move_limits and geometries else None
+        self.sonar = self.guard = None             # the distance sensors and their watch (sonar.py), set by the program
         self.watch = Watch(rule)                   # the dead-encoder cross-check (deadwheel.py)
         self.auto_seen: dict[str, float] = {}      # machine -> when its enable was last seen on (auto_record)
         self.recorder = recorder                   # None: no folder to record into
@@ -288,6 +289,10 @@ class Fleet:
                     self.recorder.stop(machine, "the radio went off" if lost else "enable went off", auto=True)
 
     def _line(self, chip: str, text: str, now: float, wall: float, old: float):
+        """The count lines, 50 a second for each wheel that turns, are kept only while a move of the Pi runs: from them its stop is
+        measured (bench/braking.py). In a drive by radio the status lines are kept, twice a second."""
+        if text.startswith("L ") and (self.all_moves is None or self.nodes[chip].machine not in self.all_moves.running):
+            return
         if self.recorder is not None:
             self.recorder.line(self.nodes[chip], text, now, wall, old)
 
@@ -461,6 +466,11 @@ class Fleet:
                 self.watch_once()
             except Exception:  # noqa: BLE001  (a warning must not die of one odd reading)
                 log.exception("the wheel cross-check failed this once")
+            try:
+                if self.guard is not None:             # with no new line too: sensors that fall silent
+                    self.guard.look(self.clock())
+            except Exception:  # noqa: BLE001
+                log.exception("looking at the distance sensors failed this once")
             try:
                 if self.all_moves is not None:         # in drive mode or not: a move ended by the switch is written down too
                     self.all_moves.step(self.clock())

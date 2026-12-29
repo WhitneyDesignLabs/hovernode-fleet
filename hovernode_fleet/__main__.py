@@ -13,12 +13,34 @@ import logging
 import sys
 from pathlib import Path
 
-from . import layout
+from . import layout, sonar
 from .deadwheel import Rule, RuleError, load_rule
 from .drive import DriveConfigError, load_config
 from .fleet import Fleet, Found, load_standins, scan_standins_pty, scan_usb
 from .moves import MoveConfigError, load_geometry, load_limits
 from .recorder import Recorder, program_commit
+
+
+def attach_sonar(fleet: Fleet, path: str, real_wheels: bool) -> "sonar.Reader | None":
+    """The distance sensors of config/sonar.json, for the one machine that has moves. Anything wrong in the file: no sensors."""
+    try:
+        cfg = sonar.load_config(path)
+    except sonar.SonarConfigError as e:
+        logging.error("NO DISTANCE SENSORS: %s", e)
+        return None
+    machines = list(fleet.all_moves.geometries) if fleet.all_moves is not None else []
+    if cfg.source is None or len(machines) != 1:
+        return None
+    rule = cfg.stop_mm
+    if rule and cfg.source == sonar.STANDIN and real_wheels:
+        logging.error("THE STOP RULE STAYS OFF: the distances are stand-in values, and these wheels are real")
+        rule = ()
+    fleet.sonar = sonar.Sonar(standin=cfg.source == sonar.STANDIN)
+    fleet.guard = sonar.Guard(fleet.sonar, fleet.all_moves, machines[0], rule)
+    logging.warning("DISTANCE SENSORS from %s. %s", cfg.source, sonar.rule_words(rule))
+    reader = sonar.Reader(fleet.sonar, cfg.source)
+    reader.start()
+    return reader
 
 
 def main(argv=None):
@@ -48,6 +70,8 @@ def main(argv=None):
     ap.add_argument("--drive-config", metavar="FILE", default="config/drive.json")
     ap.add_argument("--moves-config", metavar="FILE", default="config/moves.json",
                     help="limits of the bounded moves of a whole machine")
+    ap.add_argument("--sonar-config", metavar="FILE", default="config/sonar.json",
+                    help="where the distance sensors' lines come from, and the stop rule (off)")
     ap.add_argument("--dead-wheel-config", metavar="FILE", default="config/deadwheel.json",
                     help="the numbers of the dead-encoder cross-check")
     ap.add_argument("--recordings", metavar="DIR",
@@ -108,6 +132,7 @@ def main(argv=None):
     recorder = Recorder(folder, program_commit()) if folder else None
     fleet = Fleet(scanners, read_only=a.read_only, event_log=a.event_log, port_names=port_names, drive=drive, rule=rule,
                   recorder=recorder, move_limits=move_limits, geometries=geometries, drive_on=a.drive, drive_error=drive_error)
+    reader = attach_sonar(fleet, a.sonar_config, real_wheels=not a.no_usb)
     fleet.start()
     if a.stats_log:
         from .stats import StatsLogger
@@ -123,6 +148,8 @@ def main(argv=None):
     from .api import register
     register(app, fleet)            # JSON for the MCP face (faces/fleet_mcp.py): reads, Identify, bounded moves
     app.on_shutdown(fleet.stop)
+    if reader is not None:
+        app.on_shutdown(reader.stop)
     ui.run(host=a.host, port=a.port, title="hovernode-fleet", reload=False, show=False,
            show_welcome_message=True)
 

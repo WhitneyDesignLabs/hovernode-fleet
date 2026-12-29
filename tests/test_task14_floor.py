@@ -77,7 +77,7 @@ def test_a_heavier_wheel_is_waited_for(monkeypatch, tmp_path, p, pct, amount, sp
 @pytest.mark.parametrize("p", POS)
 @pytest.mark.parametrize("kind,amount,speed", [("pivot", 180, 0.5), ("straight", 1.0, 0.4)])
 @pytest.mark.parametrize("when", ["from the start", "in mid-move"])
-def test_a_wheel_held_fast_ends_it_for_all_four_within_two_seconds(monkeypatch, tmp_path, p, kind, amount, speed, when):
+def test_a_wheel_held_fast_ends_it_for_all_four_in_time(monkeypatch, tmp_path, p, kind, amount, speed, when):
     r, floor = robot(monkeypatch, tmp_path)
     if when == "from the start":
         floor.stuck = {p}
@@ -87,9 +87,9 @@ def test_a_wheel_held_fast_ends_it_for_all_four_within_two_seconds(monkeypatch, 
         floor.stuck = {p}
     t0 = r.clk.t
     d, push, longest = watched(r)
-    assert d["why"].startswith(f"{p} ") and r.clk.t - t0 < 5
+    assert d["why"].startswith(f"{p} ") and r.clk.t - t0 < (6 if kind == "pivot" else 5)
     most, apart = (LIM.pivot_stall_push_pct, 9) if kind == "pivot" else (LIM.stall_push_pct, LIM.apart_m)
-    assert longest <= 2.2 and push[p] < most + 1.5 and d["spread_m"] < apart + 0.01
+    assert longest <= (LIM.pivot_stall_s if kind == "pivot" else LIM.stall_s) + 0.3 and push[p] < most + 1.5 and d["spread_m"] < apart + 0.01
     assert r.st(p).dead                                                       # it may as well be its encoder
     t1 = r.clk.t
     r.run(6)

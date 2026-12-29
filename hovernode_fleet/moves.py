@@ -17,7 +17,7 @@ at the mean of the four wheels, then all four are told 0 at once. No wheel is dr
 stands still within done_near_m of its target, that is the end too, and what is missing is said (Task 15).
 A pivot is different (Task 15): it is driven as Scott drives it by radio, and he turns well. All four wheels are told the SAME speed at
 every moment, a quick ramp, a steady speed, a quick end that never crawls; none is waited for or held back. While one wheel stands, the
-other three go on turning the machine, which is what breaks it loose; the longest a wheel may stand is the same stall_s. How far the wheels
+other three go on turning the machine, which is what breaks it loose; the longest a wheel may stand is pivot_stall_s (Task 17). How far the wheels
 are apart does not end a pivot (Task 16: it adds up over a long turn with every wheel turning); a wheel that went pivot_times as far as the
 turn needs of it does. How far it has
 turned is read from the wheels the machine's file names (`pivot_wheels`), with the track that belongs to them (`pivot_track_m`).
@@ -45,6 +45,7 @@ from .protocol import fault_text, own_stop_words
 from .words import fault_mark, own_stop_lines
 
 KINDS = ("straight", "pivot")
+SIDES = {"front": 1, "rear": -1}     # the way a straight move goes when an obstacle on this side is in its way
 MOVES_KEPT = 10
 PASS_MAX_S = 0.8         # a link that has not come round for this long is stuck: the others stop
 POS_MAX_S = 0.5          # while a wheel is being driven its count must be this new (L lines come 50 a second)
@@ -85,7 +86,7 @@ LIMIT_KEYS = {"speed_turns_s": (0.05, 0.5), "pivot_speed_turns_s": (0.05, 0.66),
               "quiet_after_attach_s": (10, 120), "slow_down_turns_s2": (0.05, 1.0), "crawl_turns_s": (0.03, 0.2),
               "lead_s": (0.0, 0.5), "past_m": (0.02, 0.3),
               "speed_up_turns_s2": (0.05, 1.0), "trim_turns_s": (0.0, 0.1), "trim_per_s": (0.0, 3.0),
-              "trim_room_turns_s": (0.0, 0.1), "wait_m": (0.02, 0.1), "apart_m": (0.03, 0.2), "stall_s": (0.5, 3.0), "stall_push_pct": (5, 20), "done_m": (0.01, 0.2),
+              "trim_room_turns_s": (0.0, 0.1), "wait_m": (0.02, 0.1), "apart_m": (0.03, 0.2), "stall_s": (0.5, 3.0), "pivot_stall_s": (0.5, 3.0), "stall_push_pct": (5, 20), "done_m": (0.01, 0.2),
               "done_near_m": (0.0, 0.05), "pivot_ramp_turns_s2": (0.1, 2.0), "pivot_end_turns_s": (0.05, 0.3),
               "pivot_times": (2, 5), "pivot_times_least_m": (0.1, 0.5), "pivot_stall_push_pct": (5, 20),
               "route_moves": (1, 10), "route_seconds": (10, 180), "route_settle_s": (0.2, 5.0)}
@@ -113,6 +114,7 @@ class Limits:
     wait_m: float = 0.06
     apart_m: float = 0.1
     stall_s: float = 2.0
+    pivot_stall_s: float = 3.0
     stall_push_pct: float = 13.0
     done_m: float = 0.05
     done_near_m: float = 0.03
@@ -257,6 +259,7 @@ class Wheel:
     zero: bool = False           # it has been told 0: it is there
     gone: bool = False           # its link was lost: the count is the last one known
     moved_at: float | None = None    # when a new count last differed from the one before
+    at_end: int | None = None        # counts done when the move was ended: what comes after is the way it ran on
 
     def count(self, pos: int, at: float):
         if pos != self.pos:
@@ -344,6 +347,8 @@ class Move:
         with self.lock:
             if self.why is None:
                 self.why, self.ended = why, now
+                for w in self.wheels.values():
+                    w.at_end = w.travel
 
     def _counts(self, m: float, w: Wheel) -> float:
         return m / self.geometry.circumference_m * w.cpr
@@ -401,14 +406,15 @@ class Move:
                 ahead = min(self.wheels.values(), key=lambda o: o.behind)
                 pivot, apart = self.kind == "pivot", self.limits.apart_m
                 push = self.limits.pivot_stall_push_pct if pivot else self.limits.stall_push_pct
+                wait = self.limits.pivot_stall_s if pivot else self.limits.stall_s
                 why = None
                 if pivot and self.metres(w, w.done) > max(self.limits.pivot_times * self.metres(w, abs(w.ask)), self.limits.pivot_times_least_m):
                     return (f"{w.position} went {self.metres(w, w.done):.2f} m and this turn needs {self.metres(w, abs(w.ask)):.2f} m: it has lost its grip, "
                             f"or another wheel its count")
                 if not pivot and self.metres_of(w.behind - ahead.behind) > apart:
                     why = f"{w.position} fell {apart:g} m behind {ahead.position}{stuck or ': too slow to keep in step'}"
-                elif now - w.way_at >= self.limits.stall_s:
-                    why = f"{w.position} was driven and made no way for {self.limits.stall_s:g} s{stuck}"
+                elif now - w.way_at >= wait:
+                    why = f"{w.position} was driven and made no way for {wait:g} s{stuck}"
                 elif now - w.way_at >= STANDS_S and w.push >= push:
                     why = f"{w.position} was pushed with {w.push:.0f} % and made no way for {now - w.way_at:.1f} s{stuck}"
                 if why and now - w.way_at >= STANDS_S and self.left() <= self.near:      # a wheel that stands so close to the end
@@ -521,7 +527,7 @@ class Move:
             for w in sorted(self.wheels.values(), key=lambda w: self.geometry.wheels.index(w.position)):
                 rows[w.position] = {"ask_m": self.metres(w, w.ask), "did_m": self.metres(w, w.travel),
                                     "error_m": self.metres(w, w.done - abs(w.ask)), "error_counts": w.done - abs(w.ask),
-                                    "known": not w.gone}
+                                    "after_m": self.metres(w, w.travel - w.at_end) if w.at_end is not None else 0.0, "known": not w.gone}
             mean = {s: sum(rows[p]["did_m"] for p in ps) / len(ps)
                     for s, ps in (("left", self.geometry.left), ("right", self.geometry.right))}
             did = {p: r["did_m"] for p, r in rows.items()}
@@ -546,6 +552,10 @@ def ask_words(kind: str, amount: float, speed: float) -> str:
     if kind == "straight":
         return f"straight {amount:+.2f} m at {speed:.2f} turns/s"
     return f"pivot {amount:+.0f}° at {speed:.2f} turns/s"
+
+
+def obstacle_words(side: str, o: dict) -> str:
+    return (f"{side} sensors do not see" if o["mm"] is None else f"{o['mm']:.0f} mm at the {side}") + f" (by {o['who']})"
 
 
 def title_words(number: int, route: tuple | None) -> str:
@@ -662,6 +672,8 @@ class Moves:
         self.routes: dict[str, Route] = {}                # the running one
         self.route_history: dict[str, list] = {m: [] for m in geometries}
         self.route_count = 0
+        self.obstacles: dict[str, dict] = {m: {} for m in geometries}        # side -> {"mm", "who", "wall"}, for as long as it is reported
+        self.last_obstacle: dict[str, dict | None] = {m: None for m in geometries}       # what the obstacle stop last did
 
     # ------------------------------------------------------------------ asking
     def only_machine(self) -> str:
@@ -809,7 +821,7 @@ class Moves:
         g = self.geometries[machine]
         travel = self._travel(g, kind, amount)
         with self.lock:
-            why = self.refusal(machine, now, speed, route)
+            why = self.refusal(machine, now, speed, route) or self.in_the_way(machine, kind, amount)
             if why:
                 raise DriveRefused(why)
             states = {p: ns[0] for p, ns in self.nodes_of(machine).items()}
@@ -926,6 +938,61 @@ class Moves:
         self.fleet.machine_event(machine, text)
         return text
 
+    # ------------------------------------------------------------------ something in the way (Task 17)
+    def in_the_way(self, machine: str, kind: str, amount: float) -> str | None:
+        """Why a move of this kind and direction may not start: an obstacle is still reported on that side. A pivot and the other way may."""
+        for side, o in self.obstacles[machine].items():
+            if kind == "straight" and amount * SIDES[side] > 0:
+                return f"something is in the way: {obstacle_words(side, o)}. A move the other way or a turn is taken"
+        return None
+
+    def obstacle_report(self, side: str, mm: float | None, who: str, machine: str | None = None):
+        """An obstacle is there (mm: how far; None: the sensors on that side do not see, which counts as one). Until obstacle_clear no
+        straight move that way starts. Ends nothing."""
+        machine = machine or self.only_machine()
+        if side not in SIDES:
+            raise ValueError(f"side must be one of {', '.join(SIDES)}")
+        old = self.obstacles[machine].get(side)
+        o = {"mm": mm, "who": who, "wall": old["wall"] if old else time.time()}
+        self.obstacles[machine] = {**self.obstacles[machine], side: o}       # replaced whole: others read it without a lock
+        if old is None:
+            self.fleet.machine_event(machine, f"obstacle reported: {obstacle_words(side, o)}")
+
+    def obstacle_clear(self, side: str, who: str, machine: str | None = None):
+        machine = machine or self.only_machine()
+        if side in self.obstacles[machine]:
+            self.obstacles[machine] = {k: v for k, v in self.obstacles[machine].items() if k != side}
+            self.fleet.machine_event(machine, f"obstacle no longer reported, {side}: {who}")
+
+    def obstacle_stop(self, side: str, mm: float | None, who: str, machine: str | None = None) -> str | None:
+        """The stop a distance sensor asks for: ends whatever move or route the Pi runs, for all four wheels at once, as STOP does, and
+        keeps the way to that side closed until obstacle_clear. With no move running nothing is sent: the radio may be driving. Returns
+        what it ended, or None."""
+        machine = machine or self.only_machine()
+        self.obstacle_report(side, mm, who, machine)
+        o = self.obstacles[machine][side]
+        why, sent = f"OBSTACLE STOP: {obstacle_words(side, o)}", []
+        with self.lock:                               # a start that is just under way ends too
+            now = self.fleet.clock()
+            rt, mv = self.routes.get(machine), self.running.get(machine)
+            if (rt is None or rt.why is not None) and (mv is None or mv.why is not None):
+                return None
+            for x in (rt, mv):                        # the route first: then no next move can start
+                if x is not None:
+                    x.finish(why, now)
+            for c in mv.wheels if mv is not None else ():
+                link = self.fleet.links.get(c)
+                if link is not None and link.drive is not None and link.drive.move is mv:
+                    try:
+                        link.drive_stop(why)
+                        sent.append(mv.wheels[c].position)
+                    except DriveRefused:              # its link ends the move by itself: it is written down there
+                        pass
+        what = mv.title + ": " + mv.ask if mv is not None else f"route {rt.number}, between two moves"
+        self.last_obstacle[machine] = {"side": side, "mm": mm, "who": who, "wall": time.time(), "ended": what, "number": mv and mv.number}
+        self.fleet.machine_event(machine, f"{why}: ended {what}" + (f": x to {', '.join(sorted(sent))}" if sent else ""))
+        return what
+
     def fresh(self):
         """Drive mode is being turned on: "chat may ask" is a second switch, and it starts off."""
         self.chat_may = {m: False for m in self.geometries}
@@ -988,6 +1055,9 @@ class Moves:
                         mv.why = mv.end_words()
                 d = mv.result()
                 d["still"] = still
+                last = self.last_obstacle[machine]
+                if last is not None and last["number"] == mv.number:       # replaced whole: the page reads it
+                    self.last_obstacle[machine] = {**last, "ran_mm": max(abs(w["after_m"]) for w in d["wheels"].values()) * 1000}
                 self.history[machine] = (self.history[machine] + [d])[-MOVES_KEPT:]
                 self.traces[machine] = (self.traces[machine] + [{
                     "number": mv.number, "ask": mv.ask, "wall": mv.wall, "why": mv.why,
@@ -1083,6 +1153,7 @@ class Moves:
                 "route": None if rt is None else {**rt.result(), "ran": now - rt.started,
                                                   "left": max(0.0, rt.seconds - (now - rt.started))},
                 "routes": self.route_history[machine][::-1], "machine": machine, "chat_may": self.chat_may[machine], "refusal": self.refusal(machine, now),
+                "obstacles": [obstacle_words(s, o) for s, o in self.obstacles[machine].items()], "last_obstacle": self.last_obstacle[machine],
                 "limits": self.limits, "history": self.history[machine][::-1],
                 "running": None if mv is None else
                 {**mv.result(), "owner": mv.owner, "left": max(0.0, mv.limits.seconds - (now - mv.started)),
