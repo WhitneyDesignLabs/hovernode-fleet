@@ -73,3 +73,80 @@ To be checked on the bench: that a rear ping does not find its way round the roo
 2. Flash and test from the PC over USB (fleet Code's steps), board not on the Pi.
 3. Add the other five. Check for false echoes between front and rear.
 4. Only then onto the Pi's pins, with the USB cable out.
+
+## The sensors' other modes (29 Dec, from the back of the board): not used
+
+The back reads `RCWL-9610A design`, with two pads, M1 (R7) and M2 (R8): both open is GPIO (trigger and echo), M2 is
+I2C, M1 is UART, both is one-wire. Chat's reasons for staying with GPIO as delivered:
+- I2C: as far as chat knows every board answers at the same fixed address, so six cannot share one bus without a
+  multiplexer board.
+- UART: two pins a sensor, no saving.
+- One-wire: one pin a sensor (six in all), but a tiny resistor soldered onto each of twelve pads.
+Version 2's shared triggers already leave two pins for a gyro and one spare, with nothing soldered on a sensor.
+
+Reach: the pigtails only just reach from the middle of the crate. Decide where each sensor sits (the height test
+first) before deciding whether any lead needs extending; never leave one stretched tight, or a housing walks off
+its pins.
+
+## Board layout 1 (29 Dec). PROPOSED, not built.
+
+Picture: `sonar-board-layout-1-parts-side.png` (parts side, looking down; made by `make_sonar_board_picture.py`).
+The same stock 3 x 7 cm perfboard as the node project's first board: 10 x 24 holes, 2.54 mm, a pad per hole.
+Holes are named (column, row): column 1 = left edge, row 1 = the USB end, seen from the parts side.
+**The underside is the mirror image: column 1 is on the right when the board is turned over.**
+
+Chip pin order as confirmed on board S3-01 (node project, 4 Dec), chip side up, USB-C at row 1: left row (column 2)
+TX, RX, 1, 2, 3, 4, 5, 6, 7; right row (column 8) 5V, GND, 3V3, 13, 12, 11, 10, 9, 8. Read the printing on the chip
+in hand all the same.
+
+| Part | Where |
+|---|---|
+| Chip, in two 1 x 9 socket strips | columns 2 and 8, rows 1 to 9 |
+| Sensor headers, 1 x 4 male, pins VCC, Trig, Echo, GND at columns 1, 2, 3, 4 | FL row 12, RL row 13; FC row 16, RC row 17; FR row 20, RR row 21 |
+| Gyro header, 1 x 4 male: 3V3, GND, SCL, SDA at columns 7, 8, 9, 10 | row 12 (the GY-521's own first four pins) |
+| Pi header, 1 x 4 male: 5V, GND, to Pi pin 8, to Pi pin 10 at columns 7, 8, 9, 10 | row 16. A 4-pin housing fits straight onto the Pi's pins 4, 6, 8, 10, which sit in a row. |
+| C1, about 100 uF | + at (1,23), - at (4,23) |
+
+**Solder bridges, no wire:** in each pair of sensor headers, column 1 to column 1 (VCC), column 2 to column 2 (Trig),
+column 4 to column 4 (GND): rows 12-13, 16-17, 20-21. **Never column 3: the Echo pins stay apart.**
+
+**Two bare bus wires:** down column 1 from row 12 to row 23 (VCC, 3.3 V) and down column 4 from row 12 to row 23
+(GND), soldered at every header pin they pass and at C1.
+
+**Insulated wires, underside, 19 in all:**
+
+| Net | From | To |
+|---|---|---|
+| 3.3 V | chip 3V3 (8,3) | VCC bus (1,12); and gyro header (7,12) |
+| GND | chip GND (8,2) | GND bus (4,12); gyro header (8,12); Pi header (8,16) |
+| 5 V | chip 5V (8,1) | Pi header (7,16) |
+| Trig, left pair | GPIO1 (2,3) | (2,12) |
+| Trig, centre pair | GPIO2 (2,4) | (2,16) |
+| Trig, right pair | GPIO4 (2,6) | (2,20) |
+| Echo FL | GPIO5 (2,7) | (3,12) |
+| Echo FC | GPIO6 (2,8) | (3,16) |
+| Echo FR | GPIO7 (2,9) | (3,20) |
+| Echo RL | GPIO8 (8,9) | (3,13) |
+| Echo RC | GPIO9 (8,8) | (3,17) |
+| Echo RR | GPIO10 (8,7) | (3,21) |
+| Gyro SCL | GPIO12 (8,5) | (9,12) |
+| Gyro SDA | GPIO11 (8,6) | (10,12) |
+| Serial, chip RX | RX (2,2) | Pi header (9,16), which goes to Pi pin 8 (the Pi's transmit) |
+| Serial, chip TX | TX (2,1) | Pi header (10,16), which goes to Pi pin 10 (the Pi's receive) |
+
+**Stage 1, enough for the first sensor and the height test (four wires):** the socket strips, the FL header at row
+12, the two bus wires, C1, and 3.3 V to (1,12), GND to (4,12), GPIO1 to (2,12), GPIO5 to (3,12). Powered and flashed
+from the PC over USB.
+
+**Power on the robot:** from the Pi's 5 V pin through the Pi header: one pigtail carries power, ground and both
+serial lines, and the grounds are common by that wire. Then no USB cable in the chip. A power bank on the chip's
+USB works too if the Pi header's 5 V wire is left out; ground and the two serial wires still go to the Pi.
+
+**The Pi header carries 5 V. A sensor lead plugged onto it by mistake gets 5 V on its VCC and on the chip's echo
+pin.** Paint that header a different colour and keep it on the other side of the board from the sensor headers, as drawn.
+
+**Underside pictures (29 Dec):** `sonar-board-layout-1-underside-stage-1.png` (first sensor: four wires and the two
+bus wires) and `sonar-board-layout-1-underside-full.png` (all 19), mirrored as the board is seen turned over; made by
+`make_sonar_board_underside.py`. Scott's wire: red for 3.3 V and 5 V, black for ground, white for signals.
+C1: he has only the 0.1 uF ("104") parts here; fit one or two across the buses; a larger one only if readings jitter.
+The sensor leads stay as they come: yellow VCC, red Trig, green Echo, black GND.
