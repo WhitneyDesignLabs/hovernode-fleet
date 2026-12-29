@@ -63,7 +63,7 @@ def test_a_wheel_that_loses_its_count_is_not_carried_for_a_whole_turn(monkeypatc
         for p, was in last.items():
             r.sds[p].pos = last[p] = was + (r.sds[p].pos - was) * 0.2
     d = r.moves.history["skid4"][-1]
-    assert "this turn needs 0.43 m: it has lost its grip, or another wheel its count" in d["why"] and d["why"][:2] in ("LR", "RF")
+    assert "this turn needs 0.42 m: it has lost its grip, or another wheel its count" in d["why"] and d["why"][:2] in ("LR", "RF")
     assert max(abs(w["did_m"]) for w in d["wheels"].values()) < 3.3 * 0.428
 
 
@@ -86,6 +86,7 @@ def test_the_scale_changes_distances_and_not_angles(tmp_path, capsys):
     g = load_geometry(f)
     assert g.circumference_m == pytest.approx(before.circumference_m * 0.975, abs=1e-4)
     assert g.pivot_travel_m(90) / g.circumference_m == pytest.approx(before.pivot_travel_m(90) / before.circumference_m, rel=3e-4)
+    assert before.pivot_travel_m(90) / before.circumference_m == pytest.approx(0.8426, abs=2e-4)      # as on the floor before the scale changed
     assert g.track_m == before.track_m and set(json.loads(f.read_text(encoding="utf-8"))) == set(json.loads((ROOT / "machines" / "skid4.json").read_text(encoding="utf-8")))
 
 

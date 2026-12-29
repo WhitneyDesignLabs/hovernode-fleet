@@ -14,7 +14,7 @@ from hovernode_fleet.words import drive_reason, facts
 
 from test_task12 import CHIPS, GEO, LIM, POS, ROOT, Robot
 
-# Scott's clean quarter turns by radio, 29 Dec 2026, recording skid4_2026-12-29_08-53-08: mm per wheel, LF LR RF RR
+# Scott's clean quarter turns by radio, 29 Dec 2026, recording skid4_2026-12-29_08-53-08: mm per wheel, LF LR RF RR (as counted with 0.508 m a wheel turn)
 DEMO = {90: [(350, 622, 524, 482), (370, 638, 587, 480), (415, 680, 626, 477)],
         -90: [(426, 471, 424, 468), (395, 439, 431, 462), (412, 471, 392, 437), (362, 445, 371, 458)]}
 ORDER = ("LF", "LR", "RF", "RR")

@@ -264,7 +264,7 @@ def test_the_files_in_the_repo_say_scotts_limits():
     assert (LIM.speed_turns_s, LIM.distance_m, LIM.angle_deg, LIM.seconds) == (0.5, 2.0, 180, 30)
     d = json.loads((ROOT / "config" / "moves.json").read_text(encoding="utf-8"))
     assert all(len(d["_" + k]) > 30 for k in d if not k.startswith("_")), "every number has its reason"
-    assert GEO.circumference_m == 0.508 and GEO.track_m == 0.4 and GEO.pivot_track_m == 0.545 and GEO.pivot_wheels == ("LF", "RR") and GEO.left == ("LF", "LR") and GEO.right == ("RF", "RR")
+    assert GEO.circumference_m == 0.5021 and GEO.track_m == 0.4 and GEO.pivot_track_m == 0.5387 and GEO.pivot_wheels == ("LF", "RR") and GEO.left == ("LF", "LR") and GEO.right == ("RF", "RR")
     c = load_config(ROOT / "config" / "drive.json")
     assert c.limit == 0.5 and c.pivot == LIM.pivot_speed_turns_s == 0.66 and len(c.chips) == 5
 

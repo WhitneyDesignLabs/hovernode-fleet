@@ -10,12 +10,12 @@
     "_note": "For the bounded moves (Task 12). A pivot of A radians needs A x pivot_track_m / 2 of travel, by the mean of pivot_wheels.",
     "left": ["LF", "LR"],
     "right": ["RF", "RR"],
-    "tyre_circumference_m": 0.508,
-    "_tyre_circumference_m": "Scott's measure, 20 Dec 2026: how far the machine goes in one wheel turn.",
+    "tyre_circumference_m": 0.5021,
+    "_tyre_circumference_m": "How far the machine goes in one wheel turn. Measured on the floor on 29 Dec 2026 (Task 16): twice 2 m asked, 1.9975 and 1.9987 m counted with 0.508 (Scott's measure of the tyre, 20 Dec), 197.5 cm by Scott's tape both times. Set with tools/set_scale.py, always together with pivot_track_m.",
     "track_m": 0.40,
     "_track_m": "Centre to centre of the tyres, left to right. Scott's measure, 27 Dec 2026: 40 cm.",
-    "pivot_track_m": 0.545,
-    "_pivot_track_m": "The track the robot turns as if it had. Four fixed wheels must slide sideways to pivot, so each angle takes more travel than track_m says. From Scott's ten turns by radio of 29 Dec 2026 (recording skid4_2026-12-29_08-53-08): 428 mm for a quarter turn, both ways, scatter 3 %, and his eye for 90 degrees is good to about 5 degrees (6 %). Used only to turn an angle into wheel travel and back. Left out, it is track_m.",
+    "pivot_track_m": 0.5387,
+    "_pivot_track_m": "The track the robot turns as if it had. Four fixed wheels must slide sideways to pivot, so each angle takes more travel than track_m says. From Scott's ten turns by radio of 29 Dec 2026 (recording skid4_2026-12-29_08-53-08): 0.843 wheel turns (423 mm) for a quarter turn, both ways, scatter 3 %, and his eye for 90 degrees is good to about 5 degrees (6 %). It was 0.545 with 0.508 m a wheel turn: the two change by the same share, and an angle stays the same number of wheel turns. Used only to turn an angle into wheel travel and back. Left out, it is track_m.",
     "pivot_wheels": ["LF", "RR"],
     "_pivot_wheels": "Whose travel says how far it has turned. LF and RR carry the load in a left turn (twice the push of the others) and slip least; LR and RF ran up to twice as far in the same turn. By these two all ten turns agree within 4 degrees; by all four within 12. Left out: all four."
   }

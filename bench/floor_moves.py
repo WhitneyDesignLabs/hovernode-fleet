@@ -74,7 +74,7 @@ def go(run, name="five"):
                 if i:
                     look(run, rest)
                 run.one(*m)
-                run.say(turned(run.moves[-1]) + f", mean {run.moves[-1]['mean_m'] * 1000:+.1f} mm")
+                run.say(turned(run.moves[-1]) + (f", mean {run.moves[-1]['mean_m'] * 1000:+.1f} mm" if m[0] == "straight" else ""))
         run.end = f"finished: {name}, all done"
     except wur.End as e:
         run.end = f"ENDED EARLY: {e}"
