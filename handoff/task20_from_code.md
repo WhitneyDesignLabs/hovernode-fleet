@@ -44,7 +44,7 @@ What the robot still goes at worst, after something comes to this distance:
 
 **It fits partly.** The box's right edge was 6 to 7 cm left of the sensor, so no part of its flat front ever stood square in front of it: what came back can only have been an echo from the edge. Such an echo is weak, and it was gone from one reading to the next, both times at 30 cm. Not explained by this: why just at 30 cm, and why the box was 4 to 8 cm nearer than the sensor said. An edge 6 to 7 cm to the side makes only about 1 cm of that.
 
-## Part A2, the wiring check (30 Dec; not finished)
+## Part A2, the wiring check (30 Dec): five of six pass, rear left's wire is dead
 
 - Pi: 0x0, 33 to 39 °C. The board's line in a quiet minute: 571 lines, 0 garbled, 0 missed.
 - **Rear left: no answer, in every line.** The other five answer. Stopped there, as asked.
@@ -58,7 +58,7 @@ What the robot still goes at worst, after something comes to this distance:
 | rear centre (hung loose) | 0 | 1 | 60 | 60 (16 to 202) |
 | rear right (hung loose, something 10 cm in front) | 0 | 0 | 571 | 10 (6 to 10) |
 
-This is not yet step 5: things stood near.
+This first minute is not step 5: things stood near.
 
 - **The sensor is good, the wire is not.** Scott swapped plugs with the power on: the sensor from rear left answers on the rear centre wire, a
   working one on the rear left wire stays silent. A first swap had caught rear right instead of rear left; the recording showed it. The board
@@ -67,7 +67,33 @@ This is not yet step 5: things stood near.
 - Built for it, in `config/sonar.json` for each place: `guards` (false: shown and recorded, holds no move back) and `wire` (hangs on another place's
   wire). The page says both. All tests pass on the PC, five new ones.
 - `bench/wiring_check.py`: steps 2 and 5.
-- Still to do: steps 2, 4 and 5 for the five.
+
+**Step 2, each place by itself (book or hand held by Scott, 57 lines each):**
+
+| Held in front of | It read, cm | The others |
+|---|---|---|
+| rear left (rear centre wire) | 17 | none |
+| front left | 20 | none |
+| front centre, book | 20 | front left 21 and front right 22 saw the same book |
+| front right, book | 18 | front centre 22 saw the same book |
+| front centre, flat hand close to it | 4 | none: so the three front wires are neither swapped nor bridged |
+| rear right | 18 | none |
+
+So at about 20 cm one book in the middle is seen by all three front sensors.
+
+**Step 4, shared triggers: no false echo.** With something under 25 cm at one, its partner at the other end showed under 43 cm: front centre 0 of 83
+lines, rear left 0 of 178, rear right 0 of 119, front right 1 of 61 (a single 42 cm). Front left has no partner now.
+
+**Step 5, a quiet minute in a small room (nearest things 80 to 155 cm away):** 571 lines, 0 garbled, 0 missed, 0 "no answer" from the five. Under 40 cm:
+front left 0, front centre 1, front right 2, rear left 0, rear right 2, always one line alone. By the rule (2 of 5, or 4 of 6) nothing under 79 cm
+ever counted.
+
+**New to know:** seven lines of the 571 hold one wrong, too short distance, and each time both sensors of a trigger pair show the same one to
+within 2 mm (169 and 169, 259 and 259, 490 and 492, 425 and 425 ...). Two real echoes would not agree like that: something ends both echo pulses at
+the same moment. Front left, whose partner's wire is dead, had none. The cause is not found; the rule takes no notice of single lines.
+
+**In the settings now:** front left, front centre and front right guard. Rear left (on the rear centre wire) and rear right are shown and recorded, and do
+not guard: rear left is only zip-tied. The rear is to have its two corners, turned out by 20 to 25 degrees (Scott).
 
 ## Open: the floor
 

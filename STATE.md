@@ -687,4 +687,5 @@ page on port 8080. On the Pi it runs as `hovernode-fleet.service`.
   sensor is good. What is broken is the board's rear left wire (or its lead, if the plugs were swapped at the sensors).
 - **Scott's plan: the rear gets its two corners and no centre.** The sensor on the rear centre wire goes to the left rear corner. In
   `config/sonar.json` a place can now name the `wire` it hangs on, and `guards`: false for one that is only shown (the loose rear ones).
-- Not done yet: which sensor is on which wire for the other five (`bench/wiring_check.py`), the positions by tape, this version on the Pi, the floor.
+- The other five pass the wiring check (`bench/wiring_check.py`): each on its own wire, no false echo between partners, a clean quiet minute.
+- Not done yet: rear left's mount, the positions by tape, this version on the Pi, the floor.
