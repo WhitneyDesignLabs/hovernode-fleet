@@ -23,7 +23,7 @@ braking = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(braking)
 
 RULE = ((0.3, 300.0), (0.5, 500.0))
-NO = {"source": None, "stop_mm": None, "stop_rule_on": False}
+NO = {"source": None, "stop_mm": None, "stop_rule_on": False, "fitted": ["front left"]}
 
 
 # ============================================================================================================ three seconds
@@ -89,21 +89,22 @@ def test_other_text_is_not_a_reading(text):
 def test_readings_grow_old_and_a_silent_sensor_is_not_a_clear_way():
     s = sonar.Sonar(clock=lambda: 0)
     assert s.nearest("front", 0) == (False, None)
+    s.line(sonar.make_line(4, (900, 0, 700, 0, 0, 0)), 9.9)
     s.line(sonar.make_line(5, (900, 0, 700, 0, 0, 0)), 10.0)
     assert s.nearest("front", 10.4) == (True, 700) and s.nearest("rear", 10.4) == (True, None)
     assert s.nearest("front", 10.6) == (False, None) and s.view(10.6)["mm"] is None
     s.line(sonar.make_line(8, (900, -1, 700, 0, 0, 0)), 11.0)
-    assert s.nearest("front", 11.0) == (False, 700) and s.missed == 2
+    assert s.nearest("front", 11.0) == (False, None) and s.missed == 2
     s.line(sonar.make_line(0, (900, 0, 0, 0, 0, 0)), 12.0)
     s.line("S,1,garbage", 12.0)
     s.line("# sonar6 v1, up 10 s", 12.0)
-    assert (s.starts, s.bad, s.missed, s.lines) == (1, 1, 2, 3)
+    assert (s.starts, s.bad, s.missed, s.lines) == (1, 1, 2, 4)
 
 
 # ================================================================================================================ its settings
 @pytest.mark.parametrize("d", [{"source": "stand-in"}, NO | {"source": "/dev/ttyACM0"}, NO | {"source": "COM11"}, NO | {"source": 1},
                                NO | {"stop_mm": 300}, NO | {"stop_mm": {}}, NO | {"stop_mm": {"0.3": 10}}, NO | {"stop_mm": {"0.3": 500, "0.5": 300}},
-                               NO | {"x": 1}, NO | {"stop_rule_on": True}, NO | {"stop_rule_on": 1, "stop_mm": {"0.3": 300}}, []])
+                               NO | {"x": 1}, NO | {"stop_rule_on": True}, NO | {"fitted": []}, NO | {"fitted": ["left"]}, NO | {"fitted": "front left"}, NO | {"fitted": ["rear left"] * 2}, NO | {"stop_rule_on": 1, "stop_mm": {"0.3": 300}}, []])
 def test_a_wrong_file_means_no_sensors(tmp_path, d):
     (tmp_path / "s.json").write_text(json.dumps(d))
     with pytest.raises(sonar.SonarConfigError):
@@ -111,9 +112,9 @@ def test_a_wrong_file_means_no_sensors(tmp_path, d):
 
 
 def test_the_rule_is_off_in_the_repo_and_never_on_with_stand_in_values_and_real_wheels(monkeypatch, tmp_path):
-    assert sonar.load_config(ROOT / "config" / "sonar.json") == sonar.Config("stand-in", ((0.3, 300.0), (0.5, 400.0)), False)
+    assert sonar.load_config(ROOT / "config" / "sonar.json") == sonar.Config("/dev/serial0", ((0.3, 300.0), (0.5, 400.0)), False, (0, 1))
     r = Robot(monkeypatch, tmp_path, iface=10)
-    (tmp_path / "s.json").write_text(json.dumps({"source": "stand-in", "stop_rule_on": True, "stop_mm": {"0.5": 500, "0.3": 300}}))
+    (tmp_path / "s.json").write_text(json.dumps({"source": "stand-in", "fitted": list(sonar.NAMES), "stop_rule_on": True, "stop_mm": {"0.5": 500, "0.3": 300}}))
     monkeypatch.setattr(sonar.Reader, "start", lambda self: None)
     for real, rule in ((True, ()), (False, RULE)):
         assert attach_sonar(r.fleet, tmp_path / "s.json", real) is not None and r.fleet.guard.stop_mm == rule
@@ -173,7 +174,7 @@ def test_something_near_ends_the_move_that_goes_there(seen, amount, sensor, spee
     assert d["why"].startswith("OBSTACLE STOP: ") and side in d["why"] and "distance sensors" in d["why"]
     sent = xs(r, t0)
     assert all(len(v) >= 1 for v in sent.values()) and max(v[0] for v in sent.values()) - min(v[0] for v in sent.values()) <= 0.021      # all four at once
-    assert min(v[0] for v in sent.values()) - t0 < (0.2 if sensor is not None else 0.8)
+    assert min(v[0] for v in sent.values()) - t0 < (0.32 if sensor is not None else 0.8)       # two lines, then the wheel's next turn
     last = r.moves.last_obstacle["skid4"]
     assert last["side"] == side and last["who"] == sonar.WHO and last["ran_mm"] < 60 and str(d["number"]) in last["ended"]
     assert last["mm"] is None if near in (-1, None) else abs(last["mm"] - near) < 20

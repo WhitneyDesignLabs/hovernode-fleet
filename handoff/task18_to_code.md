@@ -54,3 +54,18 @@ Scott has a printed mount that slides on a vertical crate wire. Board still on t
 
 `handoff/task18_from_code.md`, plain words first: does the sensor answer in GPIO mode, the numbers of Part A, the
 mounting height from Part B, what Part C costs.
+
+## Addition 1 (chat, 29 Dec 17:00): two decisions from your part report, and one question
+
+Your part report is accepted. Build these two at the desk; the rule stays off.
+
+1. **Which reading counts:** the nearest distance that shows at least twice in the last five lines (two readings
+   within 10 cm of each other count as the same thing). A single odd line is ignored; a thing that shows one line in
+   five, as the 57 cm one did, is seen within about half a second. "No answer" and "too close" are not filtered:
+   they count at once, as built.
+2. **"Too close" is also let go when the robot has driven 20 cm the other way** by the wheels' counts. As you proposed.
+3. **Question, answer in the report:** does the board's program send its line on the TX pin (for the Pi's pins 8
+   and 10) as well as over USB, at what speed, and does it listen for anything on RX? Scott is about to wire the Pi
+   header on the board.
+
+Scott may add the front centre sensor before the height test. A second sensor answering changes nothing in the steps.

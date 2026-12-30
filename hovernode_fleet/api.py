@@ -198,9 +198,8 @@ def distances(fleet: Fleet) -> dict:
     if s is None:
         return {"ok": False, "text": "no distance sensors are set up (config/sonar.json)"}
     v = s.view(fleet.clock())
-    seen = "; ".join(f"{n} {'too close' if near and v['mm'] and mm <= 0 else sonar.mm_words(mm)}"
-                     for n, mm, near in zip(sonar.NAMES, v["mm"] or (None,) * 6, v["close"]))
-    return {"ok": True, **v, "text": ("STAND-IN VALUES, no sensor is attached: " if s.standin else "") + seen + ". " + sonar.rule_words(g.stop_mm, g.decided) +
+    seen = "; ".join(f"{n} {sonar.place_words(i, v)}" for i, n in enumerate(sonar.NAMES))
+    return {"ok": True, **v, "text": ("STAND-IN VALUES, no sensor is attached: " if s.standin else "") + seen + ". " + sonar.rule_words(g.stop_mm, g.decided, s.fitted) +
             " " + sonar.last_words(fleet.all_moves.last_obstacle[g.machine])}
 
 

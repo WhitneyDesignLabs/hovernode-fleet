@@ -615,3 +615,11 @@ page on port 8080. On the Pi it runs as `hovernode-fleet.service`.
 - Sonar mount v1 drawn (`chassis/chassis-01-skid4-crate/make_sonar_mount.py`), sliced and on the Ender; one piece,
   snaps on a vertical wire, zip tie pinches it, no tilt. Scott is soldering stage 1 of the board.
 - 29 Dec (Code): **Task 18 in part** (`handoff/task18_from_code.md`): the sonar board's program runs on its chip (MAC ending 2C:F0) and the first sensor answers as delivered, right to about 1 cm from 2 cm to 1 m. Nearer than 2 cm it says "nothing": now taken as "too close", an obstacle. 30 and 40 cm are in `config/sonar.json`, `stop_rule_on` false. Finer recording built, off (`config/recording.json`). Open: the height test (waits for the mount), what the finer recording costs the Pi (`bench/recording_cost.py`, the Pi was off), the tests on the Pi. Steps for the Pi's serial port: `docs/pi-serial-port.md`.
+
+## 29 Dec, 17:00 (chat)
+
+- First sonar sensor works as delivered in GPIO mode on 3.3 V: 19.6 cm at 20, 51-53 at 50, 99.5 at 100; reads
+  down to about 2 cm; nearer than that it says "nothing", now treated as "too close".
+- Decided (Task 18 Addition 1): the nearest distance seen twice in the last five lines counts; "too close" is also
+  let go after 20 cm driven the other way. Rule still off.
+- Mount v1 broke at the clip's foot and could not take the sensor; v3 printing (arms free of the base, 18 mm room).

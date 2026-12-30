@@ -1,7 +1,12 @@
 {
   "_note": "The six distance sensors (Tasks 17 and 18, hovernode_fleet/sonar.py), for the page's panel and for the obstacle stop.",
-  "source": "stand-in",
+  "source": "/dev/serial0",
   "_source": "stand-in: made-up values, shown as such, until the board is on the Pi. /dev/serial0: the board (sensors/sonar6) on the Pi's pins 8 and 10. null: no panel.",
+  "fitted": [
+    "front left",
+    "front centre"
+  ],
+  "_fitted": "The places that have a sensor. One that is not in the list is shown as not fitted and ignored; one in the list that does not answer counts as an obstacle. A side with none is not guarded. Of: front left, front centre, front right, rear left, rear centre, rear right.",
   "stop_rule_on": false,
   "_stop_rule_on": "false: nothing ends a move on a reading. Only chat's word turns it on, after all six sensors are on the crate and their line comes into the Pi. With stand-in values and real wheels it stays off whatever stands here.",
   "stop_mm": {

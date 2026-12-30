@@ -27,15 +27,15 @@ def fed(values, i=0):
 
 def test_the_book_that_came_too_close_stays_an_obstacle():
     s, out = fed(BOOK + HELD)
-    assert out[:len(BOOK)] == BOOK and all(v is not None and v < sonar.NEAR_MM for v in out[len(BOOK):])
+    assert out[0] is None and all(abs(a - b) <= 20 for a, b in zip(out[1:len(BOOK)], BOOK[1:])) and all(v is not None and v < sonar.NEAR_MM for v in out[len(BOOK):])
     s, out = fed(BOOK + HELD + [420, 430, 425])          # it was taken away: three readings that agree
-    assert out[-1] == 425 and not any(s.close)
+    assert out[-1] == 420 and not any(s.close)
 
 
 @pytest.mark.parametrize("values", [[0, 0, 51, 0, 0], [900, 890, 0, 0], [400, 51, 400, 0], [200, 180, 0, 0]])
 def test_an_open_room_and_a_single_odd_reading_are_not_too_close(values):
     s, out = fed(values)
-    assert out[-1] is None and not any(s.close)
+    assert not any(s.close) and sonar.TOO_CLOSE_MM not in out
 
 
 def test_the_words_say_what_is_not_watched_and_what_waits():

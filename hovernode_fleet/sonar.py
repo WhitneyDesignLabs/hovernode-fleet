@@ -11,7 +11,13 @@ real wheels it cannot be turned on at all (__main__.py).
 
 TOO CLOSE LOOKS LIKE NOTHING (measured 29 Dec 2026, Task 18): a book moved up to the sensor was read rightly down to about 2 cm and then as
 "nothing there", the same as an open room. So a sensor that saw something near and then nothing is taken as "too close", an obstacle,
-until it sees something further off again.
+until it sees something further off again, or the robot has driven 20 cm the other way.
+
+WHICH READING COUNTS (chat, 29 Dec 2026): the nearest distance that shows at least twice in the last five lines. Where two things stand in
+view a sensor jumps between them, and the nearer one may show in only one line of five. "No answer" and "too close" count at once.
+
+A PLACE WITH NO SENSOR is left out of the list `fitted` in config/sonar.json: its "no answer" is no obstacle, and a side with no sensor at
+all is not guarded, which the page says.
 """
 from __future__ import annotations
 
@@ -36,6 +42,9 @@ NEAR_MM = 150             # something nearer than this that then shows as nothin
 NEAR_TWICE = 2            # ... if it was near in this many readings one after another: a single odd one is not a thing
 AWAY_TIMES, AWAY_MM = 3, 100    # gone again: this many readings one after another that are further off and agree to this much
 TOO_CLOSE_MM = 20         # what a sensor that is too close to something counts as
+LINES, SAME_MM = 5, 100   # which reading counts: seen twice in this many lines, two readings this near to each other being one thing
+LET_GO_M = 0.20           # driven this far the other way, by the wheels' counts, a thing that was too close is behind us
+JUMP_M = 0.10             # counts that move more than this between two looks were not driven (a node started again)
 CLEAR_MM = 50             # an obstacle is gone when it is this much further away than what it was stopped for
 WHO = "the distance sensors"
 STANDIN = "stand-in"
@@ -52,6 +61,7 @@ class Config:
     source: str | None = None                 # STANDIN, one of PORTS, or None: no panel
     stop_mm: tuple = ()                       # ((speed in turns/s, mm), ...) by rising speed: what was decided
     on: bool = False                          # whether it is used
+    fitted: tuple = tuple(range(6))           # the places that have a sensor, as numbers into NAMES
 
 
 def load_config(path: str | Path) -> Config:
@@ -60,15 +70,18 @@ def load_config(path: str | Path) -> Config:
         d = json.loads(Path(path).read_text(encoding="utf-8"))
     except (OSError, ValueError) as e:
         raise SonarConfigError(f"{path}: {e}") from e
-    if not isinstance(d, dict) or {k for k in d if not k.startswith("_")} != {"source", "stop_mm", "stop_rule_on"}:
-        raise SonarConfigError(f"{path}: it must have source, stop_mm and stop_rule_on, and nothing else")
-    src, rule, on = d["source"], d["stop_mm"], d["stop_rule_on"]
+    if not isinstance(d, dict) or {k for k in d if not k.startswith("_")} != {"source", "fitted", "stop_mm", "stop_rule_on"}:
+        raise SonarConfigError(f"{path}: it must have source, fitted, stop_mm and stop_rule_on, and nothing else")
+    src, rule, on, fitted = d["source"], d["stop_mm"], d["stop_rule_on"], d["fitted"]
+    if not isinstance(fitted, list) or not fitted or not all(f in NAMES for f in fitted) or len(set(fitted)) != len(fitted):
+        raise SonarConfigError(f"{path}: fitted must be a list of the places that have a sensor, of: {', '.join(NAMES)}")
+    fitted = tuple(sorted(NAMES.index(f) for f in fitted))
     if not isinstance(on, bool) or on and rule is None:
         raise SonarConfigError(f"{path}: stop_rule_on must be true or false, and true only with distances in stop_mm")
     if src is not None and src != STANDIN and src not in PORTS:
         raise SonarConfigError(f"{path}: source must be null, \"{STANDIN}\" or one of {', '.join(PORTS)}")
     if rule is None:
-        return Config(src)
+        return Config(src, fitted=fitted)
     try:
         rows = tuple(sorted((float(v), float(mm)) for v, mm in rule.items()))
         good = bool(rows) and all(0 < v <= 1 and 50 <= mm <= 2000 for v, mm in rows) and all(a[1] <= b[1] for a, b in zip(rows, rows[1:]))
@@ -76,7 +89,7 @@ def load_config(path: str | Path) -> Config:
         good = False
     if not good:
         raise SonarConfigError(f"{path}: stop_mm must be null, or distances of 50 to 2000 mm by speed in turns/s, not shorter for a higher speed")
-    return Config(src, rows, on)
+    return Config(src, rows, on, fitted)
 
 
 def checksum(text: str) -> str:
@@ -105,6 +118,11 @@ def parse_line(text: str) -> tuple[int, tuple] | None:
     return v[0], tuple(v[1:])
 
 
+def place_words(i: int, v: dict) -> str:
+    """What the page and chat say of one place."""
+    return "not fitted" if i not in v["fitted"] else "-" if v["mm"] is None else "too close" if v["close"][i] and v["mm"][i] == NOTHING else mm_words(v["mm"][i])
+
+
 def mm_words(v: int | None) -> str:
     return "-" if v is None else "no answer" if v == SILENT else "nothing" if v == NOTHING else f"{v / 10:.0f} cm"
 
@@ -112,13 +130,14 @@ def mm_words(v: int | None) -> str:
 class Sonar:
     """The newest reading of each sensor. Fed with whole lines from one thread; read from any."""
 
-    def __init__(self, standin: bool = False, clock=time.monotonic):
-        self.standin, self.clock = standin, clock
+    def __init__(self, standin: bool = False, clock=time.monotonic, fitted: tuple = tuple(range(6))):
+        self.standin, self.clock, self.fitted = standin, clock, fitted
         self.mm: tuple | None = None
         self.at: float | None = None
         self.count: int | None = None
         self.lines = self.bad = self.missed = self.starts = 0
         self.last = [[] for _ in NAMES]       # the last distances of each sensor, "nothing" left out
+        self.lately = [[] for _ in NAMES]     # each sensor's last LINES readings
         self.close = [False] * len(NAMES)     # too close to something to see it
         self.error = ""                       # why the port is not being read
         self.on_reading = lambda now: None    # the guard
@@ -136,8 +155,11 @@ class Sonar:
             self.starts += 1                  # the board started again
         elif self.count is not None:
             self.missed += n - self.count - 1
+        if not self.fresh(now):
+            self.lately = [[] for _ in NAMES]     # what was seen before a gap says nothing about now
         self.count, self.mm, self.at, self.lines = n, mm, now, self.lines + 1
         for i, v in enumerate(mm):
+            self.lately[i] = [*self.lately[i], v][-LINES:]
             self._closeness(i, v)
         self.on_reading(now)
 
@@ -153,21 +175,33 @@ class Sonar:
             if self.close[i]:
                 self.last[i] = []             # stray echoes with nothing between them do not add up to "gone"
 
+    def let_go(self, i: int):
+        self.close[i], self.last[i], self.lately[i] = False, [], []
+
+    def counts(self, i: int) -> int | None:
+        """The distance of this sensor that counts, or None: nothing there."""
+        if self.close[i]:
+            return self.mm[i] if 0 < self.mm[i] < NEAR_MM else TOO_CLOSE_MM
+        seen = sorted(v for v in self.lately[i] if v > 0)
+        return next((a for a, b in zip(seen, seen[1:]) if b - a <= SAME_MM), None)
+
     def fresh(self, now: float) -> bool:
         return self.at is not None and now - self.at <= STALE_S
 
     def nearest(self, side: str, now: float) -> tuple[bool, int | None]:
         """(whether that side can be trusted, the nearest thing it sees in mm or None). A sensor that does not answer is not
-        a clear way: then, and with no new line, the side is not trusted."""
+        a clear way: then, and with no new line, the side is not trusted. A place with no sensor is not asked."""
         if not self.fresh(now):
             return False, None
-        vs = [self.mm[i] for i in OF_SIDE[side]]
-        seen = [TOO_CLOSE_MM if self.close[i] and not 0 < self.mm[i] < NEAR_MM else self.mm[i]
-                for i in OF_SIDE[side] if self.mm[i] > 0 or self.close[i]]
-        return SILENT not in vs, min(seen) if seen else None
+        here = self.guarded(side)
+        return SILENT not in (self.mm[i] for i in here), min((v for i in here if (v := self.counts(i)) is not None), default=None)
+
+    def guarded(self, side: str) -> tuple:
+        """The sensors this side has; none: nothing watches it."""
+        return tuple(i for i in OF_SIDE[side] if i in self.fitted)
 
     def view(self, now: float) -> dict:
-        return {"mm": self.mm if self.fresh(now) else None, "close": list(self.close), "standin": self.standin, "age": None if self.at is None else now - self.at,
+        return {"mm": self.mm if self.fresh(now) else None, "close": list(self.close), "fitted": list(self.fitted), "standin": self.standin, "age": None if self.at is None else now - self.at,
                 "lines": self.lines, "bad": self.bad, "missed": self.missed, "starts": self.starts, "error": self.error}
 
 
@@ -177,6 +211,8 @@ class Guard:
 
     def __init__(self, sonar: Sonar, moves, machine: str, stop_mm: tuple, decided: tuple = ()):
         self.sonar, self.moves, self.machine, self.stop_mm, self.decided = sonar, moves, machine, stop_mm, decided
+        self.way: dict[str, tuple] = {}                # chip -> its last travel in m, + forward
+        self.went = {side: 0.0 for side in SIDES}      # how far the machine has gone the other way since that side was too close
         self.held: dict[str, float | None] = {}        # side -> the distance it must be further than, to be clear again
         self.lock = threading.Lock()
         if stop_mm:
@@ -190,12 +226,36 @@ class Guard:
         v, mm = self.stop_mm[-1]
         return mm * speed / v
 
+    def _let_go(self):
+        """A thing that came too close to be seen is let go once the robot has driven LET_GO_M away from it. Whoever drives."""
+        fleet, geo = self.moves.fleet, self.moves.geometries[self.machine]
+        steps = []
+        for st in [st for st in list(fleet.nodes.values()) if st.machine == self.machine and st.position]:
+            got, f = fleet.wheel_now.get(st.chip), st.machine_factor()
+            if got is None or not f or not st.cpr:
+                return
+            at = got[0] * f / st.cpr * geo.circumference_m
+            step, self.way[st.chip] = at - self.way.get(st.chip, at), at
+            steps.append(step if abs(step) < JUMP_M else 0.0)
+        moved = sum(steps) / len(steps) if steps else 0.0
+        for side, sign in SIDES.items():
+            close = [i for i in self.sonar.guarded(side) if self.sonar.close[i]]
+            self.went[side] = max(0.0, self.went[side] - moved * sign) if close else 0.0
+            if close and self.went[side] >= LET_GO_M:
+                for i in close:
+                    self.sonar.let_go(i)
+
     def look(self, now: float):
+        if self.moves is not None:
+            with self.lock:
+                self._let_go()
         if not self.stop_mm or self.moves is None or not self.moves.fleet.drive_on:
             return
         with self.lock:
             mv = self.moves.running.get(self.machine)
             for side, sign in SIDES.items():
+                if not self.sonar.guarded(side):
+                    continue
                 sure, mm = self.sonar.nearest(side, now)
                 toward = mv is not None and mv.why is None and mv.kind == "straight" and mv.amount * sign > 0
                 limit = self.distance(mv.speed) if toward else self.stop_mm[0][1]
@@ -269,13 +329,15 @@ class Reader:
                 buf = buf[-200:]                  # no line is that long: noise
 
 
-def rule_words(stop_mm: tuple, decided: tuple = ()) -> str:
+def rule_words(stop_mm: tuple, decided: tuple = (), fitted: tuple = tuple(range(6))) -> str:
     """stop_mm: the rule in use, empty when it is off. decided: what the settings hold for the day it is turned on."""
     def at(rule):
         return ", ".join(f"{mm / 10:.0f} cm up to {v:g} turns/s" for v, mm in rule)
+    way = {"front": "forwards", "rear": "backwards"}
+    bare = "".join(f" No sensor at the {side}: straight moves {way[side]} are NOT guarded." for side, ix in OF_SIDE.items() if not set(ix) & set(fitted))
     if not stop_mm:
-        return "The stop rule is OFF: nothing ends a move on these readings." + (f" Decided for later: straight moves end at {at(decided)}; turns will NOT be watched." if decided else "")
-    return f"The stop rule is ON: a straight move is ended at {at(stop_mm)}. Turns are NOT watched: the robot can swing into something."
+        return "The stop rule is OFF: nothing ends a move on these readings." + bare + (f" Decided for later: straight moves end at {at(decided)}; turns will NOT be watched." if decided else "")
+    return f"The stop rule is ON: a straight move is ended at {at(stop_mm)}. Turns are NOT watched: the robot can swing into something.{bare}"
 
 
 def last_words(o: dict | None) -> str:
