@@ -730,3 +730,9 @@ page on port 8080. On the Pi it runs as `hovernode-fleet.service`.
 - **The Pi's Wi-Fi traffic (an open fleet page is enough) makes false short readings,** enough to stop slow moves for nothing. Fix written
   (`sensors/sonar6`, v2), not yet on the board: it has to go onto the PC's USB once. No floor runs before that.
 - The knob for "how close" is the left one, VRA. The rear two guard since 14:46.
+
+## 30 Dec, 15:55 (Code)
+
+- Packs by the meter at 15:28: front 40.5 V, rear 38.5 V; in again at 15:47, start clean.
+- `sonar6` v2 is on the sensor board and does **not** cure the false short readings; the Wi-Fi's power saving is not the cause either. For chat: 3 of 5
+  lines instead of 2 of 5 in the stop rule up to 0.3 (25 false stops become 1 in the recording), or a supply of its own for the board. No moves until then.

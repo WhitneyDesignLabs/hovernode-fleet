@@ -31,8 +31,8 @@ volatile uint32_t glitches = 0;      // disturbances of the echo lines that were
 uint32_t count = 0, firedAt = 0, saidAt = 0;
 int slot = -1;                       // which trigger was fired last; -1: none yet
 
-// The echo's end is the last fall, not the first: the Pi's Wi-Fi disturbs these lines, and a dip in the middle of an echo made a
-// false short distance (30 Dec 2026). A rise soon after the fall takes the fall back; a fall soon after the rise takes the rise back.
+// The echo's end is the last fall, not the first: a dip in the middle of an echo would make a
+// false short distance (30 Dec 2026; it is not what the Pi's Wi-Fi does to them, see README). A rise soon after the fall takes the fall back; a fall soon after the rise takes the rise back.
 void IRAM_ATTR onEcho(void *arg) {
   const uint32_t t = micros();
   const int i = (int)(intptr_t)arg;

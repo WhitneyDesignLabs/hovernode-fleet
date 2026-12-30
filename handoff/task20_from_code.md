@@ -198,17 +198,28 @@ every 7 seconds something false counted as nearer than 40 cm. With no page open:
 - Not the transmitter: switched off, it went on.
 - Extra Wi-Fi traffic to the Pi, twice: 0.74 to 0.80 false readings a line instead of 0.13 to 0.23. The processor alone at full load: 0.17 to 0.21.
 - This morning's drives had them too, page open, two sensors; none happened to add up to a stop.
-- Likely how: the echo line dips for an instant, and the board's program took the first fall for the end of the echo.
+- First idea: the echo line dips for an instant, and the board's program took the first fall for the end of the echo.
 
-**The fix is written, not yet on the board:** `sonar6 v2` takes a fall back when the line rises again within 0.1 ms, and counts how often. In the simulation the
-old program fails with such dips and the new one gives the right distances. Whether the real dips are that short only the board can show. It has to
-go onto the PC's USB once. If it does not help, the stop rule or the page's traffic is next, and that is chat's to decide.
+**That idea was wrong, or not the whole of it.** `sonar6 v2` takes a fall back when the line rises again within 0.1 ms. It is on the board since 15:31, all five
+sensors answer, and it changes nothing: 0.66 to 0.81 false readings a line under traffic, as before. It does no harm and stays. So the sensors
+themselves seem to end their echo early, probably because their supply (the Pi's 5 V, through the board's 3.3 V) is disturbed. Not proven.
+The Wi-Fi's power saving is not it either: off 0.74 and 0.84, on 0.82 under traffic. It is on again, as before.
+
+**For chat to decide, one or both, neither needs soldering:**
+- **The stop rule up to 0.3: 3 of 5 lines instead of 2 of 5.** Replayed over 263 s of this afternoon with the page open, nothing nearer than 57 cm:
+  2 of 5 stopped for nothing 25 times, 3 of 5 once, 4 of 6 (the rule above 0.3) never. Cost: one line more, 0.1 s, 1.2 cm at 0.2 and 1.7 cm at 0.3.
+  Code proposes this one. Nothing is changed yet: it is a safety limit.
+- **The sensor board on a supply of its own:** a power bank on its USB, the 5 V wire to the Pi taken out, ground and the two data wires left. The wiring
+  note allows it. It would also show whether the supply is the way in.
+- Driving with no fleet page open helps, but the page is where Scott opens the way and sees the setting.
 
 **3. The knob for "how close" is the left one, VRA** (channel 9): one end 7 cm, fully clockwise 40.
 
 ## Open: the floor
 
-**No move before the false readings are dealt with.** Then the middle behind the robot with the box, then the rest.
+**Packs by the meter in the break, about 15:28, after 52 minutes on: front 40.5 V, rear 38.5 V.** Not charged, in again at 15:47; the start was clean (power 0x0).
+
+**No move before chat has decided on the false readings and on the lower end of "how close".** Then the middle behind the robot with the box, then the rest.
 
 **14:38: this version runs on the Pi** (`2afb5db`, one restart on Scott's yes, enable and handover off). Power 0x0 before and after, all four nodes live,
 no garbled or missed line from the sensor board, all five sensors answer at their places. The page shows "how close" 30 cm, lowest 7.

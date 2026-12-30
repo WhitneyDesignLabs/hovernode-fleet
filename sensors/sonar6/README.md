@@ -9,8 +9,8 @@ echo mode as delivered, from 3.3 V: right to about 1 cm from 2 cm to 1 m (`hando
 the Pi over the TX pin, 9.5 a second, none lost in a minute (`handoff/task19_from_code.md`). Six at once since 30 Dec: five answer, the board's
 rear left wire is dead and stays out of use, so its value is always -1 (`handoff/task20_from_code.md`).
 
-**Version 2 (30 Dec 2026) is written and simulated, not yet on the chip:** the Pi's Wi-Fi disturbs the echo lines for an instant, and version 1 took such a dip
-for the end of the echo. Version 2 takes a fall back when the line rises again within 0.1 ms; its `#` line counts how often.
+**Version 2 is on the chip since 30 Dec 2026.** It was made against false short readings that come with the Pi's Wi-Fi traffic and **does not cure them**
+(`handoff/task20_from_code.md`): the echoes themselves seem to end early. It takes a fall back when the line rises again within 0.1 ms; its `#` line counts how often.
 
 **Nearer than about 2 cm it says "nothing", the same as an open room.** The Pi's side takes that as "too close" (`hovernode_fleet/sonar.py`).
 
