@@ -5,8 +5,8 @@ reads them by itself and sends one text line a cycle. It takes no commands. It i
 protocol.
 
 **State, 29 Dec 2026: on its chip (MAC ending 2C:F0) and reading its first sensor, front left.** The RCWL-9610A board answers in trigger and
-echo mode as delivered, from 3.3 V: right to about 1 cm from 2 cm to 1 m (`handoff/task18_from_code.md`). Not yet tried: six at once,
-the TX pin into the Pi.
+echo mode as delivered, from 3.3 V: right to about 1 cm from 2 cm to 1 m (`handoff/task18_from_code.md`). Its line reaches
+the Pi over the TX pin, 9.5 a second, none lost in a minute (`handoff/task19_from_code.md`). Not yet tried: six at once.
 
 **Nearer than about 2 cm it says "nothing", the same as an open room.** The Pi's side takes that as "too close" (`hovernode_fleet/sonar.py`).
 
