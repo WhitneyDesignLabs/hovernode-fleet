@@ -2,6 +2,9 @@
 
 ## Plain words first
 
+- **30 Dec, 16:10: the box tests are done, standing, front and rear; no move yet, chat has three things to decide.** The front is covered over the whole
+  width at 60 and 35 cm. The rear is too, except the left tyre at 35 cm. (1) The Pi's Wi-Fi makes false short readings: stop rule 3 of 5, or a supply
+  of its own for the sensor board. (2) "How close" below 30 cm is not safe for a box in front of one tyre. (3) Rear left: turn it out or not.
 - **Five of the six sensors work and are on the right wires. The board's rear left wire is dead and stays so (Scott).** The rear gets its two corners and
   no centre: Part A2 below.
 - **Scott's decision, 30 Dec: he does not run round with the tape. Chat works the positions out from his photos** with a scale tape in them, and gives Code
@@ -215,11 +218,35 @@ The Wi-Fi's power saving is not it either: off 0.74 and 0.84, on 0.82 under traf
 
 **3. The knob for "how close" is the left one, VRA** (channel 9): one end 7 cm, fully clockwise 40.
 
+## The same behind the robot (30 Dec, 15:57 to 16:08)
+
+**At 60 cm the rear is covered over the whole width. At 35 cm the left rear tyre is not: rear left no longer sees a box in front of it.**
+
+| Box, moved from centred | Overlap with the tyre | Rear left | Rear right |
+|---|---|---|---|
+| centred, 60 cm | both | 56 cm (the box leaned) | 56 |
+| centred, 35 cm | both | **36, always** | **36, always** |
+| 12 in left, 35 cm | left, all of it | **38, always** | not seen |
+| 14 in left, 35 cm | left, all of it | **only now and then** | not seen |
+| 18 in left, 35 cm | left, outer 1.5 cm | **not seen** | not seen |
+| 18 in left, 60 cm | left, outer 1.5 cm | **64, nearly always** | not seen |
+| 18 in right, 60 cm | right, outer 1.5 cm | not seen | **60, always** |
+| 18 in right, 35 cm | right, outer 1.5 cm | not seen | **41, always** |
+
+- **Uncovered at 35 cm on the left: from 8 to 13 cm beside the centre line outwards, so the whole left tyre** (at about 15 to 24 cm). A box there is seen at
+  60 cm and lost on the way: the robot would slow down for it and then go on. **The rear guard is not to be relied on there.** The program is not
+  changed; the page does not say this yet.
+- Right does not have it, so rear left is probably turned out less than rear right. Turning it out as far as front left (30 degrees) is the likely
+  cure; not done, since this task only measures.
+- In the middle a box 46 cm wide leaves no gap. For narrow things (a leg, a pole) the middle was not measured, and no sensor looks straight there.
+- Centred, 36 read for 35: the rear sensors are level with the tyres, as Scott saw.
+- The page was closed during this. Decisions wanted from chat: turn rear left out or not, and whether the rear guards until then.
+
 ## Open: the floor
 
 **Packs by the meter in the break, about 15:28, after 52 minutes on: front 40.5 V, rear 38.5 V.** Not charged, in again at 15:47; the start was clean (power 0x0).
 
-**No move before chat has decided on the false readings and on the lower end of "how close".** Then the middle behind the robot with the box, then the rest.
+**No move before chat has decided on the false readings and on the lower end of "how close".** Then the rest.
 
 **14:38: this version runs on the Pi** (`2afb5db`, one restart on Scott's yes, enable and handover off). Power 0x0 before and after, all four nodes live,
 no garbled or missed line from the sensor board, all five sensors answer at their places. The page shows "how close" 30 cm, lowest 7.
