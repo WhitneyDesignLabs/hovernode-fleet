@@ -362,8 +362,15 @@ def test_the_boards_own_program_against_simulated_sensors(tmp_path):
     exe = tmp_path / "sonar6"
     subprocess.run(["g++", "-std=c++17", "-Wall", "-I", str(ROOT / "sensors" / "sonar6" / "test"), "-o", str(exe),
                     str(ROOT / "sensors" / "sonar6" / "test" / "run.cpp")], check=True, timeout=120)
-    out = subprocess.run([str(exe)], capture_output=True, text=True, check=True, timeout=60).stdout.splitlines()
-    assert out[0].startswith("# sonar6 v1")
+    calm(subprocess.run([str(exe)], capture_output=True, text=True, check=True, timeout=60).stdout.splitlines())
+    out = subprocess.run([str(exe), "disturbed"], capture_output=True, text=True, check=True, timeout=60).stdout.splitlines()
+    calm(out)                            # Task 20: dips in the echo lines, as the Pi's Wi-Fi makes them, change no distance
+    first, *_, last = [int(ln.rsplit(" ", 1)[1]) for ln in out if ln.startswith("# sonar6")]
+    assert first == 0 and last > 100     # it counts what it put right
+
+
+def calm(out):
+    assert out[0].startswith("# sonar6 v2")
     lines = [ln for ln in out if ln.startswith("S,")]
     got = [sonar.parse_line(ln) for ln in lines]
     assert None not in got and [n for n, _ in got] == list(range(len(got))) and len(got) > 90       # 10 s

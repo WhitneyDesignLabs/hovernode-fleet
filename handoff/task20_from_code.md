@@ -169,7 +169,46 @@ So **the lower end of "how close" is now 7 cm from the sensors**, that is 5 cm f
 behind the robot is NOT covered: no sensor looks straight there."
 Tested on the PC with the whole suite; one Task 18 test failed under the full load, the known unsteady one, and passed three times out of three alone.
 
+## Part B step 1, the box in front, robot standing (30 Dec, 14:50 to 15:18)
+
+**The front is covered over the robot's whole width, at 60 and at 35 cm. A box that a tyre would only just touch is seen on both sides, all the time.**
+Box 18 inches (46 cm) wide, square to the robot; the robot is about 49 cm over the tyres. Distances by Scott's tape, straight ahead of the tyres.
+
+| Box | Overlap with the tyre | Front left | Front centre | Front right |
+|---|---|---|---|---|
+| middle, 60 cm | both | 57 cm | 57 | 57 |
+| 12 in left, 60 cm | left | 59 | 59 | 65 |
+| 16 in left, 60 cm | left | 61 | 62 | not seen |
+| 18 in left, 60 cm | left, outer 1.5 cm | **64, always** | 67, not always | (the table leg, 70) |
+| 18 in left, 35 cm | left, outer 1.5 cm | **41, always** | not seen | not seen |
+| 18 in right, 35 cm | right, outer 1.5 cm | not seen | not seen | **40, always** |
+| 18 in right, 60 cm | right, outer 1.5 cm | not seen | 70 | **63, always** |
+
+How far beyond the tyres they see was not measured: the room ended at 18 inches.
+
+**1. The reading is the slanted way, not the gap.** 41 for 35 and 64 for 60 fit a triangle with 21 cm sideways (the right: 40 for 35 fits 19). With a box
+in front of one tyre only, a reading of 30 is then a gap of about 21 cm, 25 is 14, and **at 21 the tyre touches the box.** It fits this morning's
+stops at 20 and 23 cm with the setting at 30. **So the new lower end, 7 cm, is not safe for a box in front of one tyre, and neither is 20.** The overhang
+is right; what is missing is the way sideways. Proposal: lower end 30 cm until chat decides; or a lower end per sensor, worked out from its place.
+Until then nothing is run below 30, Part C step 5 included.
+
+**2. The Pi's Wi-Fi makes false short readings.** With the fleet page open in a browser: somewhere in every third to seventh line, often with the
+same value at both sensors of a trigger pair, and **two lines running does happen.** Replayed through the stop rule for up to 0.3 (2 of 5 lines), about
+every 7 seconds something false counted as nearer than 40 cm. With no page open: almost none (this morning's quiet minute, 14:36, 14:43).
+- Not the transmitter: switched off, it went on.
+- Extra Wi-Fi traffic to the Pi, twice: 0.74 to 0.80 false readings a line instead of 0.13 to 0.23. The processor alone at full load: 0.17 to 0.21.
+- This morning's drives had them too, page open, two sensors; none happened to add up to a stop.
+- Likely how: the echo line dips for an instant, and the board's program took the first fall for the end of the echo.
+
+**The fix is written, not yet on the board:** `sonar6 v2` takes a fall back when the line rises again within 0.1 ms, and counts how often. In the simulation the
+old program fails with such dips and the new one gives the right distances. Whether the real dips are that short only the board can show. It has to
+go onto the PC's USB once. If it does not help, the stop rule or the page's traffic is next, and that is chat's to decide.
+
+**3. The knob for "how close" is the left one, VRA** (channel 9): one end 7 cm, fully clockwise 40.
+
 ## Open: the floor
+
+**No move before the false readings are dealt with.** Then the middle behind the robot with the box, then the rest.
 
 **14:38: this version runs on the Pi** (`2afb5db`, one restart on Scott's yes, enable and handover off). Power 0x0 before and after, all four nodes live,
 no garbled or missed line from the sensor board, all five sensors answer at their places. The page shows "how close" 30 cm, lowest 7.
@@ -177,4 +216,6 @@ no garbled or missed line from the sensor board, all five sensors answer at thei
 Forty seconds standing: rear left steady at 98 cm but with no echo in about one look of five; the others always saw something. Not a fault by itself: nothing
 seen counts as free, and at 17 cm it answered well this morning. The box behind the robot will show whether it matters.
 
-Still open: one more restart for the rear guard. Then one look at which knob is channel 9, then Part B with front right included, and Part C step 5. Each move on Scott's own "ready".
+The rear two guard since 14:46 (second restart, on Scott's yes).
+
+Still to do on the floor: Part B steps 2 to 4 and Part C step 5. Each move on Scott's own "ready".

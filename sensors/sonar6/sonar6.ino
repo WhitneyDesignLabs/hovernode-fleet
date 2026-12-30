@@ -11,11 +11,12 @@
 // one behind it; each has its own echo pin. GPIO11 and 12 are kept for a gyro, GPIO13 is spare, GPIO3 stays free.
 #include <Arduino.h>
 
-const char NAME[] = "sonar6 v1";
+const char NAME[] = "sonar6 v2";
 const uint8_t TRIG[3] = {1, 2, 4};                       // left, centre, right
 const uint8_t ECHO_PIN[6] = {5, 6, 7, 8, 9, 10};         // front left, centre, right; rear left, centre, right
 const uint32_t SLOT_US = 35000;      // from one firing to the next: an echo from 6 m is back by then, and the room is quiet
 const uint32_t MAX_MM = 3000;        // further than this is "nothing"
+const uint32_t GLITCH_US = 100;      // an echo line that changes back this soon was only disturbed (1.7 cm; a real echo is longer)
 const uint8_t STUCK_TURNS = 5;       // an echo line high for this many turns is a broken wire, not a long wait
 
 struct Echo {
@@ -26,18 +27,22 @@ struct Echo {
 };
 Echo echo[6];
 int mm[6];
+volatile uint32_t glitches = 0;      // disturbances of the echo lines that were put right
 uint32_t count = 0, firedAt = 0, saidAt = 0;
 int slot = -1;                       // which trigger was fired last; -1: none yet
 
+// The echo's end is the last fall, not the first: the Pi's Wi-Fi disturbs these lines, and a dip in the middle of an echo made a
+// false short distance (30 Dec 2026). A rise soon after the fall takes the fall back; a fall soon after the rise takes the rise back.
 void IRAM_ATTR onEcho(void *arg) {
   const uint32_t t = micros();
   const int i = (int)(intptr_t)arg;
   Echo &e = echo[i];
   if (digitalRead(ECHO_PIN[i])) {
     if (!e.rose) { e.up = t; e.rose = true; }
+    else if (e.fell && t - e.down < GLITCH_US) { e.fell = false; glitches = glitches + 1; }
   } else if (e.rose && !e.fell) {
-    e.down = t;
-    e.fell = true;
+    if (t - e.up < GLITCH_US) { e.rose = false; glitches = glitches + 1; }
+    else { e.down = t; e.fell = true; }
   }
 }
 
@@ -97,7 +102,7 @@ void loop() {
   if (millis() - saidAt >= 10000 || !saidAt) {
     saidAt = millis() | 1;
     char s[64];
-    snprintf(s, sizeof s, "# %s, up %lu s", NAME, (unsigned long)(millis() / 1000));
+    snprintf(s, sizeof s, "# %s, up %lu s, glitches %lu", NAME, (unsigned long)(millis() / 1000), (unsigned long)glitches);
     say(s);
   }
   if (micros() - firedAt < SLOT_US) return;

@@ -722,3 +722,11 @@ page on port 8080. On the Pi it runs as `hovernode-fleet.service`.
 - All sensors are on their mounts (Scott): the rear two are set to guard, in force from the next restart; the middle behind is not covered.
 - Packs: not metered, charger green for both, Scott goes ahead on that; next time the meter comes before the plug.
 - Open: one restart for the rear guard, which knob is channel 9, then the floor.
+
+## 30 Dec, 15:20 (Code)
+
+- Box test standing: the front is covered over the whole width at 60 and 35 cm, both sides (table in `handoff/task20_from_code.md`).
+- **"How close" below 30 cm is not safe for a box in front of one tyre:** the outer sensors read the slanted way, at 21 cm the tyre touches. For chat.
+- **The Pi's Wi-Fi traffic (an open fleet page is enough) makes false short readings,** enough to stop slow moves for nothing. Fix written
+  (`sensors/sonar6`, v2), not yet on the board: it has to go onto the PC's USB once. No floor runs before that.
+- The knob for "how close" is the left one, VRA. The rear two guard since 14:46.

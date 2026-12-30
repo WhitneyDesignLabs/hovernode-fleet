@@ -1,10 +1,12 @@
-// The sketch itself, run on a computer against six simulated sensors for ten seconds (tests/test_task17.py reads what it prints).
+// The sketch itself, run on a computer against six simulated sensors for ten seconds and a bit (tests/test_task17.py reads what it prints).
 #include "../sonar6.ino"
 #include <functional>
 #include <map>
+#include <tuple>
 
 static uint64_t now_us = 0;
 static std::multimap<uint64_t, std::function<void()>> todo;
+static bool disturbed = false;       // run with any argument: echo lines disturbed as by the Pi's Wi-Fi
 static int level[64];
 static struct { void (*f)(void *); void *arg; } on[64];
 Port Serial{true}, Serial0{false};
@@ -44,14 +46,20 @@ void digitalWrite(uint8_t pin, int v) {
       const int e = s.echo;
       todo.emplace(now_us + 450, [e] { setPin(e, 1); });
       todo.emplace(now_us + 450 + s.us, [e] { setPin(e, 0); });
+      if (disturbed && s.us > 1000)                          // dips of 5 and 60 us within the echo, and a blip before and after it
+        for (auto [at, us, v] : {std::tuple{450L + 300, 5L, 0}, {450L + 700, 60L, 0}, {450L - 200, 8L, 1}, {450L + s.us + 400, 8L, 1}}) {
+          todo.emplace(now_us + at, [e, v = v] { setPin(e, v); });
+          todo.emplace(now_us + at + us, [e, v = v] { setPin(e, !v); });
+        }
     }
 }
 
-int main() {
+int main(int n, char **) {
+  disturbed = n > 1;
   now_us = 1000;
   level[10] = 1;                     // rear right: a broken wire that stays high
   setup();
-  while (now_us < 10000000) {
+  while (now_us < 10200000) {
     loop();
     pass(7);
   }
