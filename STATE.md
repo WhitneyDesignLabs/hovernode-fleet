@@ -624,3 +624,23 @@ page on port 8080. On the Pi it runs as `hovernode-fleet.service`.
   let go after 20 cm driven the other way. Rule still off.
 - Mount v1 broke at the clip's foot and could not take the sensor; v3 printing (arms free of the base, 18 mm room).
 - 29 Dec, evening (Code): **THE PI DOES NOT START: it lost its memory card** while it was being closed up (red light only, no green; card reseated several times). Cause not known yet: card, slot or Pi. Next: the card into the PC's reader, read only, no formatting (`handoff/task19_from_code.md` has the order). Safe: the program, 7 of the 19 recordings (six of 29 Dec, one of 28 Dec), the wheels' settings. Only on the card: the other 12, and the events since 10:37 on 29 Dec. **Task 19 Parts A and B were done before that:** the sensor board's line came into the Pi clean (571 in a minute, none lost), `fitted` list, nearest distance seen twice in five lines, too close let go after 20 cm the other way. Stop rule never on. Open: height test, Part C, tests on the Pi, cost of the finer recording. The Pi's two serial settings (`enable_uart=1`, no `console=serial0`) were on that card. Rule for Code: no test runs on the Pi while hands are on it.
+
+## 29 Dec, 18:20 (chat)
+
+- Task 19 Parts A and B done: the sonar board's line reached the Pi clean on pins 8/10 (571 lines a minute, none bad),
+  two sensors fitted (front left, front centre). The rule was never on; no wheel moved.
+- **The Pi does not start: red light only, since about 18:04.** It happened while Scott closed up the Pi with zip
+  ties; the card may have been pushed out while the Pi was writing. Card, slot or Pi: not known yet.
+  Order of steps is in `handoff/task19_from_code.md`; chat added a first step: one start with the sensor board's
+  lead off the Pi, to rule the new board out.
+- Open: height test, Task 19 Part C (stops on the floor), tests on the Pi, cost of the finer recording.
+
+## 30 Dec, 09:00 (Code)
+
+- **The Pi runs again.** Its memory card was cracked; new SanDisk 16 GB, set up as before (`deploy/README.md`, "A new card"). Page, four
+  wheels and sensors back, also after a cold start on the packs. 12 of 19 recordings and the events of 29 Dec after 10:37 are lost.
+- **Height test done: 22 cm, level; no floor and no tyre in view.** Front left and front centre are on the robot.
+- **All 1069 tests pass on the Pi.** The finer recording costs about 4 % of one core and 6 MB an hour (stand-in wheels).
+- **For chat:** a sensor can get noisy, a third of its readings too short, never under 36 cm. The rule as it is would then stop for
+  nothing at 40 cm, not at 30. Proposal: 4 of the last 6 above 0.3 (`handoff/task19_from_code.md`). The rule is still off.
+- Open: Task 19 Part C (the box on the floor); front right; a second card kept with the robot.

@@ -1,4 +1,6 @@
 """Task 19 Part A: places without a sensor; which reading counts; too close is let go after 20 cm the other way. Stand-ins only."""
+from pathlib import Path
+
 import pytest
 
 from hovernode_fleet import api, sonar
@@ -93,3 +95,15 @@ def test_too_close_is_let_go_after_twenty_centimetres_the_other_way(two):
     r.go("straight", 0.1, 0.2)
     two.run(4)
     assert two.ended()["why"] == "done"
+
+
+def test_the_calm_view_says_steady_jumpy_or_nothing():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("sensor_view", Path(__file__).parents[1] / "bench" / "sensor_view.py")
+    view = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(view)
+    one_odd = view.summary([740, 736, 731, 415, 740, 736, 740, 736, 731, 740, 736])
+    assert one_odd["kind"] == "steady" and one_odd["big"] == "74 cm"
+    assert view.summary([0] * 15 + [900] * 3)["big"] == "nothing"
+    assert view.summary([500, 1500, 2000, 0, 900, 1100])["kind"] == "jumpy"
+    assert view.summary([])["big"] == "no readings"

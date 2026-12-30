@@ -83,3 +83,5 @@ Newest notes carry their date. The short version is on Scott's Robot session boa
 
 - Trial after the robot drives: Claude Code's Projects (threads, some on his PC), agent view, cross-session
   messaging, so a finished task can start the next and he is not the carrier. He is willing to use preview features.
+
+- (29 Dec) Pi case: the memory card sticks out of the end with nothing guarding it, and a zip tie may have pushed it out on 29 Dec. A guard over the card end, tie grooves kept away from it, and a second card, written and tested, kept with the robot.

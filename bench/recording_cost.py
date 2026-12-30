@@ -54,6 +54,6 @@ if __name__ == "__main__":
         one(float(sys.argv[1]), float(sys.argv[2]), Path(sys.argv[3]))
     else:
         seconds = sys.argv[1] if len(sys.argv) > 1 else "40"
-        with tempfile.TemporaryDirectory() as a, tempfile.TemporaryDirectory() as b:
+        with tempfile.TemporaryDirectory(dir=Path.home()) as a, tempfile.TemporaryDirectory(dir=Path.home()) as b:   # not /tmp: that is memory, too small
             both = [subprocess.Popen([sys.executable, __file__, hz, seconds, d]) for hz, d in (("0", a), ("10", b))]
             sys.exit(max(p.wait() for p in both))

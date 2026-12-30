@@ -49,3 +49,15 @@ looks broken although it is connected. The cure is to prefer Wi-Fi; Ethernet sta
 Undo: the same `con mod` line with `-1` for both numbers, then `reapply`.
 Use the name `fleet-brain.local`, not an address: it follows the Pi. A program that looks it up twice within a second gets no
 second answer; ask again after a second (`faces/fleet_mcp.py` does).
+
+## A new card (done 30 Dec 2026, about 40 minutes)
+1. **Raspberry Pi Imager:** Raspberry Pi 3, Raspberry Pi OS Lite (64-bit); hostname `fleet-brain`, user `pi`, your Wi-Fi, SSH with the PC's
+   public key only. The Wi-Fi password is typed there and nowhere else.
+2. **On the small `bootfs` partition, before the first start** (whole adapter out and in again first, or Windows shows the old card):
+   - `cmdline.txt`, one line: take out `console=serial0,115200`, add `dwc_otg.speed=1` at the end
+   - `config.txt`, at the end under `[all]`: `enable_uart=1`
+   - `user-data`: `sudo: "ALL=(ALL) NOPASSWD:ALL"` for the user
+3. **First start** on shore power, a few minutes. On the PC: `ssh-keygen -R fleet-brain`, then log in.
+4. **On the Pi:** `sudo apt-get install git python3-venv`; clone this repo to `/home/pi/hovernode-fleet`; `python3 -m venv .venv`;
+   `.venv/bin/pip install -r requirements.txt` (about 3 minutes in all).
+5. Both `deploy/60-*.rules` to `/etc/udev/rules.d/`, the service as above, Wi-Fi first as above.
