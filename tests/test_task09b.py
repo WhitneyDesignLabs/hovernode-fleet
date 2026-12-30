@@ -201,7 +201,7 @@ def started(monkeypatch, tmp_path, *argv):
     monkeypatch.setattr(nicegui.ui, "run", lambda **k: None)
     monkeypatch.setattr(nicegui.app, "on_shutdown", lambda f: None)
     monkeypatch.setattr(main_mod.logging, "basicConfig", lambda **k: None)
-    main_mod.main(["--ports", "", *argv])
+    main_mod.main(["--ports", "", "--sonar-config", "", *argv])       # not the real sensor port, on the Pi
     return got["fleet"].drive, got["power"]
 
 

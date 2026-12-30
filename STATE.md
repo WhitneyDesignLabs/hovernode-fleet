@@ -652,3 +652,12 @@ page on port 8080. On the Pi it runs as `hovernode-fleet.service`.
 - Sonar height 22 cm, level; no floor, no tyre in view. Sensor line clean on mains and on packs.
 - Front centre was noisy on one spot (about 20 % too short, never under 36 cm), quiet with the robot turned round.
   Decided: 2 of 5 up to 0.3, 4 of 6 above (Task 19 Addition 1). Rule still off until Part C.
+
+## 30 Dec, 09:45 (Code)
+
+- **Task 19 Part C done: the robot stops by itself in front of a box.** By tape 27 cm at 0.2, 26 at 0.3, 35 at 0.5; no false stop in twelve
+  runs; refuses to go on, goes when the box is gone. Count by speed built (2 of 5, above 0.3 4 of 6).
+- **A box on the left only is caught just barely** (20 and 23 cm) **and then no longer seen: the way opens again.** Two proposals for chat in
+  `handoff/task19_from_code.md`. Until then: after a stop, look before sending it on.
+- The stop rule is ON in the settings. Straights backwards and all turns are not guarded.
+- Open: front right; the left side again; a second card kept with the robot.
