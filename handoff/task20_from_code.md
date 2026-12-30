@@ -1,4 +1,4 @@
-# Task 20, report: the desk parts and the wiring check (paused before the floor, 30 Dec, 12:10)
+# Task 20, report: desk parts, wiring check and the standing box tests (30 Dec, 16:10; no move yet)
 
 ## Plain words first
 
@@ -9,7 +9,7 @@
   no centre: Part A2 below.
 - **Scott's decision, 30 Dec: he does not run round with the tape. Chat works the positions out from his photos** with a scale tape in them, and gives Code
   the numbers. What is needed and in what form: "For chat: the numbers from the photos", at the end.
-- **Paused:** the packs are being charged, and the mount for rear left is on the printer (73 % at 12:05). No wheel has moved in this task.
+- All sensors are on their mounts, and this version runs on the Pi. The Pi has not moved the robot in this task; Scott drove it by radio to turn it.
 
 - **A way that an obstacle stop closed now stays closed** until the robot has gone 20 cm the other way, or Scott presses "Open the way forwards" on the page. That nothing is seen any more, standing, or a turn does not open it. A lower setting does not either.
 - **"How close" is Scott's to set,** with a slider on the page or with a dial on the transmitter. Whichever was moved last counts, and the page says who set it. Every start of the program begins at 30 cm. Chat can read it, not set it.
