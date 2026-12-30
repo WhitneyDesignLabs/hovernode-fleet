@@ -1,6 +1,12 @@
-# Task 20, report: the desk parts (the floor parts are still open)
+# Task 20, report: the desk parts and the wiring check (paused before the floor, 30 Dec, 12:10)
 
 ## Plain words first
+
+- **Five of the six sensors work and are on the right wires. The board's rear left wire is dead and stays so (Scott).** The rear gets its two corners and
+  no centre: Part A2 below.
+- **Scott's decision, 30 Dec: he does not run round with the tape. Chat works the positions out from his photos** with a scale tape in them, and gives Code
+  the numbers. What is needed and in what form: "For chat: the numbers from the photos", at the end.
+- **Paused:** the packs are being charged, and the mount for rear left is on the printer (73 % at 12:05). No wheel has moved in this task.
 
 - **A way that an obstacle stop closed now stays closed** until the robot has gone 20 cm the other way, or Scott presses "Open the way forwards" on the page. That nothing is seen any more, standing, or a turn does not open it. A lower setting does not either.
 - **"How close" is Scott's to set,** with a slider on the page or with a dial on the transmitter. Whichever was moved last counts, and the page says who set it. Every start of the program begins at 30 cm. Chat can read it, not set it.
@@ -95,12 +101,51 @@ the same moment. Front left, whose partner's wire is dead, had none. The cause i
 **In the settings now:** front left, front centre and front right guard. Rear left (on the rear centre wire) and rear right are shown and recorded, and do
 not guard: rear left is only zip-tied. The rear is to have its two corners, turned out by 20 to 25 degrees (Scott).
 
+## For chat: the numbers from the photos
+
+Scott sends chat pictures of all five sensors with a scale tape in them, once rear left is on its mount. Please put the numbers in the next addition to
+the task, in this form. Code copies them into `config/sonar.json`, which takes nothing else:
+
+```json
+{
+  "sensors": {
+    "front left":   {"side_cm": null, "angle_deg": null, "height_cm": null},
+    "front centre": {"side_cm": null, "angle_deg": null, "height_cm": null},
+    "front right":  {"side_cm": null, "angle_deg": null, "height_cm": null},
+    "rear left":    {"side_cm": null, "angle_deg": null, "height_cm": null},
+    "rear right":   {"side_cm": null, "angle_deg": null, "height_cm": null}
+  },
+  "overhang_cm": {"front": null, "rear": null}
+}
+```
+
+- Left and right are the robot's own, looking forwards.
+- `side_cm`: from the robot's centre line to the middle of the sensor. **Left negative**, right positive. -60 to 60.
+- `angle_deg`: 0 is straight out; **turned outward is positive**, on both sides. -90 to 90.
+- `height_cm`: middle of the sensor above the floor. By tape on 30 Dec: 22 for front left and front centre, before the mounts.
+- `overhang_cm`: how far the foremost part of the robot, tyre or crate, stands out beyond the face of the front sensors, straight ahead; where they are
+  not level, beyond the one that sits furthest **back**. The same at the rear. 0 if nothing does. 0 to 30.
+- null where a picture does not show it: better than a guess.
+- For the report, not for the settings: the robot's full width over the tyres, and from each front sensor to the outer face of the tyre on its side.
+
+**How exact.** Sideways, angle and height are only shown and recorded; nothing is worked out from them yet, so 1 or 2 cm and 5 degrees are good enough.
+**`overhang_cm` is the one that counts:** it sets how near the slider lets the robot come. If it is too small, a tyre can touch before the robot stops. Please
+round it up, say how sure it is, and I would have Scott check that one distance with the tape. While it is null nothing under 20 cm can be set.
+
+**For the pictures:** the tape in the same plane as what is measured, the camera square to it and well back. From above for sideways, angle and overhang;
+from the front or side for height.
+
+**For chat to decide:** may the two rear corners guard straights backwards once rear left is on its mount? They are set to "only shown" now. A box in the
+middle behind the robot may stand in a gap between them: how wide that gap is has not been measured. I propose yes, and to measure the gap in Part B.
+
+## Before anything else: the Pi's power
+
+At about 12:10 the Pi said **0x50005: under-voltage now, and held back because of it.** Until then it had been 0x0 at every look since 11:38 (the last one
+after the quiet minute). Seconds later it was gone from the network, while its data was being copied and **before the shutdown was sent**. So it probably
+went off without shutting down. Not known: whether a pack was pulled at that moment or ran low. The packs go on the charger now.
+At the next start, first: the power flag, the memory card's file system, and whether the settings and records are whole; then today's records to the PC.
+
 ## Open: the floor
 
-Waiting for Scott: "front left is moved", with these by tape:
-1. sideways from the robot's centre line to each sensor, and the angle if one is not straight;
-2. from front left to the outer face of the left tyre;
-3. how far the foremost part of the robot (tyre or crate) stands out in front of the sensors;
-4. front right, if it is on: the same.
-
-Then: settings, the Pi restarted with this version on Scott's yes, one look at which knob is channel 9, Part B, Part C step 5.
+When the numbers are here, rear left is on its mount and the packs are charged: the settings, this version on the Pi (it still runs Task 19's) with one restart on
+Scott's yes, one look at which knob is channel 9, then Part B with front right included, and Part C step 5. Each move on Scott's own "ready".

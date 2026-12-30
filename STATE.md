@@ -688,4 +688,8 @@ page on port 8080. On the Pi it runs as `hovernode-fleet.service`.
 - **Scott's plan: the rear gets its two corners and no centre.** The sensor on the rear centre wire goes to the left rear corner. In
   `config/sonar.json` a place can now name the `wire` it hangs on, and `guards`: false for one that is only shown (the loose rear ones).
 - The other five pass the wiring check (`bench/wiring_check.py`): each on its own wire, no false echo between partners, a clean quiet minute.
-- Not done yet: rear left's mount, the positions by tape, this version on the Pi, the floor.
+- **Paused at 12:10.** Scott: packs on the charger, rear left's mount on the printer; the positions come from chat, out of photos with a scale tape
+  (form and limits at the end of `handoff/task20_from_code.md`).
+- **The Pi showed under-voltage (0x50005) and dropped off the network at about 12:10, before the shutdown was sent.** Cause open: a pack pulled, or low. At the
+  next start look at power, memory card and records first.
+- Not done yet: this version on the Pi, the floor.
