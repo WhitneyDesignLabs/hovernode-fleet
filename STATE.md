@@ -644,3 +644,11 @@ page on port 8080. On the Pi it runs as `hovernode-fleet.service`.
 - **For chat:** a sensor can get noisy, a third of its readings too short, never under 36 cm. The rule as it is would then stop for
   nothing at 40 cm, not at 30. Proposal: 4 of the last 6 above 0.3 (`handoff/task19_from_code.md`). The rule is still off.
 - Open: Task 19 Part C (the box on the floor); front right; a second card kept with the robot.
+
+## 30 Dec, 09:05 (chat)
+
+- The Pi runs again on a new card; the old one was cracked by a zip tie on the case. Lost: 12 recordings and the
+  event record of 29 Dec after 10:37.
+- Sonar height 22 cm, level; no floor, no tyre in view. Sensor line clean on mains and on packs.
+- Front centre was noisy on one spot (about 20 % too short, never under 36 cm), quiet with the robot turned round.
+  Decided: 2 of 5 up to 0.3, 4 of 6 above (Task 19 Addition 1). Rule still off until Part C.

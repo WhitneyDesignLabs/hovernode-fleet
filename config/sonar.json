@@ -7,11 +7,11 @@
     "front centre"
   ],
   "_fitted": "The places that have a sensor. One that is not in the list is shown as not fitted and ignored; one in the list that does not answer counts as an obstacle. A side with none is not guarded. Of: front left, front centre, front right, rear left, rear centre, rear right.",
-  "stop_rule_on": false,
-  "_stop_rule_on": "false: nothing ends a move on a reading. Only chat's word turns it on, after all six sensors are on the crate and their line comes into the Pi. With stand-in values and real wheels it stays off whatever stands here.",
+  "stop_rule_on": true,
+  "_stop_rule_on": "false: nothing ends a move on a reading. Only chat's word turns it on (Task 19 Part C, 30 Dec 2026: on, for the first stops on the floor, with two sensors in front). With stand-in values and real wheels it stays off whatever stands here.",
   "stop_mm": {
     "0.3": 300,
     "0.5": 400
   },
-  "_stop_mm": "Distances in mm by speed in turns/s, decided by chat on 29 Dec 2026: a straight move asked at up to 0.3 is ended when the side it goes to sees something nearer than 30 cm, a faster one at 40 cm, or when a sensor of that side does not answer. Turns are not watched."
+  "_stop_mm": "Distances in mm by speed in turns/s, decided by chat on 29 Dec 2026: a straight move asked at up to 0.3 is ended when the side it goes to sees something nearer than 30 cm, a faster one at 40 cm, or when a sensor of that side does not answer. A distance counts when seen twice in five lines, above 0.3 four times in six. Turns are not watched."
 }

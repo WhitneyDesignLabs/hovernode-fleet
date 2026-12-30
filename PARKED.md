@@ -85,3 +85,6 @@ Newest notes carry their date. The short version is on Scott's Robot session boa
   messaging, so a finished task can start the next and he is not the carrier. He is willing to use preview features.
 
 - (29 Dec) Pi case: the memory card sticks out of the end with nothing guarding it, and a zip tie may have pushed it out on 29 Dec. A guard over the card end, tie grooves kept away from it, and a second card, written and tested, kept with the robot.
+
+- (30 Dec) Sonar noise: front centre gave up to 20 % too-short readings (36 cm up to the true echo) on one spot and almost none with the robot turned round. Cause not known; first suspect is the board's small 0.1 uF capacitors (fit 100 uF or so across the 3.3 V bus when one is on hand), then how the leads lie.
+- (30 Dec) Recordings copied from the Pi to the PC after every session (12 were lost with the cracked card on 29 Dec).

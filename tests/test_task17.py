@@ -111,8 +111,8 @@ def test_a_wrong_file_means_no_sensors(tmp_path, d):
         sonar.load_config(tmp_path / "s.json")
 
 
-def test_the_rule_is_off_in_the_repo_and_never_on_with_stand_in_values_and_real_wheels(monkeypatch, tmp_path):
-    assert sonar.load_config(ROOT / "config" / "sonar.json") == sonar.Config("/dev/serial0", ((0.3, 300.0), (0.5, 400.0)), False, (0, 1))
+def test_the_repo_s_rule_and_never_on_with_stand_in_values_and_real_wheels(monkeypatch, tmp_path):
+    assert sonar.load_config(ROOT / "config" / "sonar.json") == sonar.Config("/dev/serial0", ((0.3, 300.0), (0.5, 400.0)), True, (0, 1))       # on for Task 19 Part C
     r = Robot(monkeypatch, tmp_path, iface=10)
     (tmp_path / "s.json").write_text(json.dumps({"source": "stand-in", "fitted": list(sonar.NAMES), "stop_rule_on": True, "stop_mm": {"0.5": 500, "0.3": 300}}))
     monkeypatch.setattr(sonar.Reader, "start", lambda self: None)
@@ -174,7 +174,7 @@ def test_something_near_ends_the_move_that_goes_there(seen, amount, sensor, spee
     assert d["why"].startswith("OBSTACLE STOP: ") and side in d["why"] and "distance sensors" in d["why"]
     sent = xs(r, t0)
     assert all(len(v) >= 1 for v in sent.values()) and max(v[0] for v in sent.values()) - min(v[0] for v in sent.values()) <= 0.021      # all four at once
-    assert min(v[0] for v in sent.values()) - t0 < (0.32 if sensor is not None else 0.8)       # two lines, then the wheel's next turn
+    assert min(v[0] for v in sent.values()) - t0 < (0.8 if sensor is None else 0.32 if speed <= 0.3 else 0.53)       # two lines (above 0.3 four), then the wheel's next turn
     last = r.moves.last_obstacle["skid4"]
     assert last["side"] == side and last["who"] == sonar.WHO and last["ran_mm"] < 60 and str(d["number"]) in last["ended"]
     assert last["mm"] is None if near in (-1, None) else abs(last["mm"] - near) < 20

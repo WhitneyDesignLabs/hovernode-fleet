@@ -52,3 +52,16 @@ Turns, radio driving and the finer recording stay as they are. Nothing is saved 
 
 `handoff/task19_from_code.md`, plain words first: the stop distances by his tape against the 30 and 40 cm asked,
 what was refused and let go, and anything that jumped.
+
+## Addition 1 (chat, 30 Dec 09:05): the count decided, then Part C
+
+Your report is accepted, and the height stands: 22 cm, level.
+
+1. **A distance counts when seen 2 times in the last 5 lines for a straight asked at 0.3 or slower, and 4 times in
+   the last 6 above that.** As you proposed. Build it, then go on to Part C.
+2. **In Part C, count false stops too:** any stop with no box within the limit is written down with the readings
+   of the two seconds before it. One false stop does not end the series; a second at the same speed does.
+3. **The noise is left alone for now.** Not to be chased in this task. For the record only: note how the two
+   sensor leads lie when Part C runs (loose, tied, along a wheel's cable or not). The 0.1 uF capacitors on the
+   board stay the first suspect; a larger one is not on hand.
+4. Front right, if Scott has soldered it by then: add it to `fitted` and say so.

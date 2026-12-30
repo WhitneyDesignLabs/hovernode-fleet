@@ -4,7 +4,9 @@ from pathlib import Path
 import pytest
 
 from hovernode_fleet import api, sonar
+from hovernode_fleet.moves import SIDES
 
+from test_task14_bench import bench, fm  # noqa: F401  (the fixture)
 from test_task17 import Seen
 
 BOTH = ((0.3, 300.0), (0.5, 400.0))
@@ -107,3 +109,92 @@ def test_the_calm_view_says_steady_jumpy_or_nothing():
     assert view.summary([0] * 15 + [900] * 3)["big"] == "nothing"
     assert view.summary([500, 1500, 2000, 0, 900, 1100])["kind"] == "jumpy"
     assert view.summary([])["big"] == "no readings"
+
+
+# ================================================================================================= Addition 1: the count by speed
+@pytest.mark.parametrize("values,slow,fast", [
+    ([1300, 380, 1300, 420, 1300, 1300], 380, 1300),                  # two strays: they end a slow one if near enough, a fast one not
+    ([1300, 380, 420, 395, 1300, 1300], 380, None),                   # three of six
+    ([1300, 380, 420, 395, 1300, 400], 380, 380), ([1300, 1300, 390, 388, 386, 384], 384, 384),
+    ([390, 390, 390, 390], 390, 390), ([390, 390, 390], 390, None), ([390, 390, 390, 390, 0, 0, 0], 390, None)])
+def test_above_three_tenths_a_distance_must_show_four_times_in_six(values, slow, fast):
+    s, _ = said([(v, 0, 0, 0, 0, 0) for v in values])
+    assert (s.counts(0), s.counts(0, sonar.FAST)) == (slow, fast)
+
+
+@pytest.mark.parametrize("speed,odd,ends", [(0.2, 250, True), (0.3, 250, True), (0.31, 250, False), (0.5, 250, False)])
+def test_two_strays_in_five_lines_end_only_a_slow_straight(two, speed, odd, ends):
+    two.r.go("straight", 1.0, speed)
+    two.run(2)
+    for mm in (odd, 1840, odd, 1840, 1840, 1840, 1840, 1840):
+        n = two.sonar.lines
+        two.board.mm[0] = mm
+        two.run(1, until=lambda: two.sonar.lines > n)
+    assert two.ended()["why"].startswith("OBSTACLE STOP") is ends
+
+
+# =================================================================================================== Part C: the box on the floor
+@pytest.fixture
+def boxed(bench):  # noqa: F811
+    """The floor program with two sensors in front and a box that comes nearer as the robot goes."""
+    r, run = bench, bench.run
+    r.sonar, r.board, r.box = sonar.Sonar(clock=lambda: r.clk.t, fitted=(0, 1)), sonar.StandInBoard(), 1500
+    r.guard = sonar.Guard(r.sonar, r.moves, "skid4", BOTH)
+    r.board.mm = [2500, 2500, -1, -1, -1, -1]
+    size = r.moves.geometries["skid4"].circumference_m
+
+    def gone():
+        w = [r.fleet.wheel_now[st.chip][0] * st.machine_factor() / st.cpr * size for st in r.fleet.nodes.values()]
+        return sum(w) / len(w)
+
+    def fed(seconds):
+        for _ in range(max(1, int(round(seconds * 50)))):
+            run(0.02)
+            r.board.mm[1] = 2500 if r.box is None else max(30, round(r.box - (gone() - r.zero) * 1000))
+            for text in r.board.poll(r.clk.t):
+                r.sonar.line(text, r.clk.t)
+            r.guard.look(r.clk.t)
+    r.zero = gone()
+    r.run = fed
+    fed(1)
+    return r
+
+
+@pytest.mark.parametrize("name,limit", [("box-0.2", 300), ("box-0.3", 300), ("box-0.5", 400)])
+def test_the_box_ends_it_then_no_further_then_on_and_home(boxed, name, limit):
+    r = boxed
+    assert fm.go(r.bench, name) == 0, r.bench.end
+    d = r.moves.history["skid4"][-1]
+    left = 1500 - d["mean_m"] * 1000
+    assert d["why"].startswith("OBSTACLE STOP") and limit - 130 < left < limit
+    r.run(3)
+    assert fm.go(r.bench, "refused") == 0, r.bench.end
+    assert len(r.moves.history["skid4"]) == 1
+    r.box = None
+    r.run(2)
+    assert fm.go(r.bench, "half") == 0, r.bench.end
+    r.run(3)
+    assert fm.go(r.bench, "half-back") == 0, r.bench.end
+    r.run(3)
+    assert fm.go(r.bench, "home") == 0, r.bench.end
+    assert abs(sum(m["mean_m"] for m in r.moves.history["skid4"])) < 0.03
+
+
+def test_when_the_rule_fails_the_script_stops_it_and_says_so(boxed):
+    boxed.guard.stop_mm = ()
+    assert fm.go(boxed.bench, "box-0.3") == 1 and "THE STOP RULE DID NOT END IT" in boxed.bench.end
+    assert boxed.moves.history["skid4"][-1]["mean_m"] < 1.45
+
+
+def test_an_ask_that_should_be_refused_and_is_not_is_stopped_at_once(boxed):
+    boxed.box = None
+    assert fm.go(boxed.bench, "refused") == 1 and "IT WAS TAKEN" in boxed.bench.end
+    boxed.run(3)
+    assert boxed.moves.history["skid4"][-1]["mean_m"] < 0.1 and SIDES["front"] == 1
+
+
+def test_the_way_home_is_the_sum_of_the_straight_moves_since_a_turn():
+    def mv(kind, m):
+        return {"kind": kind, "mean_m": m}
+    assert fm.way_home([mv("straight", 2.0), mv("pivot", 0.0), mv("straight", 1.1), mv("straight", 0.5), mv("straight", -0.5)]) == 1.1
+    assert fm.way_home([]) == 0 and fm.way_home([mv("pivot", 0.0)]) == 0

@@ -9,7 +9,11 @@ Only on Scott's word, given for this start: 1 m clear all round, nobody on or ne
     five          the five moves of 29 Dec
     stop-0.2, stop-0.3, stop-0.5     a metre forward at that speed, and STOP asked when the wheels say half a metre (bench/braking.py
                   measures it from the recording)
-    home          straight back as far as the last move went forward
+    box-0.2, box-0.3, box-0.5        (Task 19 Part C) a box stands 1.5 m from the front sensors: two metres forward are asked, and the stop
+                  rule must end it. If the wheels say 1.35 m, this script sends STOP itself: the rule has failed
+    refused       half a metre forward is asked with the box in the way: it must not be taken. If it is, STOP at once
+    half, half-back           half a metre forward; half a metre back
+    home          straight back to where the straight moves since the program's start, or since the last turn, began
 It asks through the same door as chat, so every limit and check of the fleet program holds and Scott's switches decide. Unlike
 wheels_up_run.py it does not wait for the switches: if a move would not be taken at the start, nothing happens. The first move that
 does not end "done", a stop, or a switch turned off ends it all; nothing is asked twice.
@@ -18,6 +22,7 @@ import argparse
 import importlib.util
 import json
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -30,10 +35,13 @@ MOVES = (("straight", 0.1, 0.2), ("pivot", 90, TURN), ("straight", 0.1, 0.2), ("
 ROUTES = {"left": [{"angle_deg": 90, "speed": TURN}] * 4, "right": [{"angle_deg": -90, "speed": TURN}] * 4}
 SINGLES = {"five": (MOVES, 3.0), "metre": ((("straight", 1.0, 0.3), ("straight", -1.0, 0.3)), 8.0),
            "out": ((("straight", 2.0, 0.3),), 0.0), "back": ((("straight", -2.0, 0.3),), 0.0),
+           "half": ((("straight", 0.5, 0.2),), 0.0), "half-back": ((("straight", -0.5, 0.2),), 0.0),
            "half-left": ((("pivot", 180, TURN),), 0.0), "half-right": ((("pivot", -180, TURN),), 0.0)}      # the moves, and the rest between two
 STOPS = {f"stop-{v}": v for v in (0.2, 0.3, 0.5)}
-STOP_AT_M, HOME_MOST_M = 0.5, 1.1
-SETS = (*ROUTES, *SINGLES, *STOPS, "home")
+BOXES = {f"box-{v}": v for v in (0.2, 0.3, 0.5)}
+STOP_AT_M, HOME_MOST_M = 0.5, 2.0
+BOX_ASK_M, BOX_MOST_M = 2.0, 1.35          # the box is at 1.5 m
+SETS = (*ROUTES, *SINGLES, *STOPS, *BOXES, "refused", "home")
 
 
 def look(run, seconds):
@@ -62,12 +70,12 @@ def turned(d):
            " ".join(f"{p} {w['did_m'] * 1000:+.0f}" for p, w in d["wheels"].items()) + " mm"
 
 
-def stopped(run, speed):
-    """One straight metre, ended by our own STOP in its middle."""
+def until(run, amount, speed, stop_at):
+    """One straight move; our own STOP goes out if the wheels say `stop_at` metres. Returns how it ended and whether we stopped it."""
     f = run.wait_ready(15)
     base, m = f["nodes"], f["machines"][wur.M]
     before, size = m["history"][-1]["number"] if m["history"] else None, m["circumference_m"]
-    run.ask("straight", 1.0, speed)
+    run.ask("straight", amount, speed)
     t_end, asked = time.monotonic() + 20, False
     while True:
         f = run.rig.facts()
@@ -75,7 +83,7 @@ def stopped(run, speed):
         if m["running"] is None and m["history"] and m["history"][-1]["number"] != before:
             break
         gone = [(ns[p]["pos"] - base[p]["pos"]) * ns[p]["factor"] / ns[p]["cpr"] * size for p in wur.WHEELS if ns[p]["pos"] is not None]
-        if not asked and gone and sum(gone) / len(gone) >= STOP_AT_M:
+        if not asked and gone and sum(gone) / len(gone) >= stop_at:
             run.say(run.rig.stop().get("text"))
             asked = True
         if time.monotonic() > t_end:
@@ -84,21 +92,72 @@ def stopped(run, speed):
     d = m["history"][-1]
     run.moves.append(d)
     run.say(turned(d) + "; after the stop " + " ".join(f"{p} {w['after_m'] * 1000:+.0f}" for p, w in d["wheels"].items()) + " mm")
-    if not d["why"].startswith("STOP from"):
-        raise wur.End(f"it was not our stop that ended it: {d['why']}")
     if bad := run.wrong(f, base):
         raise wur.End(bad)
+    return d, asked
+
+
+def stopped(run, speed):
+    """One straight metre, ended by our own STOP in its middle."""
+    d, _ = until(run, 1.0, speed, STOP_AT_M)
+    if not d["why"].startswith("STOP from"):
+        raise wur.End(f"it was not our stop that ended it: {d['why']}")
+
+
+def box(run, speed):
+    """Towards the box: only the stop rule may end it."""
+    d, ours = until(run, BOX_ASK_M, speed, BOX_MOST_M)
+    if ours or not d["why"].startswith("OBSTACLE STOP"):
+        raise wur.End(f"THE STOP RULE DID NOT END IT: {d['why']}")
+    run.say(f"  gone when it stood: {d['mean_m'] * 1000:.0f} mm by the wheels")
+
+
+def refused(run):
+    """The box is in the way: the ask must not be taken."""
+    run.wait_ready(15)
+    r = run.rig.call("POST", "/api/fleet/move/straight?distance_m=0.5&speed=0.2")
+    if r["ok"]:
+        raise wur.End(f"IT WAS TAKEN, and stopped by this script: {run.rig.stop().get('text')}")
+    run.say(f"not taken, as it should be: {r['text']}")
+
+
+def way_home(history) -> float:
+    """How far forward the last straight moves have brought it, since the last move that was not a straight one."""
+    m = 0.0
+    for d in reversed(history):
+        if d["kind"] != "straight":
+            break
+        m += d["mean_m"]
+    return round(m, 3)
 
 
 def home(run):
-    h = run.rig.facts()["machines"][wur.M]["history"]
-    if not h or h[-1]["kind"] != "straight" or not 0.03 <= h[-1]["mean_m"] <= HOME_MOST_M:
-        raise wur.End(f"the last move was not a straight one forward of at most {HOME_MOST_M} m: there is no way home to work out")
-    run.one("straight", -round(h[-1]["mean_m"], 3), 0.3)
+    m = way_home(run.rig.facts()["machines"][wur.M]["history"])
+    if not 0.03 <= m <= HOME_MOST_M:
+        raise wur.End(f"the straight moves so far come to {m:+.2f} m forward: no way home of at most {HOME_MOST_M} m to work out")
+    run.one("straight", -m, 0.3)
     run.say(turned(run.moves[-1]))
 
 
+def listen(rig, path, over):
+    """Every line of the distance sensors while this runs, with its time: what they said before a stop is then on record."""
+    last = None
+    with open(path, "w", encoding="utf-8") as f:
+        while not over.wait(0.04):
+            try:
+                d = rig.call("GET", "/api/fleet/sonar")
+            except Exception:  # noqa: BLE001
+                continue
+            if d.get("lines") != last:
+                last = d.get("lines")
+                f.write(json.dumps({"t": round(time.time(), 3), "line": last, "mm": d.get("mm"), "close": d.get("close")}) + "\n")
+
+
 def go(run, name="five"):
+    over, ears = threading.Event(), None
+    if isinstance(run.rig, wur.Rig):
+        ears = threading.Thread(target=listen, args=(wur.Rig(run.rig.host, run.rig.port), run.out / "sonar.jsonl", over), daemon=True)
+        ears.start()
     try:
         run.throttled()
         look(run, 0)
@@ -111,6 +170,10 @@ def go(run, name="five"):
                     run.say(turned(d))
         elif name in STOPS:
             stopped(run, STOPS[name])
+        elif name in BOXES:
+            box(run, BOXES[name])
+        elif name == "refused":
+            refused(run)
         elif name == "home":
             home(run)
         else:
@@ -120,13 +183,16 @@ def go(run, name="five"):
                     look(run, rest)
                 run.one(*m)
                 run.say(turned(run.moves[-1]) + (f", mean {run.moves[-1]['mean_m'] * 1000:+.1f} mm" if m[0] == "straight" else ""))
-        run.end = f"finished: {name}, " + ("stopped as asked" if name in STOPS else "all done")
+        run.end = f"finished: {name}, " + ("stopped as asked" if name in STOPS else "stopped by the rule" if name in BOXES else "refused, as it should be" if name == "refused" else "all done")
     except wur.End as e:
         run.end = f"ENDED EARLY: {e}"
     except Exception as e:  # noqa: BLE001
         run.end = f"ENDED EARLY: {type(e).__name__}: {e}"
     finally:
         run.say(f"at the end: {run.rig.stop().get('text')}")
+        over.set()
+        if ears is not None:
+            ears.join(timeout=2)
         run.throttled()
         run.save()
         try:

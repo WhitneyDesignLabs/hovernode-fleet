@@ -13,8 +13,10 @@ TOO CLOSE LOOKS LIKE NOTHING (measured 29 Dec 2026, Task 18): a book moved up to
 "nothing there", the same as an open room. So a sensor that saw something near and then nothing is taken as "too close", an obstacle,
 until it sees something further off again, or the robot has driven 20 cm the other way.
 
-WHICH READING COUNTS (chat, 29 Dec 2026): the nearest distance that shows at least twice in the last five lines. Where two things stand in
-view a sensor jumps between them, and the nearer one may show in only one line of five. "No answer" and "too close" count at once.
+WHICH READING COUNTS (chat, 29 and 30 Dec 2026): the nearest distance that shows at least twice in the last five lines. Where two things stand
+in view a sensor jumps between them, and the nearer one may show in only one line of five. For a straight asked at more than 0.3 turns/s it
+must show four times in the last six: a noisy sensor's strays, never under 36 cm, would else end it at 40 cm for nothing. "No answer" and
+"too close" count at once at any speed.
 
 A PLACE WITH NO SENSOR is left out of the list `fitted` in config/sonar.json: its "no answer" is no obstacle, and a side with no sensor at
 all is not guarded, which the page says.
@@ -42,7 +44,9 @@ NEAR_MM = 150             # something nearer than this that then shows as nothin
 NEAR_TWICE = 2            # ... if it was near in this many readings one after another: a single odd one is not a thing
 AWAY_TIMES, AWAY_MM = 3, 100    # gone again: this many readings one after another that are further off and agree to this much
 TOO_CLOSE_MM = 20         # what a sensor that is too close to something counts as
-LINES, SAME_MM = 5, 100   # which reading counts: seen twice in this many lines, two readings this near to each other being one thing
+SAME_MM = 100             # which reading counts: readings within this much of each other are one thing, and it must be seen ...
+SLOW, FAST = (2, 5), (4, 6)      # ... this many times in this many lines: for a straight asked at up to SLOW_SPEED turns/s, and above that
+SLOW_SPEED = 0.3
 LET_GO_M = 0.20           # driven this far the other way, by the wheels' counts, a thing that was too close is behind us
 JUMP_M = 0.10             # counts that move more than this between two looks were not driven (a node started again)
 CLEAR_MM = 50             # an obstacle is gone when it is this much further away than what it was stopped for
@@ -137,7 +141,7 @@ class Sonar:
         self.count: int | None = None
         self.lines = self.bad = self.missed = self.starts = 0
         self.last = [[] for _ in NAMES]       # the last distances of each sensor, "nothing" left out
-        self.lately = [[] for _ in NAMES]     # each sensor's last LINES readings
+        self.lately = [[] for _ in NAMES]     # each sensor's last readings, as many as FAST looks at
         self.close = [False] * len(NAMES)     # too close to something to see it
         self.error = ""                       # why the port is not being read
         self.on_reading = lambda now: None    # the guard
@@ -159,7 +163,7 @@ class Sonar:
             self.lately = [[] for _ in NAMES]     # what was seen before a gap says nothing about now
         self.count, self.mm, self.at, self.lines = n, mm, now, self.lines + 1
         for i, v in enumerate(mm):
-            self.lately[i] = [*self.lately[i], v][-LINES:]
+            self.lately[i] = [*self.lately[i], v][-FAST[1]:]
             self._closeness(i, v)
         self.on_reading(now)
 
@@ -178,23 +182,24 @@ class Sonar:
     def let_go(self, i: int):
         self.close[i], self.last[i], self.lately[i] = False, [], []
 
-    def counts(self, i: int) -> int | None:
+    def counts(self, i: int, seen_enough: tuple = SLOW) -> int | None:
         """The distance of this sensor that counts, or None: nothing there."""
         if self.close[i]:
             return self.mm[i] if 0 < self.mm[i] < NEAR_MM else TOO_CLOSE_MM
-        seen = sorted(v for v in self.lately[i] if v > 0)
-        return next((a for a, b in zip(seen, seen[1:]) if b - a <= SAME_MM), None)
+        times, lines = seen_enough
+        seen = sorted(v for v in self.lately[i][-lines:] if v > 0)
+        return next((a for a, b in zip(seen, seen[times - 1:]) if b - a <= SAME_MM), None)
 
     def fresh(self, now: float) -> bool:
         return self.at is not None and now - self.at <= STALE_S
 
-    def nearest(self, side: str, now: float) -> tuple[bool, int | None]:
+    def nearest(self, side: str, now: float, seen_enough: tuple = SLOW) -> tuple[bool, int | None]:
         """(whether that side can be trusted, the nearest thing it sees in mm or None). A sensor that does not answer is not
         a clear way: then, and with no new line, the side is not trusted. A place with no sensor is not asked."""
         if not self.fresh(now):
             return False, None
         here = self.guarded(side)
-        return SILENT not in (self.mm[i] for i in here), min((v for i in here if (v := self.counts(i)) is not None), default=None)
+        return SILENT not in (self.mm[i] for i in here), min((v for i in here if (v := self.counts(i, seen_enough)) is not None), default=None)
 
     def guarded(self, side: str) -> tuple:
         """The sensors this side has; none: nothing watches it."""
@@ -256,8 +261,8 @@ class Guard:
             for side, sign in SIDES.items():
                 if not self.sonar.guarded(side):
                     continue
-                sure, mm = self.sonar.nearest(side, now)
                 toward = mv is not None and mv.why is None and mv.kind == "straight" and mv.amount * sign > 0
+                sure, mm = self.sonar.nearest(side, now, FAST if toward and mv.speed > SLOW_SPEED + 1e-9 else SLOW)
                 limit = self.distance(mv.speed) if toward else self.stop_mm[0][1]
                 near = mm is not None and mm < limit
                 if near or not sure:                  # a neighbour's distance is not the cause when a sensor is silent
