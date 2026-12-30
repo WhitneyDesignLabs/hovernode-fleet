@@ -7,11 +7,12 @@ The Pi only listens: nothing here sends anything. One file per recording, one JS
                                         came in a burst after its port was opened. History: `m` is not when it was so
   {"k": "machine", "m": ..., "w": ..., "e": "move 3: chat asked ..."}   the machine's own events (Task 12)
   {"m": ..., "w": ..., "n": "LF", "e": "stop: ..."}              an event (stops, marks, attached, detached ...)
-  {"k": "row", "m": ..., "w": ..., "p": [LF, RF, LR, RR], "a": [...], "u": [...], "c": [10 channels], "s": [6], "h": [mm, who, turns/s]}   the finer recording
+  {"k": "row", "m": ..., "w": ..., "p": [LF, RF, LR, RR], "a": [...], "u": [...], "c": [10 channels], "s": [6], "sn": ..., "h": [mm, who, turns/s]}   the finer recording
                                         (Task 18, off unless config/recording.json says so): `p` each wheel's counts as the node says them (wire
                                         sign), `a` how old each count is in ms, `u` its push in %, `c` the transmitter's first ten channels in us (9 and 10
                                         are its two dials), `h` "how close" as in force, who set it, and the speed a move is held to for something ahead,
-                                        `s` the six distances in mm (0 nothing, -1 no answer). null where there is none
+                                        `s` the six distances in mm (0 nothing, -1 no answer), `sn` the sensor board's own line number they
+                                        came with (the same twice: no new line since; a jump: lines lost, or two came between rows). null where there is none
   {"k": "node", ...}                    a node that joined, or was read again, while recording
   {"k": "end", ...}                     why it ended, and a summary
 `m` is the Pi's monotonic clock and `w` its wall clock, both in seconds, when the line was read from the port. Line the

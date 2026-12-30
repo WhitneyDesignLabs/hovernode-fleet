@@ -167,3 +167,56 @@ and `"overhang_cm": {"front": 2, "rear": 2}`.
 **One thing for the first run at the lowest setting (Part C step 5):** it is the first time the robot is let this
 near anything. Use a cardboard box, not a wall or furniture, and say the setting in force aloud on the page before
 Scott says "ready".
+
+## Addition 6 (chat, 30 Dec 16:35 Phoenix): three decisions, then the floor
+
+Your standing box tests are accepted. They are the best data of the day.
+
+### 1. False short readings with the page open
+
+- **Up to 0.3: a distance counts when seen 3 times in the last 5 lines.** As you proposed. Above 0.3 stays 4 of 6.
+- **The sensor board on a supply of its own: not now.** It is a good test of where the noise comes in, and it goes
+  on the parked list beside the larger capacitor. Keep counting false readings in every session, page open or not.
+
+### 2. "How close" means the gap at the robot, not the sensor's reading
+
+Your triangle is the point: for a thing in front of one tyre the outer sensor reads the slanted way. So:
+
+- For each outer sensor a number in `config/sonar.json`, `side_reach_cm`: the sideways leg of that triangle.
+  Start with what your table gives (front left 21, front right 19; the rear two from the rear table).
+- **Gap from an outer sensor's reading r:** `sqrt(r*r - side*side)`, zero if r is smaller than side.
+  **Unless the thing is broad:** at the front, when front centre reads within 10 cm of r; at the rear, when the two
+  rear sensors read within 10 cm of each other. Then the gap is r as it is.
+- Front centre's reading is the gap as it is. Overhang comes off every gap as now.
+- The stop, the slowing down and the refusal all work on the smallest gap. The page shows the gap beside each
+  raw reading; the recording keeps both.
+- Run your standing tables and this morning's box drives through it at the desk first, and put the result in the
+  report: a box in front of one tyre at 35 cm must come out near 35, a box in the middle too.
+- **The slider's lower end stays 20 cm until the floor has shown it works** (step C below). Then 7.
+
+A thing beside the robot that it would pass will sometimes count as being in the way. That errs on the safe side
+and is accepted.
+
+### 3. The rear
+
+Scott is going to turn the two rear sensors on their wires and wants the rear box test again afterwards. He will
+say how he set them (straight back, or turned in so that the beams cross). Put his word in as the angles
+(inward is negative), repeat the rear table at 35 and 60 cm, and add one narrow thing in the middle (a broom
+handle or a chair leg) at 35 cm. One round; if he tries a second setting, a second round.
+**The rear two keep guarding meanwhile,** and the page says in plain words that a thing behind the left tyre may be
+lost at close range. Whether that line can go is decided from the new table.
+
+### Then the floor, each move on Scott's own "ready"
+
+**Packs first, by the meter: both 38 V or more to start, front under 36 V at a break ends the session.** The rear
+stood at 38.5 V at 15:28; if it reads under 38 now, no moves today.
+
+A. Part B steps 2 and 3 as written (box in front of the left tyre, at 0.3 and at 0.5), with "how close" at 30.
+B. The same in front of the right tyre at 0.3.
+C. **The lower end, step by step, box in front of one tyre, at 0.3:** "how close" at 20, then at 10. Tape from the
+   tyre to the box at each stop. Any touch, or a stop nearer than half the setting, ends the series and the lower
+   end stays 20.
+D. Part C step 5 at the lowest setting that C has earned, box in the middle.
+
+If the evening runs out before the floor: say so to Scott and shut the Pi down properly, so the front pack is not
+drained overnight again.

@@ -276,8 +276,11 @@ def test_where_the_sensors_sit_is_said_and_kept(monkeypatch, tmp_path):
         r.fleet.sonar = sonar.Sonar(clock=lambda: r.clk.t, fitted=(0, 1))
         r.fleet.guard = sonar.Guard(r.fleet.sonar, r.moves, "skid4", True, c.places)
         r.fleet.guard.set_near(250, sonar.BY_PAGE)
+        r.fleet.sonar.line(sonar.make_line(5, (900, 800, 0, 0, 0, 0)))
     r, _, rows = recorded(monkeypatch, tmp_path, 10, 1, then=with_guard)
     assert all(d["h"] == [250, "on the page", None] and d["c"][8:] == [1311, 1133] for d in rows)
+    new = [d for d in rows if d["sn"] is not None]                       # one line of the board, true for half a second: with its number, then neither
+    assert new and all((d["sn"], d["s"][0]) == (5, 900) for d in new) and rows[-1]["sn"] is None and rows[-1]["s"] is None
 
 
 def test_a_loose_sensor_is_shown_and_holds_nothing_back(monkeypatch, tmp_path):

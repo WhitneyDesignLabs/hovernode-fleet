@@ -321,7 +321,8 @@ class Fleet:
             mv = self.all_moves.running.get(machine) if self.all_moves is not None else None
             how = [self.guard.near_mm, self.guard.who, mv.cap if mv is not None and mv.cap < math.inf else None] if self.guard is not None else None
             self.recorder.row(machine, {"p": [g and g[0] for g in got], "a": [g and round((now - g[2]) * 1000) for g in got],
-                                        "u": [g and g[1] for g in got], "c": heard and heard.ch[:10], "s": v, "h": how}, now, wall)
+                                        "u": [g and g[1] for g in got], "c": heard and heard.ch[:10], "s": v,
+                                        "sn": self.sonar.count if v is not None else None, "h": how}, now, wall)
 
     def _rows(self):
         due = time.monotonic()

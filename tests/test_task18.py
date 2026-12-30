@@ -51,8 +51,8 @@ def test_its_setting(tmp_path, text, hz):
     assert load_rows(tmp_path / "r.json") == hz
 
 
-def test_it_is_off_in_the_repo_and_the_question_is_not_among_the_reads():
-    assert load_rows(ROOT / "config" / "recording.json") == 0
+def test_it_is_on_in_the_repo_and_the_question_is_not_among_the_reads():
+    assert load_rows(ROOT / "config" / "recording.json") == 10          # since Task 21, chat's word
     assert "s" not in ALLOWED_LINES and build_line("s", asking=True).data == b"s\n"
     for kw in ({}, {"configure": True}, {"drive_limit": 0.5}):
         with pytest.raises(RefusedLine):
@@ -94,7 +94,7 @@ def test_ten_rows_a_second_while_the_sticks_drive(monkeypatch, tmp_path):
         gaps = [b - a for a, b in zip(asked[p], asked[p][1:])]
         assert 9 <= len(gaps) / sum(gaps) <= 10.05 and min(gaps) >= 0.045, p
     for d in rows[5:]:
-        assert max(d["a"]) <= 160 and len(d["c"]) == 10 and d["h"] is None and d["s"] is None and None not in d["p"] + d["u"]
+        assert max(d["a"]) <= 160 and len(d["c"]) == 10 and d["h"] is None and d["s"] is None and d["sn"] is None and None not in d["p"] + d["u"]
     assert all(st.unknown == 0 or st.echoes == 0 for st in r.fleet.nodes.values())
     r.run(2)
     assert all(asked[p][-1] < r.clk.t - 1.9 for p in POS)            # the recording is over: nothing is asked any more

@@ -1,5 +1,5 @@
 {
   "_note": "How fine a drive is recorded (Task 18, hovernode_fleet/recorder.py).",
-  "rows_a_second": null,
-  "_rows_a_second": "null: OFF, as before: the wheels' own lines, about twice a second. 1 to 10: also one row that often with the four wheels' counts and pushes, the sticks and the six distances; the wheels are then asked for their status ten times a second while a recording runs and the Pi is not driving. Chat decides when it is used on Scott's drives."
+  "rows_a_second": 10,
+  "_rows_a_second": "null: OFF, as before: the wheels' own lines, about twice a second. 1 to 10: also one row that often with the four wheels' counts and pushes, the sticks and the six distances; the wheels are then asked for their status ten times a second while a recording runs and the Pi is not driving. Chat decides when it is used on Scott's drives: on since 30 Dec 2026 (Task 21)."
 }

@@ -738,3 +738,24 @@ page on port 8080. On the Pi it runs as `hovernode-fleet.service`.
   lines instead of 2 of 5 in the stop rule up to 0.3 (25 false stops become 1 in the recording), or a supply of its own for the board. No moves until then.
 - Box test behind the robot, standing: covered over the whole width at 60 cm; at 35 cm the left rear tyre is not (rear left loses the box). Right is fine.
   Turning rear left further out is for chat to decide. Until then the rear guard is not to be relied on at the left.
+
+## 30 Dec, 16:35 Phoenix (chat)
+
+- Standing box tests (Code): front covered over the whole width at 35 and 60 cm; rear too, except the left tyre at
+  35 cm. For a box in front of one tyre the outer sensor reads the slanted way (41 for 35).
+- Decided, Task 20 Addition 6: 3 of 5 up to 0.3; "how close" works on the gap worked out from the reading, lower
+  end 20 cm until the floor proves less; rear sensors to be re-aimed by Scott and measured again.
+- Packs at 15:28: front 40.5 V, rear 38.5 V.
+
+## 30 Dec, 16:40 Phoenix (chat)
+
+- Scott: no more box and tape work today; rear sensors stay as they are; acceptable as it stands. Task 20's floor
+  parts and the rear re-aim are parked. Task 21 written: a live view from above of what the five sensors see, the
+  finer recording on, one drive by radio; chat then draws a first map from the recording.
+
+## 30 Dec, 16:50 (Code), Task 21
+
+- `bench/sensor_view.py` (port 8082) now draws the robot from above with what the five sensors see, live; the big numbers are under /numbers.
+- The finer recording is on for Scott's drives (10 rows a second): 14.8 % of a core instead of 10.6, 21 MB an hour instead of 14.4, by
+  `bench/recording_cost.py` on the Pi with stand-in wheels. New in a row: `sn`, the sensor board's line number.
+- Packs not metered before the drive, Scott's decision; last reading 15:28, 40.5 and 38.5 V.

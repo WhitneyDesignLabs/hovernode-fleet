@@ -94,3 +94,6 @@ Newest notes carry their date. The short version is on Scott's Robot session boa
 
 - (30 Dec) The front pack ran empty (32 V) and took the Pi down without a shutdown: nothing on the robot measures the packs, and the Pi draws on the front pack whenever it is plugged in. Until a pack voltage sensor exists: meter before and during floor sessions (start at 38 V or more, stop under 36 V). The pack voltage sensor and a switch in the Pi's supply move up the list.
 - (30 Dec) Sonar board: rear-left wire dead, left so; rear centre place empty, its wire carries the rear-left sensor. No gyro header wired. A small temperature-controlled iron with plated fine tips, and 30 cm jumpers, for the next parts order.
+
+- (30 Dec) Sonar false readings rise with Wi-Fi traffic to the Pi (page open). Tests to do, no soldering: sensor board on its own supply (power bank on its USB, 5 V wire to the Pi out, ground and data left); a larger capacitor across the 3.3 V bus.
+- (30 Dec) Rear sonars: two sensors cannot cover both tyres and the middle at close range. A third rear sensor (the board's rear-left wire is dead) or sensors out in front of the tyres on the next chassis.
