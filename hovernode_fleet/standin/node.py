@@ -114,6 +114,7 @@ class StandIn:
         self.saved = dict(self.cfg)   # what a restart loads
         # the transmitter's switches, as the receiver passes them on
         self.tx_on, self.tx_enable, self.tx_auto, self.tx_range_us = True, True, False, 1000
+        self.tx_dials = (1311, 1133)         # channels 9 and 10, as Scott's stood on 26 Dec 2026
         self.save_no = 26
         self.identify_until = -1
         self.cpr = cpr
@@ -224,6 +225,7 @@ class StandIn:
         ch[0] = int(round(1500 + 500 * steer))
         ch[1] = int(round(1500 + 500 * thr)) + (int(t * 3) % 2)
         ch[2], ch[4], ch[5], ch[13] = 1000, 2000, 1000, 2000
+        ch[8:10] = self.tx_dials
         for key, us in (("ibus_enable", 2000 if self.tx_enable else 1000), ("ibus_range", self.tx_range_us),
                         ("ibus_auto", 2000 if self.tx_auto else 1000)):
             if self.cfg[key] != "0":

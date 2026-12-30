@@ -29,6 +29,8 @@ class Door:
         if method == "POST":
             self.asked.append((u.path.rsplit("/", 1)[1], *q.values()))
             return api.move(self.r.fleet, *self.asked[-1])
+        if u.path.endswith("/sonar"):
+            return api.distances(self.r.fleet)
         return {"ok": True, "moves": self.r.moves.traces}
 
     def facts(self):

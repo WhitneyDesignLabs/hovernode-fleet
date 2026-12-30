@@ -661,3 +661,20 @@ page on port 8080. On the Pi it runs as `hovernode-fleet.service`.
   `handoff/task19_from_code.md`. Until then: after a stop, look before sending it on.
 - The stop rule is ON in the settings. Straights backwards and all turns are not guarded.
 - Open: front right; the left side again; a second card kept with the robot.
+
+## 30 Dec, 09:50 (chat)
+
+- **Task 19 done: the robot stops by itself in front of a box:** 27 cm at 0.2, 26 at 0.3 (30 asked), 35 at 0.5
+  (40 asked), by Scott's tape; no false stop in twelve runs; refuses while the box is there, goes when it is gone.
+- A box in front of the left wheel only was caught just barely (20 and 23 cm) and then lost from view, and the way
+  counted as open again. Decided (Task 20): a stop stays closed until 20 cm back or Scott opens it on the page;
+  front left moves to the outermost left wire and points straight ahead, front right the same when wired.
+- The session board is set aside at Scott's word (two sessions only now); not deleted, not refreshed until wanted.
+
+## 30 Dec, 10:15 (Code)
+
+- **Task 20, desk parts built** (`handoff/task20_from_code.md`): a way closed by an obstacle stop stays closed until 20 cm the other way or
+  Scott's button; "how close" is Scott's to set (page slider, or the dial on channel 9; the dials are on 9 and 10); a straight slows down for what
+  is ahead; where the sensors sit is in `config/sonar.json`. Tested on the PC only: **the Pi still runs the version of Task 19.**
+- Waiting for Scott: front left moved, tape readings, among them how far the robot stands out in front of the sensors (until then nothing under
+  20 cm can be set). The sensor board is off the Pi while front right is soldered: nothing on the Pi until Scott says it is back.

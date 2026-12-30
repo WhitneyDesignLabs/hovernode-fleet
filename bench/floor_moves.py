@@ -11,6 +11,8 @@ Only on Scott's word, given for this start: 1 m clear all round, nobody on or ne
                   measures it from the recording)
     box-0.2, box-0.3, box-0.5        (Task 19 Part C) a box stands 1.5 m from the front sensors: two metres forward are asked, and the stop
                   rule must end it. If the wheels say 1.35 m, this script sends STOP itself: the rule has failed
+    close         (Task 20 Part C) the box at 1.5 m and "how close" at its lowest, set by Scott: two metres forward at 0.5. The stop rule
+                  must end it; this script sends STOP itself 2 cm before the set distance. It then says how fast each stretch was
     refused       half a metre forward is asked with the box in the way: it must not be taken. If it is, STOP at once
     half, half-back           half a metre forward; half a metre back
     home          straight back to where the straight moves since the program's start, or since the last turn, began
@@ -41,7 +43,8 @@ STOPS = {f"stop-{v}": v for v in (0.2, 0.3, 0.5)}
 BOXES = {f"box-{v}": v for v in (0.2, 0.3, 0.5)}
 STOP_AT_M, HOME_MOST_M = 0.5, 2.0
 BOX_ASK_M, BOX_MOST_M = 2.0, 1.35          # the box is at 1.5 m
-SETS = (*ROUTES, *SINGLES, *STOPS, *BOXES, "refused", "home")
+BOX_AT_M, SPARE_M = 1.5, 0.02
+SETS = (*ROUTES, *SINGLES, *STOPS, *BOXES, "close", "refused", "home")
 
 
 def look(run, seconds):
@@ -112,6 +115,32 @@ def box(run, speed):
     run.say(f"  gone when it stood: {d['mean_m'] * 1000:.0f} mm by the wheels")
 
 
+def pace(traces, size) -> list:
+    """How fast the machine went in each 10 cm of the last half metre: [(cm before the end, turns/s)], from the trace of the newest move."""
+    ws = list(traces["moves"][wur.M][-1]["wheels"].values())
+    rows = [(sum(r[1] for r in at) / len(at), sum(r[2] for r in at) / len(at)) for at in zip(*ws)]
+    end, out = rows[-1][0], []
+    for far in (500, 400, 300, 200, 100):
+        here = [v for mm, v in rows if far - 100 <= end - mm < far]
+        if here:
+            out.append((far // 10, sum(here) / len(here)))
+    return out
+
+
+def close(run):
+    """Fast towards the box with "how close" at its lowest: it must slow down and be ended by the rule."""
+    d = run.rig.call("GET", "/api/fleet/sonar")
+    if d["near_mm"] != d["least_mm"]:
+        raise wur.End(f"how close is {d['near_mm'] / 10:.0f} cm, and its lowest is {d['least_mm'] / 10:.0f}: Scott sets it")
+    m, ours = until(run, BOX_ASK_M, 0.5, BOX_AT_M - d["near_mm"] / 1000 + SPARE_M)
+    size = run.rig.facts()["machines"][wur.M]["circumference_m"]
+    run.say("  the last half metre: " + ", ".join(f"{a} to {a - 10} cm before the end {v:.2f} turns/s ({v * size * 100:.0f} cm/s)" for a, v in
+                                                 pace(run.rig.call("GET", "/api/fleet/move/trace"), size)))
+    if ours or not m["why"].startswith("OBSTACLE STOP"):
+        raise wur.End(f"THE STOP RULE DID NOT END IT: {m['why']}")
+    run.say(f"  how close was set to {d['near_mm'] / 10:.0f} cm; gone when it stood: {m['mean_m'] * 1000:.0f} mm by the wheels")
+
+
 def refused(run):
     """The box is in the way: the ask must not be taken."""
     run.wait_ready(15)
@@ -172,6 +201,8 @@ def go(run, name="five"):
             stopped(run, STOPS[name])
         elif name in BOXES:
             box(run, BOXES[name])
+        elif name == "close":
+            close(run)
         elif name == "refused":
             refused(run)
         elif name == "home":
@@ -183,7 +214,7 @@ def go(run, name="five"):
                     look(run, rest)
                 run.one(*m)
                 run.say(turned(run.moves[-1]) + (f", mean {run.moves[-1]['mean_m'] * 1000:+.1f} mm" if m[0] == "straight" else ""))
-        run.end = f"finished: {name}, " + ("stopped as asked" if name in STOPS else "stopped by the rule" if name in BOXES else "refused, as it should be" if name == "refused" else "all done")
+        run.end = f"finished: {name}, " + ("stopped as asked" if name in STOPS else "stopped by the rule" if name in BOXES or name == "close" else "refused, as it should be" if name == "refused" else "all done")
     except wur.End as e:
         run.end = f"ENDED EARLY: {e}"
     except Exception as e:  # noqa: BLE001

@@ -31,13 +31,15 @@ def attach_sonar(fleet: Fleet, path: str, real_wheels: bool) -> "sonar.Reader | 
     machines = list(fleet.all_moves.geometries) if fleet.all_moves is not None else []
     if cfg.source is None or len(machines) != 1:
         return None
-    rule = cfg.stop_mm if cfg.on else ()
+    rule = cfg.on
     if rule and cfg.source == sonar.STANDIN and real_wheels:
         logging.error("THE STOP RULE STAYS OFF: the distances are stand-in values, and these wheels are real")
-        rule = ()
+        rule = False
     fleet.sonar = sonar.Sonar(standin=cfg.source == sonar.STANDIN, fitted=cfg.fitted)
-    fleet.guard = sonar.Guard(fleet.sonar, fleet.all_moves, machines[0], rule, cfg.stop_mm)
-    logging.warning("DISTANCE SENSORS from %s. %s", cfg.source, sonar.rule_words(rule, cfg.stop_mm, cfg.fitted))
+    fleet.guard = sonar.Guard(fleet.sonar, fleet.all_moves, machines[0], rule, cfg.places, cfg.overhang, cfg.dial)
+    if fleet.recorder is not None:
+        fleet.recorder.sensors = {sonar.NAMES[i]: p for i, p in cfg.places}
+    logging.warning("DISTANCE SENSORS from %s. %s", cfg.source, sonar.rule_words(fleet.guard))
     reader = sonar.Reader(fleet.sonar, cfg.source)
     reader.start()
     return reader
@@ -71,7 +73,7 @@ def main(argv=None):
     ap.add_argument("--moves-config", metavar="FILE", default="config/moves.json",
                     help="limits of the bounded moves of a whole machine")
     ap.add_argument("--sonar-config", metavar="FILE", default="config/sonar.json",
-                    help="where the distance sensors' lines come from, and the stop rule (off)")
+                    help="where the distance sensors' lines come from, where they sit, and the stop rule")
     ap.add_argument("--recording-config", metavar="FILE", default="config/recording.json",
                     help="how fine a drive is recorded")
     ap.add_argument("--dead-wheel-config", metavar="FILE", default="config/deadwheel.json",

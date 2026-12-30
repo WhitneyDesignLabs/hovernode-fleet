@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import logging
+import math
 import threading
 import time
 from dataclasses import dataclass
@@ -317,8 +318,10 @@ class Fleet:
             got = [g if g is not None and now - g[2] <= ROW_OLD_S else None for g in got]
             heard = max((st for st in sts.values() if st.c_fresh(now) and st.ch), key=lambda st: st.c_at, default=None)
             v = self.sonar.view(now)["mm"] if self.sonar is not None and not self.sonar.standin else None     # made-up distances are not data
+            mv = self.all_moves.running.get(machine) if self.all_moves is not None else None
+            how = [self.guard.near_mm, self.guard.who, mv.cap if mv is not None and mv.cap < math.inf else None] if self.guard is not None else None
             self.recorder.row(machine, {"p": [g and g[0] for g in got], "a": [g and round((now - g[2]) * 1000) for g in got],
-                                        "u": [g and g[1] for g in got], "c": heard and heard.ch[:8], "s": v}, now, wall)
+                                        "u": [g and g[1] for g in got], "c": heard and heard.ch[:10], "s": v, "h": how}, now, wall)
 
     def _rows(self):
         due = time.monotonic()

@@ -7,9 +7,10 @@ The Pi only listens: nothing here sends anything. One file per recording, one JS
                                         came in a burst after its port was opened. History: `m` is not when it was so
   {"k": "machine", "m": ..., "w": ..., "e": "move 3: chat asked ..."}   the machine's own events (Task 12)
   {"m": ..., "w": ..., "n": "LF", "e": "stop: ..."}              an event (stops, marks, attached, detached ...)
-  {"k": "row", "m": ..., "w": ..., "p": [LF, RF, LR, RR], "a": [...], "u": [...], "c": [8 channels], "s": [6]}   the finer recording
+  {"k": "row", "m": ..., "w": ..., "p": [LF, RF, LR, RR], "a": [...], "u": [...], "c": [10 channels], "s": [6], "h": [mm, who, turns/s]}   the finer recording
                                         (Task 18, off unless config/recording.json says so): `p` each wheel's counts as the node says them (wire
-                                        sign), `a` how old each count is in ms, `u` its push in %, `c` the transmitter's first eight channels in us,
+                                        sign), `a` how old each count is in ms, `u` its push in %, `c` the transmitter's first ten channels in us (9 and 10
+                                        are its two dials), `h` "how close" as in force, who set it, and the speed a move is held to for something ahead,
                                         `s` the six distances in mm (0 nothing, -1 no answer). null where there is none
   {"k": "node", ...}                    a node that joined, or was read again, while recording
   {"k": "end", ...}                     why it ended, and a summary
@@ -151,7 +152,7 @@ class Active:
     """One running recording and its writer thread."""
 
     def __init__(self, path: Path, machine: str, states: list, commit: str, clock, limit_s: float, limit_bytes: int,
-                 on_end, free=None, auto: bool = False):
+                 on_end, free=None, auto: bool = False, sensors: dict | None = None):
         self.path, self.machine, self.clock, self.auto = path, machine, clock, auto
         self.limit_s, self.limit_bytes, self.on_end = limit_s, limit_bytes, on_end
         self.free = free or (lambda: shutil.disk_usage(path.parent).free)
@@ -174,7 +175,7 @@ class Active:
                               "line the wheels up on m, not on ms=",
                      "signs": "lines are as the node sent them (wire sign); + for the machine is wire x -1 with fwd_dir F, "
                               "x +1 with R",
-                     "nodes": [node_facts(s, self.label(s)) for s in states]})
+                     "sensors": sensors, "nodes": [node_facts(s, self.label(s)) for s in states]})
         self.f.flush()
         self.thread = threading.Thread(target=self._run, name=f"record-{machine}", daemon=True)
         self.thread.start()
@@ -258,6 +259,7 @@ class Recorder:
         self.folder, self.commit, self.clock = Path(folder), commit, clock
         self.limit_s, self.limit_bytes, self.free = limit_s, limit_bytes, free
         self.on_end = on_end or (lambda machine, text: None)
+        self.sensors: dict | None = None        # where the distance sensors sit (config/sonar.json), for the first line of each file
         self.active: dict[str, Active] = {}     # machine -> the recording its button started
         self.autos: dict[str, Active] = {}      # machine -> the one that started by itself
         self.lock = threading.Lock()
@@ -286,7 +288,7 @@ class Recorder:
                 base = f"{re.sub(r'[^A-Za-z0-9_-]', '_', machine)}_{time.strftime('%Y-%m-%d_%H-%M-%S')}{'_auto' if auto else ''}"
                 path = self.folder / f"{base}.jsonl"
                 a = Active(path, machine, states, self.commit, self.clock, self.limit_s, self.limit_bytes, self._ended,
-                           self.free, auto)
+                           self.free, auto, self.sensors)
             except OSError as e:
                 raise RecordError(f"the file could not be made: {e}") from e
             running[machine] = a

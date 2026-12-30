@@ -1,17 +1,27 @@
 {
-  "_note": "The six distance sensors (Tasks 17 and 18, hovernode_fleet/sonar.py), for the page's panel and for the obstacle stop.",
+  "_note": "The distance sensors (Tasks 17 to 20, hovernode_fleet/sonar.py), for the page's panel and for the obstacle stop.",
   "source": "/dev/serial0",
   "_source": "stand-in: made-up values, shown as such, until the board is on the Pi. /dev/serial0: the board (sensors/sonar6) on the Pi's pins 8 and 10. null: no panel.",
-  "fitted": [
-    "front left",
-    "front centre"
-  ],
-  "_fitted": "The places that have a sensor. One that is not in the list is shown as not fitted and ignored; one in the list that does not answer counts as an obstacle. A side with none is not guarded. Of: front left, front centre, front right, rear left, rear centre, rear right.",
-  "stop_rule_on": true,
-  "_stop_rule_on": "false: nothing ends a move on a reading. Only chat's word turns it on (Task 19 Part C, 30 Dec 2026: on, for the first stops on the floor, with two sensors in front). With stand-in values and real wheels it stays off whatever stands here.",
-  "stop_mm": {
-    "0.3": 300,
-    "0.5": 400
+  "sensors": {
+    "front left": {
+      "side_cm": null,
+      "angle_deg": null,
+      "height_cm": 22
+    },
+    "front centre": {
+      "side_cm": null,
+      "angle_deg": 0,
+      "height_cm": 22
+    }
   },
-  "_stop_mm": "Distances in mm by speed in turns/s, decided by chat on 29 Dec 2026: a straight move asked at up to 0.3 is ended when the side it goes to sees something nearer than 30 cm, a faster one at 40 cm, or when a sensor of that side does not answer. A distance counts when seen twice in five lines, above 0.3 four times in six. Turns are not watched."
+  "_sensors": "The places that have a sensor, and where each one sits, by Scott's tape: side_cm from the robot's centre line, left negative; angle_deg turned outward positive; height_cm above the floor. null: not measured yet. No place is required: nothing is worked out from these numbers yet, the page and the recordings show them. One that is not here is shown as not fitted and ignored; one that is here and does not answer counts as an obstacle. A side with none is not guarded. Names: front left, front centre, front right, rear left, rear centre, rear right.",
+  "overhang_cm": {
+    "front": null,
+    "rear": null
+  },
+  "_overhang_cm": "How far the robot's own foremost (rearmost) part stands out beyond the sensors there, by tape; 0: nothing does. \"How close\" is counted from the sensors, so its least is 5 cm more than this. null: not measured, then the least is 20 cm.",
+  "dial_channel": 9,
+  "_dial_channel": "The transmitter's channel of the dial that sets \"how close\" (Task 20). The FS-i6X sends its two dials on channels 9 and 10: in all recordings only these two stand at odd values (1308 to 1337 and 1133 to 1200 us). 10 stays free. null: no dial.",
+  "stop_rule_on": true,
+  "_stop_rule_on": "false: nothing slows or ends a move on a reading. On since 30 Dec 2026 (Task 19 Part C, chat's word). With stand-in values and real wheels it stays off whatever stands here. How close is not set here: it is 30 cm at every start of the program, and Scott sets it on the page or with the dial, up to 40 cm."
 }

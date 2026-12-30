@@ -21,7 +21,7 @@ from . import pipower, sonar, transmitter
 from .drive import DriveRefused
 from .fleet import Fleet
 from .layout import Layout, place
-from .moves import did_words, obstacle_words, route_end_words, so_far_words, step_words, wheel_words
+from .moves import WAY, closed_words, did_words, obstacle_words, route_end_words, so_far_words, step_words, wheel_words
 from .protocol import IFACE_WORDS, RefusedLine, fault_words, text_problem
 from .recorder import RecordError, hms, size_words
 from .words import (FROZEN_MARK, ago, clock, counters, facts, fault_mark, fmt, frozen_stops, hang_mark, label, own_stop_lines, start_mark,
@@ -680,12 +680,32 @@ class RecPanel:
 
 
 class SonarPanel:
-    """The six distances as the robot has them, front above rear, and what the obstacle stop last did. It only shows."""
+    """The six distances as the robot has them, front above rear, and what the obstacle stop last did. Two things to
+    do here: how close a move may come, and to open a way that an obstacle stop closed. Both are Scott's; chat has neither."""
 
     def __init__(self, machine: str, fleet: Fleet):
         self.machine, self.fleet, self.last = machine, fleet, None
         with ui.element("div").classes("hn-sonar w-full"):
             self.body = ui.html("", sanitize=False)
+            g = fleet.guard
+            self.open = {side: ui.button(f"Open the way {WAY[side]}", on_click=lambda side=side: self.open_way(side)).props("no-caps color=orange-9")
+                         for side in sonar.SIDES}
+            with ui.row().classes("w-full items-center gap-3 no-wrap"):
+                self.near = ui.label("").classes("w-64")
+                self.slider = ui.slider(min=g.least_mm // 10, max=sonar.MOST_NEAR_MM // 10, step=1, value=g.near_mm // 10).props("label").classes("grow")
+                self.slider.on("change", lambda e: self.set_near(e.args), throttle=0)       # when it is let go
+            self.shown = g.near_mm
+            for b in self.open.values():
+                b.set_visibility(False)
+
+    def set_near(self, cm):
+        self.fleet.guard.set_near(float(cm) * 10, sonar.BY_PAGE)
+
+    def open_way(self, side: str):
+        self.fleet.guard.open_way(side)
+        there = self.fleet.all_moves.obstacles[self.machine].get(side)
+        ui.notify(f"The way {WAY[side]} is open again" + (f", but the sensors still see something: {obstacle_words(side, there)}" if there else
+                                                         ". The sensors see nothing near there: look yourself before a move"), type="warning", multi_line=True)
 
     def html(self, now: float) -> str:
         s, v = self.fleet.sonar, self.fleet.sonar.view(now)
@@ -698,11 +718,21 @@ class SonarPanel:
         quiet = "" if v["mm"] else (f"<div><b>No reading from the sensor board{': ' + html.escape(v['error']) if v['error'] else ''}</b></div>")
         o = self.fleet.all_moves.last_obstacle[self.machine]
         there = "".join(f"<div><b>In the way: {html.escape(obstacle_words(*o))}</b></div>" for o in self.fleet.all_moves.obstacles[self.machine].items())
+        there += "".join(f"<div><b>{html.escape(closed_words(*x)[0].upper() + closed_words(*x)[1:])}.</b></div>" for x in self.fleet.all_moves.closed[self.machine].items())
         return ("<b>Distance sensors</b> " + ('<span class="fake">STAND-IN VALUES, no sensor is attached</span>' if s.standin else "") +
-                f'<div class="grid">{rows}</div>{quiet}{there}<div>{html.escape(sonar.rule_words(self.fleet.guard.stop_mm, self.fleet.guard.decided, s.fitted))}</div>'
-                f'<div class="hn-small">{html.escape(sonar.last_words(o))}</div>')
+                f'<div class="grid">{rows}</div>{quiet}{there}<div>{html.escape(sonar.rule_words(self.fleet.guard))}</div>'
+                f'<div class="hn-small">{html.escape(sonar.last_words(o))}</div>'
+                f'<div class="hn-small">Where they sit: {html.escape(sonar.where_words(self.fleet.guard.places) or "not in the settings")}.'
+                f'{"" if self.fleet.guard.overhang_known else " How far the robot stands out beyond them is not measured yet: until then nothing under 20 cm."}</div>')
 
     def update(self, now: float):
+        g, shut = self.fleet.guard, self.fleet.all_moves.closed[self.machine]
+        for side, b in self.open.items():
+            b.set_visibility(side in shut)
+        self.near.set_text(f"How close: {g.near_words()}")
+        if self.shown != g.near_mm:                  # the dial, or another page
+            self.shown = g.near_mm
+            self.slider.set_value(g.near_mm // 10)
         text = self.html(now)
         if text != self.last:
             self.last = text

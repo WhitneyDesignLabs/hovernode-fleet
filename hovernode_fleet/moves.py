@@ -25,6 +25,10 @@ The four links share one Move. The first link that finds a reason to stop ends i
 of the others sends its own `x` at its next pass, 50 ms at most. Behind that stands each node's own 1 s watchdog, and in
 front of it the transmitter: handover off, enable off or radio lost stops each wheel in its own node.
 
+Something ahead (Task 20). A straight can be held to a lower speed while it runs (`Move.cap`, set by the distance sensors' watch): the
+schedule then goes on at that speed too, and the wheels stay in step. After an obstacle stop the way that side stays closed
+(`Moves.closed`) until the machine has gone 20 cm the other way or Scott opens it on the page. "Not seen any more" does not open it.
+
 A route is a list of moves, each started by the same function with the same checks once the one before is done and written
 down. It ends at the first move that does not end "done", and never goes on by itself after a stop between two moves.
 
@@ -45,6 +49,7 @@ from .protocol import fault_text, own_stop_words
 from .words import fault_mark, own_stop_lines
 
 KINDS = ("straight", "pivot")
+WAY = {"front": "forwards", "rear": "backwards"}
 SIDES = {"front": 1, "rear": -1}     # the way a straight move goes when an obstacle on this side is in its way
 MOVES_KEPT = 10
 PASS_MAX_S = 0.8         # a link that has not come round for this long is stuck: the others stop
@@ -302,6 +307,8 @@ class Move:
     clock: float = 0.0           # s: how far the schedule has come. It stands still while it waits for a wheel
     clock_at: float = 0.0        # when that was last worked out
     rate: float = 1.0            # how fast it runs now: 1 as the clock on the wall, 0 waiting
+    cap: float = math.inf        # turns/s: something is ahead, and a straight goes no faster than this now
+    pace: float = 1.0            # `rate`, and slower still while the cap is under the schedule's speed
     spread: float = 0.0          # turns: the largest gap so far between the wheel furthest on and the one furthest behind
     last_wheel: str = ""         # which wheel was the one behind then
     far: float = 0.0             # turns: how far the machine had come when it last made way, and when that was
@@ -451,7 +458,7 @@ class Move:
             else:
                 self._advance(now)
                 # The wheel against the schedule at the moment of its count, so that counts of different age compare fairly.
-                w.behind = self.profile.at(self.clock - (0.0 if w.zero else self.rate * min(now - w.pos_at, POS_MAX_S)))[0] - w.done / w.cpr
+                w.behind = self.profile.at(self.clock - (0.0 if w.zero else self.pace * min(now - w.pos_at, POS_MAX_S)))[0] - w.done / w.cpr
             self._spread()
             self._there(now)
             v = 0.0 if w.zero else self._ask(w)
@@ -466,7 +473,9 @@ class Move:
         and at wait_m it stands. A wheel that must first build up its push is waited for, not left."""
         lag = self.metres_of(max(w.behind for w in self.wheels.values()))
         self.rate = max(0.0, min(1.0, 2 * (1 - lag / self.limits.wait_m)))
-        self.clock += max(0.0, now - self.clock_at) * self.rate
+        v = self.profile.at(self.clock)[1]
+        self.pace = self.rate * (self.cap / v if v > self.cap else 1.0)
+        self.clock += max(0.0, now - self.clock_at) * self.pace
         self.clock_at = now
 
     def _there(self, now: float):
@@ -496,11 +505,11 @@ class Move:
             return max(v, min(end, self.top))
         ws = self.wheels.values()
         lead = min(1.0, self.metres_of(max(o.behind for o in ws) - w.behind) * 2 / lim.wait_m)
-        v = self.profile.at(self.clock)[1] * (1 - (1 - self.rate) * lead)
+        v = min(self.profile.at(self.clock)[1], self.cap) * (1 - (1 - self.rate) * lead)
         v += max(-lim.trim_turns_s, min(lim.trim_turns_s, lim.trim_per_s * w.behind))
         # the braking curve, by what the machine has left or, if that is more, this wheel: trim or not
         left = max(0.0, sum((abs(o.ask) - o.done) / o.cpr for o in ws) / len(ws), (abs(w.ask) - w.done) / w.cpr)
-        v = min(v, math.sqrt(2 * lim.slow_down_turns_s2 * left), self.top)
+        v = min(v, math.sqrt(2 * lim.slow_down_turns_s2 * left), self.top, self.cap + lim.trim_room_turns_s)
         return max(v, lim.crawl_turns_s)                             # above the node's neutral, and never back
 
     def _spread(self):
@@ -556,6 +565,13 @@ def ask_words(kind: str, amount: float, speed: float) -> str:
 
 def obstacle_words(side: str, o: dict) -> str:
     return (f"{side} sensors do not see" if o["mm"] is None else f"{o['mm']:.0f} mm at the {side}") + f" (by {o['who']})"
+
+
+def closed_words(side: str, o: dict) -> str:
+    """Why a way is closed after an obstacle stop, and how it is opened."""
+    back = {"front": "back", "rear": "forward"}[side]
+    return (f"the way {WAY[side]} is closed: the robot stopped there for something ({obstacle_words(side, o)}). It opens when the robot has gone "
+            f"20 cm {back}, or with the button \"Open the way {WAY[side]}\" on the page. A turn does not open it, nor that nothing is seen any more")
 
 
 def title_words(number: int, route: tuple | None) -> str:
@@ -673,6 +689,7 @@ class Moves:
         self.route_history: dict[str, list] = {m: [] for m in geometries}
         self.route_count = 0
         self.obstacles: dict[str, dict] = {m: {} for m in geometries}        # side -> {"mm", "who", "wall"}, for as long as it is reported
+        self.closed: dict[str, dict] = {m: {} for m in geometries}           # side -> what stopped it there, until open_way
         self.last_obstacle: dict[str, dict | None] = {m: None for m in geometries}       # what the obstacle stop last did
 
     # ------------------------------------------------------------------ asking
@@ -862,7 +879,8 @@ class Moves:
                 for link in links:
                     link.dlock.release()
         slower = "" if prof.cruise > speed - 0.001 else f" (the machine at {prof.cruise:.2f}, so that a slow wheel can catch up)"
-        fleet.machine_event(machine, f"{mv.title}: {who} asked {mv.ask}: started, about {prof.seconds:.0f} s{slower}")
+        near = f"; how close: {fleet.guard.near_words()}" if kind == "straight" and fleet.guard is not None else ""
+        fleet.machine_event(machine, f"{mv.title}: {who} asked {mv.ask}: started, about {prof.seconds:.0f} s{slower}{near}")
         return {"number": mv.number, "ask": mv.ask, "seconds": prof.seconds, "machine": machine}
 
     def start_route(self, moves: list, who: str, owner: str, machine: str | None = None) -> dict:
@@ -940,11 +958,23 @@ class Moves:
 
     # ------------------------------------------------------------------ something in the way (Task 17)
     def in_the_way(self, machine: str, kind: str, amount: float) -> str | None:
-        """Why a move of this kind and direction may not start: an obstacle is still reported on that side. A pivot and the other way may."""
-        for side, o in self.obstacles[machine].items():
-            if kind == "straight" and amount * SIDES[side] > 0:
-                return f"something is in the way: {obstacle_words(side, o)}. A move the other way or a turn is taken"
+        """Why a move of this kind and direction may not start: that way is closed after an obstacle stop, or an obstacle is reported
+        there now. A pivot and the other way may."""
+        for side, sign in SIDES.items():
+            if kind == "straight" and amount * sign > 0:
+                if side in self.closed[machine]:
+                    return closed_words(side, self.closed[machine][side])
+                if side in self.obstacles[machine]:
+                    return f"something is in the way: {obstacle_words(side, self.obstacles[machine][side])}. A move the other way or a turn is taken"
         return None
+
+    def open_way(self, side: str, why: str, machine: str | None = None):
+        """The way that an obstacle stop closed is open again: 20 cm driven the other way, or Scott's button on the page. What the sensors
+        see there now still counts (obstacles)."""
+        machine = machine or self.only_machine()
+        if side in self.closed[machine]:
+            self.closed[machine] = {k: v for k, v in self.closed[machine].items() if k != side}
+            self.fleet.machine_event(machine, f"the way {WAY[side]} is open again: {why}")
 
     def obstacle_report(self, side: str, mm: float | None, who: str, machine: str | None = None):
         """An obstacle is there (mm: how far; None: the sensors on that side do not see, which counts as one). Until obstacle_clear no
@@ -966,7 +996,7 @@ class Moves:
 
     def obstacle_stop(self, side: str, mm: float | None, who: str, machine: str | None = None) -> str | None:
         """The stop a distance sensor asks for: ends whatever move or route the Pi runs, for all four wheels at once, as STOP does, and
-        keeps the way to that side closed until obstacle_clear. With no move running nothing is sent: the radio may be driving. Returns
+        closes the way to that side until open_way. With no move running nothing is sent: the radio may be driving. Returns
         what it ended, or None."""
         machine = machine or self.only_machine()
         self.obstacle_report(side, mm, who, machine)
@@ -990,6 +1020,7 @@ class Moves:
                         pass
         what = mv.title + ": " + mv.ask if mv is not None else f"route {rt.number}, between two moves"
         self.last_obstacle[machine] = {"side": side, "mm": mm, "who": who, "wall": time.time(), "ended": what, "number": mv and mv.number}
+        self.closed[machine] = {**self.closed[machine], side: self.last_obstacle[machine]}
         self.fleet.machine_event(machine, f"{why}: ended {what}" + (f": x to {', '.join(sorted(sent))}" if sent else ""))
         return what
 
@@ -1154,6 +1185,7 @@ class Moves:
                                                   "left": max(0.0, rt.seconds - (now - rt.started))},
                 "routes": self.route_history[machine][::-1], "machine": machine, "chat_may": self.chat_may[machine], "refusal": self.refusal(machine, now),
                 "obstacles": [obstacle_words(s, o) for s, o in self.obstacles[machine].items()], "last_obstacle": self.last_obstacle[machine],
+                "closed": [closed_words(s, o) for s, o in self.closed[machine].items()],
                 "limits": self.limits, "history": self.history[machine][::-1],
                 "running": None if mv is None else
                 {**mv.result(), "owner": mv.owner, "left": max(0.0, mv.limits.seconds - (now - mv.started)),

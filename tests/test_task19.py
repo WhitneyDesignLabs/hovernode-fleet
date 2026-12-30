@@ -9,7 +9,6 @@ from hovernode_fleet.moves import SIDES
 from test_task14_bench import bench, fm  # noqa: F401  (the fixture)
 from test_task17 import Seen
 
-BOTH = ((0.3, 300.0), (0.5, 400.0))
 
 
 def said(rows, fitted=(0, 1, 2, 3, 4, 5)):
@@ -41,13 +40,15 @@ def test_a_place_with_no_sensor_is_no_obstacle_and_a_side_with_none_is_said_to_b
     assert out[-1] == (True, 880) and s.guarded("rear") == ()
     v = s.view(0.105)
     assert [sonar.place_words(i, v) for i in range(6)] == ["90 cm", "88 cm"] + ["not fitted"] * 4
-    for rule in ((), BOTH):
-        assert "straight moves backwards are NOT guarded" in sonar.rule_words(rule, BOTH, (0, 1)) and "NOT guarded" not in sonar.rule_words(rule, BOTH)
+    for on in (False, True):
+        for fitted, bare in (((0, 1), True), (tuple(range(6)), False)):
+            words = sonar.rule_words(sonar.Guard(sonar.Sonar(fitted=fitted), None, "skid4", on))
+            assert ("straight moves backwards are NOT guarded" in words) is bare
 
 
 @pytest.fixture
 def two(monkeypatch, tmp_path):
-    seen = Seen(monkeypatch, tmp_path, rule=BOTH)
+    seen = Seen(monkeypatch, tmp_path, rule=True)
     seen.sonar.fitted = (0, 1)
     seen.board.mm = [1840, 0, -1, -1, -1, -1]
     seen.run(1)
@@ -64,7 +65,7 @@ def test_with_two_in_front_it_stops_forwards_and_goes_back_unguarded(two):
     d = two.ended()
     assert d["why"].startswith("OBSTACLE STOP") and "front" in d["why"]
     two.run(2)
-    with pytest.raises(Exception, match="in the way"):
+    with pytest.raises(Exception, match="the way forwards is closed"):
         r.go("straight", 0.5, 0.3)
     r.go("straight", -0.5, 0.3)
     two.run(6)
@@ -139,7 +140,8 @@ def boxed(bench):  # noqa: F811
     """The floor program with two sensors in front and a box that comes nearer as the robot goes."""
     r, run = bench, bench.run
     r.sonar, r.board, r.box = sonar.Sonar(clock=lambda: r.clk.t, fitted=(0, 1)), sonar.StandInBoard(), 1500
-    r.guard = sonar.Guard(r.sonar, r.moves, "skid4", BOTH)
+    r.guard = sonar.Guard(r.sonar, r.moves, "skid4", True)
+    r.fleet.sonar, r.fleet.guard = r.sonar, r.guard
     r.board.mm = [2500, 2500, -1, -1, -1, -1]
     size = r.moves.geometries["skid4"].circumference_m
 
@@ -160,28 +162,30 @@ def boxed(bench):  # noqa: F811
     return r
 
 
-@pytest.mark.parametrize("name,limit", [("box-0.2", 300), ("box-0.3", 300), ("box-0.5", 400)])
+@pytest.mark.parametrize("name,limit", [("box-0.2", 370), ("box-0.3", 370), ("box-0.5", 375)])          # the set 30 cm, and what it needs at worst at 0.2
 def test_the_box_ends_it_then_no_further_then_on_and_home(boxed, name, limit):
     r = boxed
     assert fm.go(r.bench, name) == 0, r.bench.end
     d = r.moves.history["skid4"][-1]
     left = 1500 - d["mean_m"] * 1000
-    assert d["why"].startswith("OBSTACLE STOP") and limit - 130 < left < limit
+    assert d["why"].startswith("OBSTACLE STOP") and 300 < left < limit + 5
     r.run(3)
     assert fm.go(r.bench, "refused") == 0, r.bench.end
     assert len(r.moves.history["skid4"]) == 1
     r.box = None
     r.run(2)
-    assert fm.go(r.bench, "half") == 0, r.bench.end
+    assert fm.go(r.bench, "half") == 1 and "is closed" in r.bench.end                 # nothing seen any more does not open it
     r.run(3)
     assert fm.go(r.bench, "half-back") == 0, r.bench.end
+    r.run(3)
+    assert fm.go(r.bench, "half") == 0, r.bench.end
     r.run(3)
     assert fm.go(r.bench, "home") == 0, r.bench.end
     assert abs(sum(m["mean_m"] for m in r.moves.history["skid4"])) < 0.03
 
 
 def test_when_the_rule_fails_the_script_stops_it_and_says_so(boxed):
-    boxed.guard.stop_mm = ()
+    boxed.guard.on = False
     assert fm.go(boxed.bench, "box-0.3") == 1 and "THE STOP RULE DID NOT END IT" in boxed.bench.end
     assert boxed.moves.history["skid4"][-1]["mean_m"] < 1.45
 

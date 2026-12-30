@@ -38,13 +38,9 @@ def test_an_open_room_and_a_single_odd_reading_are_not_too_close(values):
     assert not any(s.close) and sonar.TOO_CLOSE_MM not in out
 
 
-def test_the_words_say_what_is_not_watched_and_what_waits():
-    both = ((0.3, 300.0), (0.5, 400.0))
-    assert "OFF" in sonar.rule_words((), both) and "30 cm up to 0.3" in sonar.rule_words((), both) and "40 cm up to 0.5" in sonar.rule_words((), both)
-    assert "turns will NOT be watched" in sonar.rule_words((), both)
-    assert "Turns are NOT watched" in sonar.rule_words(both, both)
-    g = sonar.Guard(sonar.Sonar(), None, "skid4", both)
-    assert [g.distance(v) for v in (0.2, 0.3, 0.31, 0.5)] == [300, 300, 400, 400]
+def test_the_words_say_what_is_not_watched():
+    off, on = (sonar.rule_words(sonar.Guard(sonar.Sonar(), None, "skid4", v)) for v in (False, True))
+    assert "OFF" in off and "ON. How close: 30 cm, as at every start" in on and "Turns are NOT watched" in on and "radio is NOT held back" in on
 
 
 # ================================================================================================= the finer recording
@@ -98,7 +94,7 @@ def test_ten_rows_a_second_while_the_sticks_drive(monkeypatch, tmp_path):
         gaps = [b - a for a, b in zip(asked[p], asked[p][1:])]
         assert 9 <= len(gaps) / sum(gaps) <= 10.05 and min(gaps) >= 0.045, p
     for d in rows[5:]:
-        assert max(d["a"]) <= 160 and len(d["c"]) == 8 and d["s"] is None and None not in d["p"] + d["u"]
+        assert max(d["a"]) <= 160 and len(d["c"]) == 10 and d["h"] is None and d["s"] is None and None not in d["p"] + d["u"]
     assert all(st.unknown == 0 or st.echoes == 0 for st in r.fleet.nodes.values())
     r.run(2)
     assert all(asked[p][-1] < r.clk.t - 1.9 for p in POS)            # the recording is over: nothing is asked any more

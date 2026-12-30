@@ -38,8 +38,7 @@ def main():
                   move_limits=load_limits(ROOT / "config" / "moves.json"),
                   geometries={"skid4": load_geometry(ROOT / "machines" / "skid4.json")}, drive_on=False)
     fleet.sonar = sonar.Sonar(standin=True)
-    fleet.guard = sonar.Guard(fleet.sonar, fleet.all_moves, "skid4", ((0.3, 300.0), (0.5, 400.0)) if "rule" in sys.argv else (),
-                              ((0.3, 300.0), (0.5, 400.0)))
+    fleet.guard = sonar.Guard(fleet.sonar, fleet.all_moves, "skid4", "rule" in sys.argv, sonar.load_config(ROOT / "config" / "sonar.json").places, (3, 3), 9)
     reader = sonar.Reader(fleet.sonar, sonar.STANDIN)
     reader.start()
     fleet.start()
@@ -48,11 +47,14 @@ def main():
 
     @app.get("/act")
     def act(auto: int | None = None, enable: int | None = None, on: int | None = None, stuck: str = "", heal: str = "",
-            hang: str = "", slow: str = "", fault: str = "", brownout: str = "", front: int | None = None, rear: int | None = None):
+            hang: str = "", slow: str = "", fault: str = "", brownout: str = "", front: int | None = None, rear: int | None = None, dial: int | None = None):
         for s in sds.values():
             for name, v in (("tx_auto", auto), ("tx_enable", enable), ("tx_on", on)):
                 if v is not None:
                     setattr(s, name, bool(v))
+        if dial is not None:
+            for s in sds.values():
+                s.tx_dials = (dial, 1133)
         for i, v in ((1, front), (4, rear)):
             if v is not None:
                 reader.board.mm[i] = v

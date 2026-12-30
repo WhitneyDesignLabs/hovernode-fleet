@@ -22,8 +22,8 @@ spec = importlib.util.spec_from_file_location("braking", ROOT / "bench" / "braki
 braking = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(braking)
 
-RULE = ((0.3, 300.0), (0.5, 500.0))
-NO = {"source": None, "stop_mm": None, "stop_rule_on": False, "fitted": ["front left"]}
+AT = {"side_cm": None, "angle_deg": 0, "height_cm": 22}
+NO = {"source": None, "stop_rule_on": False, "sensors": {"front left": AT}, "overhang_cm": {"front": None, "rear": None}, "dial_channel": None}
 
 
 # ============================================================================================================ three seconds
@@ -103,8 +103,10 @@ def test_readings_grow_old_and_a_silent_sensor_is_not_a_clear_way():
 
 # ================================================================================================================ its settings
 @pytest.mark.parametrize("d", [{"source": "stand-in"}, NO | {"source": "/dev/ttyACM0"}, NO | {"source": "COM11"}, NO | {"source": 1},
-                               NO | {"stop_mm": 300}, NO | {"stop_mm": {}}, NO | {"stop_mm": {"0.3": 10}}, NO | {"stop_mm": {"0.3": 500, "0.5": 300}},
-                               NO | {"x": 1}, NO | {"stop_rule_on": True}, NO | {"fitted": []}, NO | {"fitted": ["left"]}, NO | {"fitted": "front left"}, NO | {"fitted": ["rear left"] * 2}, NO | {"stop_rule_on": 1, "stop_mm": {"0.3": 300}}, []])
+                               NO | {"stop_mm": {"0.3": 300}}, NO | {"x": 1}, NO | {"stop_rule_on": 1}, NO | {"sensors": {}}, NO | {"sensors": {"left": AT}},
+                               NO | {"sensors": ["front left"]}, NO | {"sensors": {"front left": {"side_cm": 3}}}, NO | {"sensors": {"front left": AT | {"side_cm": "3"}}},
+                               NO | {"sensors": {"front left": AT | {"angle_deg": 120}}}, NO | {"overhang_cm": 3}, NO | {"overhang_cm": {"front": -1, "rear": None}},
+                               NO | {"dial_channel": 15}, NO | {"dial_channel": True}, []])
 def test_a_wrong_file_means_no_sensors(tmp_path, d):
     (tmp_path / "s.json").write_text(json.dumps(d))
     with pytest.raises(sonar.SonarConfigError):
@@ -112,12 +114,12 @@ def test_a_wrong_file_means_no_sensors(tmp_path, d):
 
 
 def test_the_repo_s_rule_and_never_on_with_stand_in_values_and_real_wheels(monkeypatch, tmp_path):
-    assert sonar.load_config(ROOT / "config" / "sonar.json") == sonar.Config("/dev/serial0", ((0.3, 300.0), (0.5, 400.0)), True, (0, 1))       # on for Task 19 Part C
+    assert sonar.load_config(ROOT / "config" / "sonar.json") .on and sonar.load_config(ROOT / "config" / "sonar.json").source == "/dev/serial0"       # on since Task 19 Part C
     r = Robot(monkeypatch, tmp_path, iface=10)
-    (tmp_path / "s.json").write_text(json.dumps({"source": "stand-in", "fitted": list(sonar.NAMES), "stop_rule_on": True, "stop_mm": {"0.5": 500, "0.3": 300}}))
+    (tmp_path / "s.json").write_text(json.dumps(NO | {"source": "stand-in", "sensors": {n: AT for n in sonar.NAMES}, "stop_rule_on": True}))
     monkeypatch.setattr(sonar.Reader, "start", lambda self: None)
-    for real, rule in ((True, ()), (False, RULE)):
-        assert attach_sonar(r.fleet, tmp_path / "s.json", real) is not None and r.fleet.guard.stop_mm == rule
+    for real, rule in ((True, False), (False, True)):
+        assert attach_sonar(r.fleet, tmp_path / "s.json", real) is not None and r.fleet.guard.on is rule
     (tmp_path / "s.json").write_text("{")
     r.fleet.sonar = None
     assert attach_sonar(r.fleet, tmp_path / "s.json", True) is None and r.fleet.sonar is None
@@ -127,7 +129,7 @@ def test_the_repo_s_rule_and_never_on_with_stand_in_values_and_real_wheels(monke
 class Seen:
     """The robot with a stand-in sensor board, looked at as the program does: with every line and ten times a second."""
 
-    def __init__(self, monkeypatch, tmp_path, rule=RULE, **kw):
+    def __init__(self, monkeypatch, tmp_path, rule=True, **kw):
         self.r = r = Robot(monkeypatch, tmp_path, iface=10, **kw)
         r.tx(range_us=1500)
         self.board, self.sonar = sonar.StandInBoard(), sonar.Sonar(standin=True, clock=lambda: r.clk.t)
@@ -188,19 +190,20 @@ def test_while_it_is_reported_the_way_there_is_closed_and_the_others_are_open(se
     seen.board.mm[1] = 250
     assert "OBSTACLE" in seen.ended()["why"]
     seen.run(6)
-    r_refused = pytest.raises(Exception, match="something is in the way: 2.. mm at the front .*other way or a turn is taken")
+    r_refused = pytest.raises(Exception, match="the way forwards is closed: .*2.. mm at the front .*20 cm back, or with the button")
     with r_refused:
         r.go("straight", 0.1, 0.2)
     assert not r.moves.running
     r.go("pivot", 20, 0.5)
     assert seen.ended()["why"] == "done"
     seen.run(6)
-    r.go("straight", -0.1, 0.2)
+    r.go("straight", -0.25, 0.2)
     assert seen.ended()["why"] == "done"
     seen.run(6)
-    seen.board.mm[1] = 330                                       # nearer than 300 + 50: still reported
+    assert r.said("the way forwards is open again: the robot has gone 20 cm the other way")
+    seen.board.mm[1] = 380                                       # nearer than what it needs, 366, and 50: still reported
     seen.run(1)
-    with pytest.raises(Exception, match="in the way"):
+    with pytest.raises(Exception, match="something is in the way: .*other way or a turn is taken"):
         r.go("straight", 0.1, 0.2)
     seen.board.mm[1] = 900
     seen.run(1)
@@ -240,7 +243,7 @@ def test_a_route_whose_next_move_goes_there_ends_before_it(seen):
 
 def test_the_call_ends_any_move_and_sends_nothing_when_the_radio_drives(seen):
     r = seen.r
-    seen.guard.stop_mm = ()
+    seen.guard.on = False
     r.go("pivot", 90, 0.5)
     seen.run(1)
     assert "pivot" in r.moves.obstacle_stop("front", 120, "a test")
@@ -255,7 +258,7 @@ def test_the_call_ends_any_move_and_sends_nothing_when_the_radio_drives(seen):
 
 
 def test_with_the_rule_off_nothing_ends_a_move(monkeypatch, tmp_path):
-    s = Seen(monkeypatch, tmp_path, rule=())
+    s = Seen(monkeypatch, tmp_path, rule=False)
     s.board.mm = [100] * 6
     s.r.go("straight", 0.5, 0.3)
     assert s.ended()["why"] == "done" and not s.r.moves.obstacles["skid4"]
@@ -284,7 +287,7 @@ def test_what_the_web_says(seen):
     text = api.distances(r.fleet)["text"]
     assert "Last obstacle stop" in text and "mm on after it" in text
     assert "IN THE WAY: " in api.move_status(r.fleet)["text"]
-    seen.guard.stop_mm = ()
+    seen.guard.on = False
     assert "OFF" in api.distances(r.fleet)["text"]
 
 

@@ -7,7 +7,7 @@ Millimetres; 0: the sensor heard nothing; -1: the sensor does not answer. It is 
 nothing is ever sent to the board.
 
 THE STOP RULE IS OFF unless config/sonar.json says "stop_rule_on": true: the readings are shown and end nothing. With stand-in values and
-real wheels it cannot be turned on at all (__main__.py).
+real wheels it cannot be turned on at all (__main__.py). How close, the slowing down and the way that stays closed: see Guard and moves.py.
 
 TOO CLOSE LOOKS LIKE NOTHING (measured 29 Dec 2026, Task 18): a book moved up to the sensor was read rightly down to about 2 cm and then as
 "nothing there", the same as an open room. So a sensor that saw something near and then nothing is taken as "too close", an obstacle,
@@ -18,7 +18,9 @@ in view a sensor jumps between them, and the nearer one may show in only one lin
 must show four times in the last six: a noisy sensor's strays, never under 36 cm, would else end it at 40 cm for nothing. "No answer" and
 "too close" count at once at any speed.
 
-A PLACE WITH NO SENSOR is left out of the list `fitted` in config/sonar.json: its "no answer" is no obstacle, and a side with no sensor at
+THE COUNT GOES BY THE SPEED OF NOW (Task 20): a straight asked at 0.5 that has been slowed to 0.3 or less counts as a slow one.
+
+A PLACE WITH NO SENSOR is left out of `sensors` in config/sonar.json: its "no answer" is no obstacle, and a side with no sensor at
 all is not guarded, which the page says.
 """
 from __future__ import annotations
@@ -31,7 +33,8 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 
-from .moves import SIDES, obstacle_words
+from .moves import SIDES, WAY, obstacle_words
+from .protocol import RX_BAD
 
 log = logging.getLogger("hovernode_fleet")
 
@@ -47,9 +50,21 @@ TOO_CLOSE_MM = 20         # what a sensor that is too close to something counts 
 SAME_MM = 100             # which reading counts: readings within this much of each other are one thing, and it must be seen ...
 SLOW, FAST = (2, 5), (4, 6)      # ... this many times in this many lines: for a straight asked at up to SLOW_SPEED turns/s, and above that
 SLOW_SPEED = 0.3
-LET_GO_M = 0.20           # driven this far the other way, by the wheels' counts, a thing that was too close is behind us
+# Stopping (measured 29 and 30 Dec 2026, Tasks 17 and 19). The delay at worst, from something being there to the last wheel having its stop: 0.47 s when
+# two lines must show it, two lines more when four must. Then it runs on: (going m/s, mm), the most seen in any run.
+DELAY_S = {SLOW: 0.47, FAST: 0.68}
+RUN_ON = ((0.11, 14), (0.15, 28), (0.22, 52))
+CREEP = 0.2               # turns/s: it is never slowed below this; where that is still too fast it stops
+FOLLOW_S = 0.9            # it starts to slow down this much earlier than it must: readings and wheels lag, and it should reach the end at CREEP
+START_MM, CLOSEST_MM, MOST_NEAR_MM = 300, 50, 400      # "how close": at every start; the least, more by what stands out beyond the sensors; the most
+UNKNOWN_MM = 200          # the least while nobody has measured what stands out: the robot has stood this near a box (Task 19)
+BY_PAGE, BY_DIAL = "on the page", "by the dial"
+DIAL_MOVED_US, DIAL_STEP_US, DIAL_SAME_US, DIAL_GAP_S = 40, 10, 100, 3.0      # it rests within 1 us
+SAID_AFTER_S = 1.0        # a new setting goes into the record when it has stood for this long
+LET_GO_M = 0.20           # driven this far the other way, by the wheels' counts, a thing that was too close is let go, and a closed way opens
+STEP_M = 0.01             # the way is added up in steps of this much
 JUMP_M = 0.10             # counts that move more than this between two looks were not driven (a node started again)
-CLEAR_MM = 50             # an obstacle is gone when it is this much further away than what it was stopped for
+CLEAR_MM = 50             # an obstacle is gone when it is this much further away than what it was reported for
 WHO = "the distance sensors"
 STANDIN = "stand-in"
 PORTS = ("/dev/serial0", "/dev/ttyS0", "/dev/ttyAMA0")      # the Pi's own serial pins. Never a USB port: those are the wheels' nodes
@@ -63,9 +78,21 @@ class SonarConfigError(ValueError):
 @dataclass(frozen=True)
 class Config:
     source: str | None = None                 # STANDIN, one of PORTS, or None: no panel
-    stop_mm: tuple = ()                       # ((speed in turns/s, mm), ...) by rising speed: what was decided
-    on: bool = False                          # whether it is used
-    fitted: tuple = tuple(range(6))           # the places that have a sensor, as numbers into NAMES
+    on: bool = False                          # whether the stop rule is used
+    places: tuple = ()                        # ((number into NAMES, {side_cm, angle_deg, height_cm}), ...): the places that have a sensor
+    overhang: tuple = (None, None)            # cm: how far the robot itself stands out beyond the sensors, front and rear; None: not known
+    dial: int | None = None                   # the transmitter's channel of the dial for "how close"
+
+    @property
+    def fitted(self) -> tuple:
+        return tuple(i for i, _ in self.places)
+
+
+PLACE = {"side_cm": (-60, 60), "angle_deg": (-90, 90), "height_cm": (0, 100)}
+
+
+def _number(v, lo, hi) -> bool:
+    return v is None or not isinstance(v, bool) and isinstance(v, (int, float)) and lo <= v <= hi
 
 
 def load_config(path: str | Path) -> Config:
@@ -74,26 +101,33 @@ def load_config(path: str | Path) -> Config:
         d = json.loads(Path(path).read_text(encoding="utf-8"))
     except (OSError, ValueError) as e:
         raise SonarConfigError(f"{path}: {e}") from e
-    if not isinstance(d, dict) or {k for k in d if not k.startswith("_")} != {"source", "fitted", "stop_mm", "stop_rule_on"}:
-        raise SonarConfigError(f"{path}: it must have source, fitted, stop_mm and stop_rule_on, and nothing else")
-    src, rule, on, fitted = d["source"], d["stop_mm"], d["stop_rule_on"], d["fitted"]
-    if not isinstance(fitted, list) or not fitted or not all(f in NAMES for f in fitted) or len(set(fitted)) != len(fitted):
-        raise SonarConfigError(f"{path}: fitted must be a list of the places that have a sensor, of: {', '.join(NAMES)}")
-    fitted = tuple(sorted(NAMES.index(f) for f in fitted))
-    if not isinstance(on, bool) or on and rule is None:
-        raise SonarConfigError(f"{path}: stop_rule_on must be true or false, and true only with distances in stop_mm")
+    if not isinstance(d, dict) or {k for k in d if not k.startswith("_")} != {"source", "sensors", "overhang_cm", "dial_channel", "stop_rule_on"}:
+        raise SonarConfigError(f"{path}: it must have source, sensors, overhang_cm, dial_channel and stop_rule_on, and nothing else")
+    src, on, sensors, over, dial = d["source"], d["stop_rule_on"], d["sensors"], d["overhang_cm"], d["dial_channel"]
+    if not isinstance(sensors, dict) or not sensors or not all(
+            n in NAMES and isinstance(p, dict) and set(p) == set(PLACE) and all(_number(p[k], *PLACE[k]) for k in PLACE) for n, p in sensors.items()):
+        raise SonarConfigError(f"{path}: sensors must name the places that have a sensor ({', '.join(NAMES)}), each with "
+                               f"{', '.join(PLACE)}, a number or null (not measured yet)")
+    if not isinstance(over, dict) or set(over) != set(SIDES) or not all(_number(v, 0, 30) for v in over.values()):
+        raise SonarConfigError(f"{path}: overhang_cm must have front and rear, each 0 to 30 or null (not measured yet)")
+    if dial is not None and (isinstance(dial, bool) or not isinstance(dial, int) or not 1 <= dial <= 14):
+        raise SonarConfigError(f"{path}: dial_channel must be 1 to 14, or null: no dial")
+    if not isinstance(on, bool):
+        raise SonarConfigError(f"{path}: stop_rule_on must be true or false")
     if src is not None and src != STANDIN and src not in PORTS:
         raise SonarConfigError(f"{path}: source must be null, \"{STANDIN}\" or one of {', '.join(PORTS)}")
-    if rule is None:
-        return Config(src, fitted=fitted)
-    try:
-        rows = tuple(sorted((float(v), float(mm)) for v, mm in rule.items()))
-        good = bool(rows) and all(0 < v <= 1 and 50 <= mm <= 2000 for v, mm in rows) and all(a[1] <= b[1] for a, b in zip(rows, rows[1:]))
-    except (AttributeError, TypeError, ValueError):
-        good = False
-    if not good:
-        raise SonarConfigError(f"{path}: stop_mm must be null, or distances of 50 to 2000 mm by speed in turns/s, not shorter for a higher speed")
-    return Config(src, rows, on, fitted)
+    return Config(src, on, tuple(sorted(((NAMES.index(n), p) for n, p in sensors.items()), key=lambda x: x[0])), (over["front"], over["rear"]), dial)
+
+
+def where_words(places: tuple) -> str:
+    """Where each sensor sits, as the settings have it."""
+    def one(i, p):
+        side, angle, up = p["side_cm"], p["angle_deg"], p["height_cm"]
+        return f"{NAMES[i]}: " + ", ".join((
+            "sideways not measured" if side is None else "on the centre line" if side == 0 else f"{abs(side):g} cm {'left' if side < 0 else 'right'} of the centre line",
+            "angle not measured" if angle is None else "straight" if angle == 0 else f"turned {abs(angle):g}° {'out' if angle > 0 else 'in'}",
+            "height not measured" if up is None else f"{up:g} cm up"))
+    return "; ".join(one(i, p) for i, p in places)
 
 
 def checksum(text: str) -> str:
@@ -210,67 +244,163 @@ class Sonar:
                 "lines": self.lines, "bad": self.bad, "missed": self.missed, "starts": self.starts, "error": self.error}
 
 
+def need_mm(m_s: float, seen_enough: tuple = SLOW) -> float:
+    """What the robot still goes, at worst, after something comes to this distance: the delay until every wheel has its stop, and the way it
+    runs on after it."""
+    rows = RUN_ON
+    m_s = max(m_s, rows[0][0])
+    (v0, a), (v1, b) = next(((x, y) for x, y in zip(rows, rows[1:]) if m_s <= y[0]), rows[-2:])
+    return m_s * DELAY_S[seen_enough] * 1000 + a + (b - a) * (m_s - v0) / (v1 - v0)
+
+
 class Guard:
-    """Turns readings into the obstacle stop: a straight move is ended when the side it goes to sees something nearer than the distance for
-    its speed, or cannot be trusted. Looked at with every line and ten times a second. With no distances set it does nothing."""
+    """Turns readings into two things for a straight move of the Pi: the speed it may have now, and the obstacle stop. Looked at with every
+    line and ten times a second.
 
-    def __init__(self, sonar: Sonar, moves, machine: str, stop_mm: tuple, decided: tuple = ()):
-        self.sonar, self.moves, self.machine, self.stop_mm, self.decided = sonar, moves, machine, stop_mm, decided
-        self.way: dict[str, tuple] = {}                # chip -> its last travel in m, + forward
+    HOW CLOSE (`near_mm`) is Scott's to set, on the page or with a dial of the transmitter; whichever was moved last counts, and every start
+    of the program begins at 30 cm. It is where the robot stands at the latest, counted from the sensors. The speed allowed is the highest
+    from which it can still stop there; it never goes slower than CREEP for this. Where even that cannot stop in time, the move is ended,
+    and so it is when that side cannot be trusted. With the rule off it does nothing."""
+
+    def __init__(self, sonar: Sonar, moves, machine: str, on: bool, places: tuple = (), overhang: tuple = (None, None), dial: int | None = None):
+        self.sonar, self.moves, self.machine, self.on, self.places, self.dial = sonar, moves, machine, on, places, dial
+        known = [o for side, o in zip(SIDES, overhang) if sonar.guarded(side)]
+        self.overhang_known = None not in known
+        self.least_mm = max([CLOSEST_MM, *(math.ceil(o) * 10 + CLOSEST_MM for o in known)]) if self.overhang_known else UNKNOWN_MM
+        self.near_mm, self.who, self.wall = max(START_MM, self.least_mm), "", 0.0      # who set it; "": nobody yet
+        self.unsaid: float | None = None               # when it was last changed, until that is in the record
+        self.dial_at, self.dial_us, self.dial_next = None, None, None      # its last line, where it rested or was last followed, and one line further
+        self.steps: dict[str, float] = {}              # chip -> its last travel in m, + forward
+        self.sides = {"left": 0.0, "right": 0.0}       # what each side went since that was last added up
         self.went = {side: 0.0 for side in SIDES}      # how far the machine has gone the other way since that side was too close
-        self.held: dict[str, float | None] = {}        # side -> the distance it must be further than, to be clear again
-        self.lock = threading.Lock()
-        if stop_mm:
-            sonar.on_reading = self.look
+        self.back = {side: 0.0 for side in SIDES}      # the same since an obstacle stop closed that way
+        self.held: dict[str, tuple] = {}               # side -> (the distance it must be further than, to be clear again; for which setting)
+        self.looked: float | None = None
+        self.lock = threading.RLock()
+        sonar.on_reading = self.look
 
-    def distance(self, speed: float) -> float:
-        """For the next speed in the list at or above this one; above the last one it grows with the speed."""
-        for v, mm in self.stop_mm:
-            if speed <= v + 1e-9:
-                return mm
-        v, mm = self.stop_mm[-1]
-        return mm * speed / v
+    # ------------------------------------------------------------------ how close
+    def set_near(self, mm: float, who: str):
+        """Only the page and the dial call this: chat has no way to it."""
+        mm = int(round(min(MOST_NEAR_MM, max(self.least_mm, mm)) / 10) * 10)
+        with self.lock:
+            if (mm, who) != (self.near_mm, self.who):
+                self.near_mm, self.who, self.wall, self.unsaid = mm, who, time.time(), self.sonar.clock()
 
-    def _let_go(self):
-        """A thing that came too close to be seen is let go once the robot has driven LET_GO_M away from it. Whoever drives."""
+    def near_words(self) -> str:
+        return f"{self.near_mm / 10:.0f} cm, " + (f"set {self.who} at {time.strftime('%H:%M:%S', time.localtime(self.wall))}" if self.who else
+                                                 "as at every start of the program")
+
+    def _dial(self, now: float):
+        """The dial counts once it is moved: by DIAL_MOVED_US from where it rested, on two lines one after another. Then it is followed until
+        the page sets something. Where it stands when the radio is first heard, or heard again, changes nothing."""
+        if self.dial is None:
+            return
+        heard = [st for st in list(self.moves.fleet.nodes.values()) if st.machine == self.machine and st.ch and st.c_fresh(now) and st.c_rx not in RX_BAD]
+        st = max(heard, key=lambda st: st.c_at, default=None)
+        if st is None or st.c_at == self.dial_at or len(st.ch) < self.dial or not 900 <= st.ch[self.dial - 1] <= 2100:
+            return
+        us, gap, self.dial_at = st.ch[self.dial - 1], math.inf if self.dial_at is None else st.c_at - self.dial_at, st.c_at
+        if gap > DIAL_GAP_S:
+            self.dial_us, self.dial_next = us, None
+        elif abs(us - self.dial_us) < (DIAL_STEP_US if self.who == BY_DIAL else DIAL_MOVED_US):
+            self.dial_next = None
+        elif self.dial_next is None or abs(us - self.dial_next) > DIAL_SAME_US:
+            self.dial_next = us
+        else:
+            self.dial_us, self.dial_next = us, None
+            self.set_near(self.least_mm + (us - 1000) / 1000 * (MOST_NEAR_MM - self.least_mm), BY_DIAL)
+
+    # ------------------------------------------------------------------ how far it has gone the other way
+    def _gone(self):
+        """What the machine went straight since the last look, whoever drives: a thing that came too close to be seen is let go, and a way
+        that a stop closed is opened, once it has driven LET_GO_M away. A turn goes nowhere: its two sides go against each other."""
         fleet, geo = self.moves.fleet, self.moves.geometries[self.machine]
-        steps = []
-        for st in [st for st in list(fleet.nodes.values()) if st.machine == self.machine and st.position]:
+        step = {"left": [], "right": []}
+        for st in [st for st in list(fleet.nodes.values()) if st.machine == self.machine and st.position in geo.wheels]:
             got, f = fleet.wheel_now.get(st.chip), st.machine_factor()
             if got is None or not f or not st.cpr:
                 return
             at = got[0] * f / st.cpr * geo.circumference_m
-            step, self.way[st.chip] = at - self.way.get(st.chip, at), at
-            steps.append(step if abs(step) < JUMP_M else 0.0)
-        moved = sum(steps) / len(steps) if steps else 0.0
+            d, self.steps[st.chip] = at - self.steps.get(st.chip, at), at
+            step["left" if st.position in geo.left else "right"].append(d if abs(d) < JUMP_M else 0.0)
+        for side, ds in step.items():
+            self.sides[side] += sum(ds) / len(ds) if ds else 0.0
+        a, b = self.sides.values()
+        if max(abs(a), abs(b)) < STEP_M:
+            return
+        moved, self.sides = (a + b) / 2 if a * b > 0 else 0.0, {"left": 0.0, "right": 0.0}
         for side, sign in SIDES.items():
             close = [i for i in self.sonar.guarded(side) if self.sonar.close[i]]
             self.went[side] = max(0.0, self.went[side] - moved * sign) if close else 0.0
-            if close and self.went[side] >= LET_GO_M:
+            if close and self.went[side] >= LET_GO_M - STEP_M:
                 for i in close:
                     self.sonar.let_go(i)
+            shut = side in self.moves.closed[self.machine]
+            self.back[side] = max(0.0, self.back[side] - moved * sign) if shut else 0.0
+            if shut and self.back[side] >= LET_GO_M - STEP_M:
+                self.moves.open_way(side, f"the robot has gone {LET_GO_M * 100:.0f} cm the other way", self.machine)
+
+    def open_way(self, side: str):
+        """Scott's button on the page. What the sensors see there now is looked at afresh, by the setting of now."""
+        with self.lock:
+            self.moves.open_way(side, "Scott opened it on the page", self.machine)
+            if side in self.held:
+                self.held[side] = (0.0, None)
+            self.look(self.sonar.clock())
+
+    # ------------------------------------------------------------------ the speed and the stop
+    def allowed(self, mm: float, speed: float) -> float:
+        """The highest speed up to `speed`, turns/s, from which it can still stop at the set distance with something `mm` ahead; CREEP at least."""
+        v = speed
+        while v > CREEP + 1e-9:
+            m_s = v * self._size()
+            if self.near_mm + need_mm(m_s, FAST if v > SLOW_SPEED + 1e-9 else SLOW) + (v - CREEP) * self._size() * FOLLOW_S * 1000 <= mm:
+                return v
+            v = round(v - 0.01, 3)
+        return min(speed, CREEP)
+
+    def _size(self) -> float:
+        return self.moves.geometries[self.machine].circumference_m
 
     def look(self, now: float):
-        if self.moves is not None:
-            with self.lock:
-                self._let_go()
-        if not self.stop_mm or self.moves is None or not self.moves.fleet.drive_on:
+        if self.moves is None:
             return
         with self.lock:
+            self._gone()
+            self._dial(now)
+            if self.unsaid is not None and now - self.unsaid >= SAID_AFTER_S:
+                self.unsaid = None
+                self.moves.fleet.machine_event(self.machine, f"how close: {self.near_words()}")
+            passed, self.looked = min(0.5, now - self.looked) if self.looked is not None else 0.0, now
+            if not self.on or not self.moves.fleet.drive_on:
+                return
             mv = self.moves.running.get(self.machine)
             for side, sign in SIDES.items():
                 if not self.sonar.guarded(side):
                     continue
                 toward = mv is not None and mv.why is None and mv.kind == "straight" and mv.amount * sign > 0
-                sure, mm = self.sonar.nearest(side, now, FAST if toward and mv.speed > SLOW_SPEED + 1e-9 else SLOW)
-                limit = self.distance(mv.speed) if toward else self.stop_mm[0][1]
+                count = FAST if toward and min(mv.speed, mv.cap) > SLOW_SPEED + 1e-9 else SLOW
+                going = sum(w.going for w in mv.wheels.values()) / len(mv.wheels) * self._size() if toward else 0.0
+                sure, mm = self.sonar.nearest(side, now, count)
+                limit = self.near_mm + need_mm(going, count)
                 near = mm is not None and mm < limit
                 if near or not sure:                  # a neighbour's distance is not the cause when a sensor is silent
-                    self.held[side] = max(limit, self.held.get(side) or 0)
+                    was, for_mm = self.held.get(side, (0.0, None))
+                    self.held[side] = (max(limit, was) if for_mm == self.near_mm else limit, self.near_mm)
                     (self.moves.obstacle_stop if toward else self.moves.obstacle_report)(side, mm if near else None, WHO, self.machine)
-                elif side in self.held and (mm is None or mm >= self.held[side] + CLEAR_MM):
-                    del self.held[side]
-                    self.moves.obstacle_clear(side, "nothing near" if mm is None else f"{mm:.0f} mm now", self.machine)
+                    continue
+                if side in self.held:
+                    if self.held[side][1] != self.near_mm:              # set anew since: by the new distance
+                        self.held[side] = (limit, self.near_mm)
+                    if mm is None or mm >= self.held[side][0] + CLEAR_MM:
+                        del self.held[side]
+                        self.moves.obstacle_clear(side, "nothing near" if mm is None else f"{mm:.0f} mm now", self.machine)
+                if toward:
+                    want = mv.speed if mm is None else self.allowed(mm, mv.speed)
+                    if want > mv.cap:                 # free again: up as gently as at a start
+                        want = min(want, mv.cap + self.moves.limits.speed_up_turns_s2 * passed)
+                    mv.cap = math.inf if want >= mv.speed else want
 
 
 # ----------------------------------------------------------------------------------------------- where the lines come from
@@ -334,15 +464,12 @@ class Reader:
                 buf = buf[-200:]                  # no line is that long: noise
 
 
-def rule_words(stop_mm: tuple, decided: tuple = (), fitted: tuple = tuple(range(6))) -> str:
-    """stop_mm: the rule in use, empty when it is off. decided: what the settings hold for the day it is turned on."""
-    def at(rule):
-        return ", ".join(f"{mm / 10:.0f} cm up to {v:g} turns/s" for v, mm in rule)
-    way = {"front": "forwards", "rear": "backwards"}
-    bare = "".join(f" No sensor at the {side}: straight moves {way[side]} are NOT guarded." for side, ix in OF_SIDE.items() if not set(ix) & set(fitted))
-    if not stop_mm:
-        return "The stop rule is OFF: nothing ends a move on these readings." + bare + (f" Decided for later: straight moves end at {at(decided)}; turns will NOT be watched." if decided else "")
-    return f"The stop rule is ON: a straight move is ended at {at(stop_mm)}. Turns are NOT watched: the robot can swing into something.{bare}"
+def rule_words(g: Guard) -> str:
+    bare = "".join(f" No sensor at the {side}: straight moves {WAY[side]} are NOT guarded." for side in SIDES if not g.sonar.guarded(side))
+    if not g.on:
+        return "The stop rule is OFF: nothing slows or ends a move on these readings." + bare
+    return (f"The stop rule is ON. How close: {g.near_words()}. A straight move of the Pi slows down for what is ahead and stops before it is nearer "
+            f"than that to the sensors. Turns are NOT watched: the robot can swing into something. Driving by radio is NOT held back.{bare}")
 
 
 def last_words(o: dict | None) -> str:

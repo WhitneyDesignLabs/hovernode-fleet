@@ -28,6 +28,7 @@ through a browser that is open on the LAN.
 from __future__ import annotations
 
 import contextlib
+import math
 import os
 import subprocess
 import time
@@ -37,7 +38,7 @@ from starlette.requests import Request
 from . import report, sonar, usbview
 from .drive import CHAT, DriveRefused, switch_on
 from .fleet import Fleet
-from .moves import parse_route
+from .moves import closed_words, parse_route
 from .words import fault_mark
 from .protocol import IFACE_WORDS, SUPPORTED_IFACES
 from .recorder import RecordError
@@ -199,8 +200,11 @@ def distances(fleet: Fleet) -> dict:
         return {"ok": False, "text": "no distance sensors are set up (config/sonar.json)"}
     v = s.view(fleet.clock())
     seen = "; ".join(f"{n} {sonar.place_words(i, v)}" for i, n in enumerate(sonar.NAMES))
-    return {"ok": True, **v, "text": ("STAND-IN VALUES, no sensor is attached: " if s.standin else "") + seen + ". " + sonar.rule_words(g.stop_mm, g.decided, s.fitted) +
-            " " + sonar.last_words(fleet.all_moves.last_obstacle[g.machine])}
+    mv = fleet.all_moves.running.get(g.machine)
+    v |= {"near_mm": g.near_mm, "least_mm": g.least_mm, "near_by": g.who, "cap": mv.cap if mv is not None and mv.cap < math.inf else None,
+          "places": {sonar.NAMES[i]: p for i, p in g.places}, "shut": sorted(fleet.all_moves.closed[g.machine])}
+    return {"ok": True, **v, "text": ("STAND-IN VALUES, no sensor is attached: " if s.standin else "") + seen + ". " + sonar.rule_words(g) +
+            "".join(f" CLOSED: {closed_words(*x)}." for x in fleet.all_moves.closed[g.machine].items()) + " " + sonar.last_words(fleet.all_moves.last_obstacle[g.machine])}
 
 
 NO_MOVES = "drive mode is off, so no move can be asked for (only Scott turns it on, with the switch on the page)"

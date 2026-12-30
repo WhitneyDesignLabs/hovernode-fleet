@@ -88,3 +88,6 @@ Newest notes carry their date. The short version is on Scott's Robot session boa
 
 - (30 Dec) Sonar noise: front centre gave up to 20 % too-short readings (36 cm up to the true echo) on one spot and almost none with the robot turned round. Cause not known; first suspect is the board's small 0.1 uF capacitors (fit 100 uF or so across the 3.3 V bus when one is on hand), then how the leads lie.
 - (30 Dec) Recordings copied from the Pi to the PC after every session (12 were lost with the cracked card on 29 Dec).
+
+- (30 Dec) Sonar coverage: outer front sensors want to sit in front of the tyres (corner straps or a bar), pointing straight; turned-out sensors lose flat things square ahead. Rear: the leads do not reach the rear face; extend one lead (splice, or 30 cm jumpers) before a rear guard is possible; side-mounted sensors angled back are for the map and the net, not a guard.
+- (30 Dec) Scott: nothing about sensor positions hard-coded at the top layer; geometry lives in config, the learned layer deals with the imperfections.
