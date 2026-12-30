@@ -280,6 +280,46 @@ def test_where_the_sensors_sit_is_said_and_kept(monkeypatch, tmp_path):
     assert all(d["h"] == [250, "on the page", None] and d["c"][8:] == [1311, 1133] for d in rows)
 
 
+def test_a_loose_sensor_is_shown_and_holds_nothing_back(monkeypatch, tmp_path):
+    """Task 20, Addition 2: wired, not on its mount yet. It neither stops a move back nor, silent, refuses one; the page says so."""
+    loose = {n: AT | {"guards": n.startswith("front")} for n in sonar.NAMES}
+    (tmp_path / "s.json").write_text(json.dumps(NO | {"sensors": loose}))
+    c = sonar.load_config(tmp_path / "s.json")
+    assert (c.fitted, c.guards) == ((0, 1, 2, 3, 4, 5), (0, 1, 2)) and sonar.where_words(c.places).count("only shown") == 3
+    s = Seen(monkeypatch, tmp_path, rule=True)
+    s.sonar.guards = c.guards
+    for mm in ([0, 0, 0, 100, 100, 100], [0, 0, 0, -1, -1, -1], [0, 0, 0, 0, 0, 0]):
+        s.board.mm = mm
+        s.run(1)
+        s.r.go("straight", -0.3, 0.3)
+        s.run(6)
+        assert s.ended()["why"] == "done" and not s.r.moves.obstacles["skid4"]
+        s.r.go("straight", 0.3, 0.3)
+        s.run(6)
+        assert s.ended()["why"] == "done"
+    s.board.mm = [0, 0, 300, 100, 0, -1]
+    s.run(1)
+    assert set(s.r.moves.obstacles["skid4"]) == {"front"}                                # front right guards like the others
+    s.r.fleet.sonar, s.r.fleet.guard = s.sonar, s.guard
+    d = api.distances(s.r.fleet)
+    assert "rear left 10 cm" in d["text"] and "The rear sensors are only shown: straight moves backwards are NOT guarded" in d["text"]
+    s.sonar.guards = (0, 1, 2, 3)
+    assert "Only shown, does not guard: rear centre. Only shown, does not guard: rear right." in sonar.rule_words(s.guard)
+
+
+def test_rear_left_on_the_rear_centre_wire(tmp_path):
+    """The board's rear left wire is dead: the sensor at the left rear corner hangs on the rear centre one."""
+    five = {n: AT for n in sonar.NAMES if n != "rear centre"} | {"rear left": AT | {"wire": "rear centre"}}
+    (tmp_path / "s.json").write_text(json.dumps(NO | {"sensors": five}))
+    c = sonar.load_config(tmp_path / "s.json")
+    assert (c.fitted, c.wires) == ((0, 1, 2, 3, 5), (0, 1, 2, 4, None, 5)) and "rear left: sideways not measured, straight, 22 cm up, on the board's rear centre wire" in sonar.where_words(c.places)
+    s = sonar.Sonar(clock=lambda: 0, fitted=c.fitted, guards=c.guards, wires=c.wires)
+    for n in range(3):
+        s.line(sonar.make_line(n, (900, 880, 860, -1, 310, 700)), 0)
+    assert s.mm == (900, 880, 860, 310, -1, 700) and s.nearest("rear", 0) == (True, 310)
+    assert [sonar.place_words(i, s.view(0)) for i in (3, 4, 5)] == ["31 cm", "not fitted", "70 cm"]
+
+
 def test_the_repo_s_settings():
     c = sonar.load_config(ROOT / "config" / "sonar.json")
     assert (c.on, c.dial, c.source) == (True, 9, "/dev/serial0")

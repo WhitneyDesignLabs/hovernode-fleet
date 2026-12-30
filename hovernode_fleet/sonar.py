@@ -21,7 +21,10 @@ must show four times in the last six: a noisy sensor's strays, never under 36 cm
 THE COUNT GOES BY THE SPEED OF NOW (Task 20): a straight asked at 0.5 that has been slowed to 0.3 or less counts as a slow one.
 
 A PLACE WITH NO SENSOR is left out of `sensors` in config/sonar.json: its "no answer" is no obstacle, and a side with no sensor at
-all is not guarded, which the page says.
+all is not guarded, which the page says. A place with "guards": false is shown and recorded, and changes no move: for a sensor that is
+wired but not on its mount yet (Task 20, Addition 2). A place with "wire" is read from another place's wire on the board: since 30 Dec 2026
+the board's rear left wire is dead and stays so, and the sensor on the rear centre wire sits at the left rear corner. Everything here goes by
+the place; only Sonar.line knows the wires.
 """
 from __future__ import annotations
 
@@ -79,13 +82,23 @@ class SonarConfigError(ValueError):
 class Config:
     source: str | None = None                 # STANDIN, one of PORTS, or None: no panel
     on: bool = False                          # whether the stop rule is used
-    places: tuple = ()                        # ((number into NAMES, {side_cm, angle_deg, height_cm}), ...): the places that have a sensor
+    places: tuple = ()                        # ((number into NAMES, {side_cm, angle_deg, height_cm, guards[, wire]}), ...): the places that have a sensor
     overhang: tuple = (None, None)            # cm: how far the robot itself stands out beyond the sensors, front and rear; None: not known
     dial: int | None = None                   # the transmitter's channel of the dial for "how close"
 
     @property
     def fitted(self) -> tuple:
         return tuple(i for i, _ in self.places)
+
+    @property
+    def guards(self) -> tuple:
+        return tuple(i for i, p in self.places if p["guards"])
+
+    @property
+    def wires(self) -> tuple:
+        """For each of the six places the number of its value in the board's line; None: no sensor there."""
+        at = {i: NAMES.index(p.get("wire", NAMES[i])) for i, p in self.places}
+        return tuple(at.get(i) for i in range(len(NAMES)))
 
 
 PLACE = {"side_cm": (-60, 60), "angle_deg": (-90, 90), "height_cm": (0, 100)}
@@ -105,9 +118,12 @@ def load_config(path: str | Path) -> Config:
         raise SonarConfigError(f"{path}: it must have source, sensors, overhang_cm, dial_channel and stop_rule_on, and nothing else")
     src, on, sensors, over, dial = d["source"], d["stop_rule_on"], d["sensors"], d["overhang_cm"], d["dial_channel"]
     if not isinstance(sensors, dict) or not sensors or not all(
-            n in NAMES and isinstance(p, dict) and set(p) == set(PLACE) and all(_number(p[k], *PLACE[k]) for k in PLACE) for n, p in sensors.items()):
+            n in NAMES and isinstance(p, dict) and set(p) - {"wire"} == {*PLACE, "guards"} and p.get("wire", n) in NAMES and isinstance(p["guards"], bool) and all(_number(p[k], *PLACE[k]) for k in PLACE) for n, p in sensors.items()):
         raise SonarConfigError(f"{path}: sensors must name the places that have a sensor ({', '.join(NAMES)}), each with "
-                               f"{', '.join(PLACE)}, a number or null (not measured yet)")
+                               f"{', '.join(PLACE)}, a number or null (not measured yet), and guards, true or false; "
+                               "wire, if it is there, is the place whose wire on the board it hangs on")
+    if len({p.get("wire", n) for n, p in sensors.items()}) != len(sensors):
+        raise SonarConfigError(f"{path}: two places cannot hang on the same wire")
     if not isinstance(over, dict) or set(over) != set(SIDES) or not all(_number(v, 0, 30) for v in over.values()):
         raise SonarConfigError(f"{path}: overhang_cm must have front and rear, each 0 to 30 or null (not measured yet)")
     if dial is not None and (isinstance(dial, bool) or not isinstance(dial, int) or not 1 <= dial <= 14):
@@ -126,7 +142,8 @@ def where_words(places: tuple) -> str:
         return f"{NAMES[i]}: " + ", ".join((
             "sideways not measured" if side is None else "on the centre line" if side == 0 else f"{abs(side):g} cm {'left' if side < 0 else 'right'} of the centre line",
             "angle not measured" if angle is None else "straight" if angle == 0 else f"turned {abs(angle):g}° {'out' if angle > 0 else 'in'}",
-            "height not measured" if up is None else f"{up:g} cm up"))
+            "height not measured" if up is None else f"{up:g} cm up")) + ("" if p["guards"] else ", only shown, does not guard") + (
+                f", on the board's {p['wire']} wire" if p.get("wire", NAMES[i]) != NAMES[i] else "")
     return "; ".join(one(i, p) for i, p in places)
 
 
@@ -168,8 +185,11 @@ def mm_words(v: int | None) -> str:
 class Sonar:
     """The newest reading of each sensor. Fed with whole lines from one thread; read from any."""
 
-    def __init__(self, standin: bool = False, clock=time.monotonic, fitted: tuple = tuple(range(6))):
+    def __init__(self, standin: bool = False, clock=time.monotonic, fitted: tuple = tuple(range(6)), guards: tuple | None = None,
+                 wires: tuple = tuple(range(6))):
         self.standin, self.clock, self.fitted = standin, clock, fitted
+        self.guards = guards                  # those of them a move is held back by; None: all
+        self.wires = wires                    # see Config.wires
         self.mm: tuple | None = None
         self.at: float | None = None
         self.count: int | None = None
@@ -188,7 +208,7 @@ class Sonar:
         if got is None:
             self.bad += 1
             return
-        n, mm = got
+        n, mm = got[0], tuple(SILENT if w is None else got[1][w] for w in self.wires)
         if self.count is not None and n <= self.count:
             self.starts += 1                  # the board started again
         elif self.count is not None:
@@ -236,7 +256,11 @@ class Sonar:
         return SILENT not in (self.mm[i] for i in here), min((v for i in here if (v := self.counts(i, seen_enough)) is not None), default=None)
 
     def guarded(self, side: str) -> tuple:
-        """The sensors this side has; none: nothing watches it."""
+        """The sensors that watch this side; none: nothing does."""
+        return tuple(i for i in self.there(side) if self.guards is None or i in self.guards)
+
+    def there(self, side: str) -> tuple:
+        """The sensors this side has, those that are only shown too."""
         return tuple(i for i in OF_SIDE[side] if i in self.fitted)
 
     def view(self, now: float) -> dict:
@@ -331,7 +355,7 @@ class Guard:
             return
         moved, self.sides = (a + b) / 2 if a * b > 0 else 0.0, {"left": 0.0, "right": 0.0}
         for side, sign in SIDES.items():
-            close = [i for i in self.sonar.guarded(side) if self.sonar.close[i]]
+            close = [i for i in self.sonar.there(side) if self.sonar.close[i]]
             self.went[side] = max(0.0, self.went[side] - moved * sign) if close else 0.0
             if close and self.went[side] >= LET_GO_M - STEP_M:
                 for i in close:
@@ -465,7 +489,10 @@ class Reader:
 
 
 def rule_words(g: Guard) -> str:
-    bare = "".join(f" No sensor at the {side}: straight moves {WAY[side]} are NOT guarded." for side in SIDES if not g.sonar.guarded(side))
+    bare = "".join((f" The {side} sensors are only shown" if g.sonar.there(side) else f" No sensor at the {side}") +
+                   f": straight moves {WAY[side]} are NOT guarded." for side in SIDES if not g.sonar.guarded(side))
+    bare += "".join(f" Only shown, does not guard: {NAMES[i]}." for side in SIDES if g.sonar.guarded(side)
+                    for i in g.sonar.there(side) if i not in g.sonar.guarded(side))
     if not g.on:
         return "The stop rule is OFF: nothing slows or ends a move on these readings." + bare
     return (f"The stop rule is ON. How close: {g.near_words()}. A straight move of the Pi slows down for what is ahead and stops before it is nearer "

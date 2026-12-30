@@ -35,7 +35,7 @@ def attach_sonar(fleet: Fleet, path: str, real_wheels: bool) -> "sonar.Reader | 
     if rule and cfg.source == sonar.STANDIN and real_wheels:
         logging.error("THE STOP RULE STAYS OFF: the distances are stand-in values, and these wheels are real")
         rule = False
-    fleet.sonar = sonar.Sonar(standin=cfg.source == sonar.STANDIN, fitted=cfg.fitted)
+    fleet.sonar = sonar.Sonar(standin=cfg.source == sonar.STANDIN, fitted=cfg.fitted, guards=cfg.guards, wires=cfg.wires)
     fleet.guard = sonar.Guard(fleet.sonar, fleet.all_moves, machines[0], rule, cfg.places, cfg.overhang, cfg.dial)
     if fleet.recorder is not None:
         fleet.recorder.sensors = {sonar.NAMES[i]: p for i, p in cfg.places}

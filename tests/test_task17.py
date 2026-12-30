@@ -22,7 +22,7 @@ spec = importlib.util.spec_from_file_location("braking", ROOT / "bench" / "braki
 braking = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(braking)
 
-AT = {"side_cm": None, "angle_deg": 0, "height_cm": 22}
+AT = {"side_cm": None, "angle_deg": 0, "height_cm": 22, "guards": True}
 NO = {"source": None, "stop_rule_on": False, "sensors": {"front left": AT}, "overhang_cm": {"front": None, "rear": None}, "dial_channel": None}
 
 
@@ -105,7 +105,8 @@ def test_readings_grow_old_and_a_silent_sensor_is_not_a_clear_way():
 @pytest.mark.parametrize("d", [{"source": "stand-in"}, NO | {"source": "/dev/ttyACM0"}, NO | {"source": "COM11"}, NO | {"source": 1},
                                NO | {"stop_mm": {"0.3": 300}}, NO | {"x": 1}, NO | {"stop_rule_on": 1}, NO | {"sensors": {}}, NO | {"sensors": {"left": AT}},
                                NO | {"sensors": ["front left"]}, NO | {"sensors": {"front left": {"side_cm": 3}}}, NO | {"sensors": {"front left": AT | {"side_cm": "3"}}},
-                               NO | {"sensors": {"front left": AT | {"angle_deg": 120}}}, NO | {"overhang_cm": 3}, NO | {"overhang_cm": {"front": -1, "rear": None}},
+                               NO | {"sensors": {"front left": AT | {"angle_deg": 120}}}, NO | {"sensors": {"front left": AT | {"guards": None}}}, NO | {"sensors": {"rear left": AT | {"wire": "left"}}},
+                               NO | {"sensors": {"rear left": AT | {"wire": "rear centre"}, "rear centre": AT}}, NO | {"overhang_cm": 3}, NO | {"overhang_cm": {"front": -1, "rear": None}},
                                NO | {"dial_channel": 15}, NO | {"dial_channel": True}, []])
 def test_a_wrong_file_means_no_sensors(tmp_path, d):
     (tmp_path / "s.json").write_text(json.dumps(d))

@@ -77,3 +77,26 @@ as it is, and the distance has to be his to set.
    and the speed it had over the last half metre.
 
 Not in this task: anything that touches radio driving. The sensors do not hold the robot back while Scott drives.
+
+## Addition 2 (chat, 30 Dec 11:40): all six sensors are wired. Check them first, before Part B.
+
+Scott has soldered front right and the three rear places (no gyro). Front sensors are on mounts; the rear three
+hang loose for now. His iron's tip was worn away while he did it, so treat the new wiring as unproven.
+
+**Part A2: wiring check, robot standing, no wheel moves. Waits for Scott: "the sensor board is back on the Pi".**
+
+1. Before anything: Pi power flag and temperature, and that the board's line still comes clean (a minute).
+2. Each of the six places in turn: Scott holds a hand or a book about 30 cm in front of the one you name; that
+   place and no other must answer with about 30 cm. This finds a swapped or bridged echo wire. Name the place in
+   large letters and chime; he walks round the robot.
+3. Any place that says "no answer", or answers for its neighbour: stop there and report which, with what the
+   others did. Do not go on to the floor with a wrong front sensor.
+4. Shared triggers: with a book at 30 cm in front of a front sensor, does its rear partner show a false echo, and
+   the other way round? Numbers.
+5. A minute with nothing near any of them: how many too-short readings each.
+
+**For the rule:** all six go into `fitted` only if they pass. Until the rear three are on mounts, they are shown on
+the page and written into recordings but **do not guard** straights backwards; the page keeps saying so. A new
+setting for that, per place, beside its position.
+
+Then Part B and Part C's floor run as written, with front right included (step 4 of Part B).

@@ -44,6 +44,31 @@ What the robot still goes at worst, after something comes to this distance:
 
 **It fits partly.** The box's right edge was 6 to 7 cm left of the sensor, so no part of its flat front ever stood square in front of it: what came back can only have been an echo from the edge. Such an echo is weak, and it was gone from one reading to the next, both times at 30 cm. Not explained by this: why just at 30 cm, and why the box was 4 to 8 cm nearer than the sensor said. An edge 6 to 7 cm to the side makes only about 1 cm of that.
 
+## Part A2, the wiring check (30 Dec; not finished)
+
+- Pi: 0x0, 33 to 39 °C. The board's line in a quiet minute: 571 lines, 0 garbled, 0 missed.
+- **Rear left: no answer, in every line.** The other five answer. Stopped there, as asked.
+
+| Place | No answer | Nothing | Under 40 cm | Middle (least to most), cm |
+|---|---|---|---|---|
+| front left | 0 | 0 | 0 | 48 (47 to 49) |
+| front centre | 0 | 0 | 1 | 48 (36 to 50) |
+| front right | 0 | 118 | 6 | 121 (18 to 126) |
+| rear left | 571 | - | - | - |
+| rear centre (hung loose) | 0 | 1 | 60 | 60 (16 to 202) |
+| rear right (hung loose, something 10 cm in front) | 0 | 0 | 571 | 10 (6 to 10) |
+
+This is not yet step 5: things stood near.
+
+- **The sensor is good, the wire is not.** Scott swapped plugs with the power on: the sensor from rear left answers on the rear centre wire, a
+  working one on the rear left wire stays silent. A first swap had caught rear right instead of rear left; the recording showed it. The board
+  never restarted and lost no line meanwhile.
+- **Scott's decision: no more work on that board.** The sensor on the rear centre wire goes to the left rear corner; the rear centre place stays empty.
+- Built for it, in `config/sonar.json` for each place: `guards` (false: shown and recorded, holds no move back) and `wire` (hangs on another place's
+  wire). The page says both. All tests pass on the PC, five new ones.
+- `bench/wiring_check.py`: steps 2 and 5.
+- Still to do: steps 2, 4 and 5 for the five.
+
 ## Open: the floor
 
 Waiting for Scott: "front left is moved", with these by tape:

@@ -150,3 +150,9 @@ bus wires) and `sonar-board-layout-1-underside-full.png` (all 19), mirrored as t
 `make_sonar_board_underside.py`. Scott's wire: red for 3.3 V and 5 V, black for ground, white for signals.
 C1: he has only the 0.1 uF ("104") parts here; fit one or two across the buses; a larger one only if readings jitter.
 The sensor leads stay as they come: yellow VCC, red Trig, green Echo, black GND.
+
+## As built (Code, 30 Dec 2026)
+
+**The REAR LEFT wire (header RL, trigger GPIO1, echo GPIO8) is dead; out of use, not to be repaired (Scott).** A sensor that works elsewhere does
+not answer there. Front left, on the same trigger, works. The rear has two sensors, at its corners: the left one hangs on the REAR CENTRE header
+(trigger GPIO2, echo GPIO9), the right one on its own. The rear centre place stays empty. `config/sonar.json` says so (`wire`).

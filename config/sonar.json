@@ -6,15 +6,17 @@
     "front left": {
       "side_cm": null,
       "angle_deg": null,
-      "height_cm": 22
+      "height_cm": 22,
+      "guards": true
     },
     "front centre": {
       "side_cm": null,
       "angle_deg": 0,
-      "height_cm": 22
+      "height_cm": 22,
+      "guards": true
     }
   },
-  "_sensors": "The places that have a sensor, and where each one sits, by Scott's tape: side_cm from the robot's centre line, left negative; angle_deg turned outward positive; height_cm above the floor. null: not measured yet. No place is required: nothing is worked out from these numbers yet, the page and the recordings show them. One that is not here is shown as not fitted and ignored; one that is here and does not answer counts as an obstacle. A side with none is not guarded. Names: front left, front centre, front right, rear left, rear centre, rear right.",
+  "_sensors": "The places that have a sensor, and where each one sits, by Scott's tape: side_cm from the robot's centre line, left negative; angle_deg turned outward positive; height_cm above the floor. null: not measured yet. guards: true: it slows and stops straight moves its way; false: it is only shown and recorded (wired, but not on its mount yet). wire, only where it differs: the place whose wire on the board this sensor hangs on. The board's rear left wire is dead (30 Dec 2026) and stays so. No place is required: nothing is worked out from these numbers yet, the page and the recordings show them. One that is not here is shown as not fitted and ignored; one that is here and does not answer counts as an obstacle. A side with none is not guarded. Names: front left, front centre, front right, rear left, rear centre, rear right.",
   "overhang_cm": {
     "front": null,
     "rear": null

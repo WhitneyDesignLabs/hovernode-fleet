@@ -678,3 +678,13 @@ page on port 8080. On the Pi it runs as `hovernode-fleet.service`.
   is ahead; where the sensors sit is in `config/sonar.json`. Tested on the PC only: **the Pi still runs the version of Task 19.**
 - Waiting for Scott: front left moved, tape readings, among them how far the robot stands out in front of the sensors (until then nothing under
   20 cm can be set). The sensor board is off the Pi while front right is soldered: nothing on the Pi until Scott says it is back.
+
+## 30 Dec, 11:50 (Code)
+
+**The sensor board's REAR LEFT wire is dead and stays so: Scott's decision, no more work on that board.** Five of the six wires answer.
+- Found in Task 20, Addition 2: rear left "no answer" in all 571 lines of a quiet minute; the line itself clean (0 garbled, 0 missed).
+- Swapped live by Scott: the sensor from rear left answers on the rear centre wire; a working one on the rear left wire stays silent. So the
+  sensor is good. What is broken is the board's rear left wire (or its lead, if the plugs were swapped at the sensors).
+- **Scott's plan: the rear gets its two corners and no centre.** The sensor on the rear centre wire goes to the left rear corner. In
+  `config/sonar.json` a place can now name the `wire` it hangs on, and `guards`: false for one that is only shown (the loose rear ones).
+- Not done yet: which sensor is on which wire for the other five (`bench/wiring_check.py`), the positions by tape, this version on the Pi, the floor.

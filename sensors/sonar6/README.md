@@ -6,7 +6,8 @@ protocol.
 
 **State, 29 Dec 2026: on its chip (MAC ending 2C:F0) and reading its first sensor, front left.** The RCWL-9610A board answers in trigger and
 echo mode as delivered, from 3.3 V: right to about 1 cm from 2 cm to 1 m (`handoff/task18_from_code.md`). Its line reaches
-the Pi over the TX pin, 9.5 a second, none lost in a minute (`handoff/task19_from_code.md`). Not yet tried: six at once.
+the Pi over the TX pin, 9.5 a second, none lost in a minute (`handoff/task19_from_code.md`). Six at once since 30 Dec: five answer, the board's
+rear left wire is dead and stays out of use, so its value is always -1 (`handoff/task20_from_code.md`).
 
 **Nearer than about 2 cm it says "nothing", the same as an open room.** The Pi's side takes that as "too close" (`hovernode_fleet/sonar.py`).
 
