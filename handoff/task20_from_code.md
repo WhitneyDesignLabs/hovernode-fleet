@@ -142,7 +142,11 @@ middle behind the robot may stand in a gap between them: how wide that gap is ha
 
 At about 12:10 the Pi said **0x50005: under-voltage now, and held back because of it.** Until then it had been 0x0 at every look since 11:38 (the last one
 after the quiet minute). Seconds later it was gone from the network, while its data was being copied and **before the shutdown was sent**. So it probably
-went off without shutting down. Not known: whether a pack was pulled at that moment or ran low. The packs go on the charger now.
+went off without shutting down. **Scott pulled no pack and pressed nothing.**
+- It fits the front pack's supply going away: the Pi runs from the front pack, and without it the wheels' boards feed it backwards through USB, badly, with
+  this same flag (seen on 26 Dec). So: the front pack ran low and cut itself off, or something in the Pi's own supply let go (its converters, the wire
+  under the left front controller's screw). **Not proven.** A pack that reads well above empty before charging would point to the supply.
+- **It matters for the floor:** if the Pi loses power in a move, the wheels must stop by their own rule for a lost line. Not to be driven until this is cleared up.
 At the next start, first: the power flag, the memory card's file system, and whether the settings and records are whole; then today's records to the PC.
 
 ## Open: the floor

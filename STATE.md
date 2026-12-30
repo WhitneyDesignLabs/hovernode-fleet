@@ -690,6 +690,6 @@ page on port 8080. On the Pi it runs as `hovernode-fleet.service`.
 - The other five pass the wiring check (`bench/wiring_check.py`): each on its own wire, no false echo between partners, a clean quiet minute.
 - **Paused at 12:10.** Scott: packs on the charger, rear left's mount on the printer; the positions come from chat, out of photos with a scale tape
   (form and limits at the end of `handoff/task20_from_code.md`).
-- **The Pi showed under-voltage (0x50005) and dropped off the network at about 12:10, before the shutdown was sent.** Cause open: a pack pulled, or low. At the
-  next start look at power, memory card and records first.
+- **The Pi showed under-voltage (0x50005) and dropped off the network at about 12:10, before the shutdown was sent.** Not Scott's doing:
+  no pack pulled. Either the front pack ran low, or the Pi's own supply let go: open, and to be cleared up before the floor. At the next start look at power, memory card and records first.
 - Not done yet: this version on the Pi, the floor.
