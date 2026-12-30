@@ -144,9 +144,13 @@ At about 12:10 the Pi said **0x50005: under-voltage now, and held back because o
 after the quiet minute). Seconds later it was gone from the network, while its data was being copied and **before the shutdown was sent**. So it probably
 went off without shutting down. **Scott pulled no pack and pressed nothing.**
 - It fits the front pack's supply going away: the Pi runs from the front pack, and without it the wheels' boards feed it backwards through USB, badly, with
-  this same flag (seen on 26 Dec). So: the front pack ran low and cut itself off, or something in the Pi's own supply let go (its converters, the wire
-  under the left front controller's screw). **Not proven.** A pack that reads well above empty before charging would point to the supply.
-- **It matters for the floor:** if the Pi loses power in a move, the wheels must stop by their own rule for a lost line. Not to be driven until this is cleared up.
+  this same flag (seen on 26 Dec). 
+- **Scott's meter: the front pack read 32 V before the charger. So it was empty, and very likely its own protection switched it off.** The Pi's supply is no
+  longer the suspect; a power flag of 0x0 through the first hour after charging would confirm it.
+- By the records it was on for about 1 h 50 min today: 08:19 to about 09:35 with short drives, and about 11:38 to 12:10 standing. What it had given
+  before that, since its last charge, is not in the records.
+- **Nothing warned of it:** no part of the robot measures the packs, and the flag came only seconds before the end. Proposal for chat, without
+  soldering: packs charged before each floor session, front pack by the meter at the start and in every break, stop at a voltage chat sets.
 At the next start, first: the power flag, the memory card's file system, and whether the settings and records are whole; then today's records to the PC.
 
 ## Open: the floor
