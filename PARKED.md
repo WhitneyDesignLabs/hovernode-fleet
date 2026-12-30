@@ -91,3 +91,6 @@ Newest notes carry their date. The short version is on Scott's Robot session boa
 
 - (30 Dec) Sonar coverage: outer front sensors want to sit in front of the tyres (corner straps or a bar), pointing straight; turned-out sensors lose flat things square ahead. Rear: the leads do not reach the rear face; extend one lead (splice, or 30 cm jumpers) before a rear guard is possible; side-mounted sensors angled back are for the map and the net, not a guard.
 - (30 Dec) Scott: nothing about sensor positions hard-coded at the top layer; geometry lives in config, the learned layer deals with the imperfections.
+
+- (30 Dec) The front pack ran empty (32 V) and took the Pi down without a shutdown: nothing on the robot measures the packs, and the Pi draws on the front pack whenever it is plugged in. Until a pack voltage sensor exists: meter before and during floor sessions (start at 38 V or more, stop under 36 V). The pack voltage sensor and a switch in the Pi's supply move up the list.
+- (30 Dec) Sonar board: rear-left wire dead, left so; rear centre place empty, its wire carries the rear-left sensor. No gyro header wired. A small temperature-controlled iron with plated fine tips, and 30 cm jumpers, for the next parts order.

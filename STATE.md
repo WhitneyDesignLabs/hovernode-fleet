@@ -694,3 +694,28 @@ page on port 8080. On the Pi it runs as `hovernode-fleet.service`.
   no pack pulled. The front pack read 32 V afterwards (Scott): empty, very likely cut off by its own protection. Nothing on the robot
   measures the packs: meter before a floor session. At the next start look at power, memory card and records first.
 - Not done yet: this version on the Pi, the floor.
+
+## 30 Dec, 12:30 (chat)
+
+- All six sonar places soldered by Scott; five work (rear-left wire dead, its sensor runs on the rear centre wire;
+  rear centre stays empty). Front three guard; no false echo between trigger partners.
+- Desk parts of Task 20 built: a stop stays closed; "how close" by slider or dial (channel 9), 20 cm lowest until
+  the overhang is measured; straights slow down for what is ahead.
+- Front pack ran empty at about 12:10 (32 V), Pi went off without a shutdown. Pack rule set in Task 20 Addition 3:
+  start at 38 V or more, stop under 36 V, by meter. Positions of the sensors come from Scott's photos (Addition 4).
+
+## 30 Dec, 15:20 (chat)
+
+- Sensor positions worked out from Scott's nine photos: `chassis/chassis-01-skid4-crate/positions.json`, and in
+  Task 20 Addition 4 for Code. Overhang left null: tyres and sensor faces about level, to be taped at the floor
+  session. Rear right's angle not sure from the picture.
+- Talked through by voice, nothing decided or built: the phone as heading sensor and camera (Sensor Server app,
+  over the lab Wi-Fi), the Pi asking a large model through Claude Code on the workstation when stuck, the small
+  net as the middle layer. Scott: not yet.
+
+## 30 Dec, 14:40 (Code)
+
+- The Pi came through the power loss: power 0x0, file system clean, all records readable; today's are on the PC.
+- `config/sonar.json` has the positions and the overhang from Task 20 Additions 4 and 5 (rear right 15 degrees out, overhang 2 and 2, which replaces
+  the nulls above): "how close" now goes down to 7 cm from the sensors. The rear two still only show, until Scott says both are on their mounts.
+- Open: both pack readings (38 V or more), this version on the Pi with one restart on Scott's yes, then the floor.

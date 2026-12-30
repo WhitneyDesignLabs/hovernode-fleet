@@ -100,3 +100,70 @@ the page and written into recordings but **do not guard** straights backwards; t
 setting for that, per place, beside its position.
 
 Then Part B and Part C's floor run as written, with front right included (step 4 of Part B).
+
+## Addition 3 (chat, 30 Dec 12:30): decisions from your paused report. The positions follow in Addition 4.
+
+Your report is accepted, the dead rear-left wire and Scott's "no more work on that board" included.
+
+1. **Packs (10 cells, 42 V full).** By Scott's meter, pack at rest, nothing driving:
+   - a floor session starts only with **both packs at 38 V or more**;
+   - at every break he reads the front pack; **under 36 V: no more moves, shut the Pi down properly, charge**;
+   - write both readings and the time into the report each time. Ask for the reading; do not let a session start
+     without it.
+   The front pack feeds the Pi for as long as it is plugged in, driving or not. The Pi stood on it overnight with
+   a dead card on 29 Dec, which is very likely where this morning's charge went.
+2. **Dial: channel 9, as you set it.** Channel 10 stays free.
+3. **Slider's lower end: 20 cm until the overhang is in,** as you built it.
+4. **Rear corners: yes, they guard straights backwards once both are on mounts,** and the page says in plain words
+   that the middle behind the robot is not covered. Measure that gap in Part B with the box, as for the front.
+5. **The paired false readings** (both sensors of a trigger pair, same value): written down, not chased. Keep
+   counting them in every session; say if they ever come two lines running.
+6. **At the next start,** as you wrote: power flag, the card's file system, settings and records whole, today's
+   records to the PC, then this version onto the Pi with one restart on Scott's yes.
+
+## Addition 4 (chat, 30 Dec 15:20): the positions, from Scott's photos
+
+Worked out from nine photos; the full record with how each number was got is
+`chassis/chassis-01-skid4-crate/positions.json` (chat's file, the reference for this chassis). Copy this into
+`config/sonar.json`:
+
+```json
+{
+  "sensors": {
+    "front left":   {"side_cm": -9,   "angle_deg": 30,   "height_cm": 21.5},
+    "front centre": {"side_cm": -2.5, "angle_deg": 0,    "height_cm": 23},
+    "front right":  {"side_cm": 8,    "angle_deg": 15,   "height_cm": 21.5},
+    "rear left":    {"side_cm": -9,   "angle_deg": 17,   "height_cm": 22},
+    "rear right":   {"side_cm": 8.5,  "angle_deg": null, "height_cm": 22}
+  },
+  "overhang_cm": {"front": null, "rear": null}
+}
+```
+
+- Good to 1 to 2 cm; angles to 5 to 10 degrees. Front left and front right are still turned out; Scott did not
+  move front left. Leave them as they are for the box test: it measures what they see.
+- **Rear right's angle is null:** in the top view it looks turned inward by about 15 degrees, too small to be sure.
+- **Overhang is null on purpose.** From above, the front tyres and the faces of the front sensors are about level
+  (tyre 0 to 3 cm ahead); the photos cannot do better, and this is the number that lets the robot come near. So the
+  slider's lower end stays at 20 cm. When the floor session starts, ask Scott for two tape readings, each with a
+  book held flat against both tyres of that end: from the book to the face of the centre front sensor, and from
+  the book to the face of the nearer rear sensor. Put them in as the overhang, rounded up to the next cm.
+- For your report: crate 33 cm wide, about 49 cm over the tyres (+-2), 39 cm long over the tyres, wheelbase 23 cm.
+  The outer front sensors sit 8 to 9 cm from the centre line, so about 16 cm inboard of each tyre's outer face.
+
+## Addition 5 (chat, 30 Dec 14:25 Phoenix): Scott's answers; this replaces the nulls in Addition 4
+
+- **Overhang: front 2, rear 2.** Scott, by eye with a plane across: the front sensors' faces are in line with the
+  front of the tyres, and at the rear the outermost part of the turned sensors is in line with the tyres. That is
+  0 by his eye; 2 cm is entered as margin. No tape readings are needed from him for this any more. The slider's
+  lower end follows from it by your own rule.
+- **Rear right: angle 15,** turned outward like rear left. My "inward" from the top view was wrong; the crate is
+  twisted there and he set the sensors against the chassis as a whole.
+- The crate is out of square. Treat every position as "about", as the file says.
+
+So `config/sonar.json` gets Addition 4's block with `"rear right": {"side_cm": 8.5, "angle_deg": 15, "height_cm": 22}`
+and `"overhang_cm": {"front": 2, "rear": 2}`.
+
+**One thing for the first run at the lowest setting (Part C step 5):** it is the first time the robot is let this
+near anything. Use a cardboard box, not a wall or furniture, and say the setting in force aloud on the page before
+Scott says "ready".

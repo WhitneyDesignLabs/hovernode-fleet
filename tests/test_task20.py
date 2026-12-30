@@ -323,6 +323,21 @@ def test_rear_left_on_the_rear_centre_wire(tmp_path):
 def test_the_repo_s_settings():
     c = sonar.load_config(ROOT / "config" / "sonar.json")
     assert (c.on, c.dial, c.source) == (True, 9, "/dev/serial0")
+    chat = json.loads((ROOT / "chassis" / "chassis-01-skid4-crate" / "positions.json").read_text(encoding="utf-8"))      # Task 20, Additions 4 and 5
+    assert {sonar.NAMES[i]: {k: p[k] for k in sonar.PLACE} for i, p in c.places} == {n: {k: p[k] for k in sonar.PLACE} for n, p in chat["sensors"].items()}
+    assert c.overhang == (chat["overhang_cm"]["front"], chat["overhang_cm"]["rear"]) == (2, 2)
+    s = sonar.Sonar(fitted=c.fitted, guards=c.guards, wires=c.wires)
+    g = sonar.Guard(s, None, "skid4", c.on, c.places, c.overhang, c.dial)
+    assert (g.least_mm, g.near_mm) == (70, 300)
+
+
+def test_the_page_says_that_the_middle_behind_is_not_covered():
+    """Task 20, Addition 3: two rear corners guard, and nothing looks straight back between them."""
+    words = lambda guards: sonar.rule_words(sonar.Guard(sonar.Sonar(fitted=(0, 1, 2, 3, 5), guards=guards), None, "skid4", True))
+    said = "The middle behind the robot is NOT covered"
+    assert said in words((0, 1, 2, 3, 5)) and "backwards" not in words((0, 1, 2, 3, 5)) and "in front of" not in words((0, 1, 2, 3, 5))
+    assert said not in words((0, 1, 2)) and "straight moves backwards are NOT guarded" in words((0, 1, 2))
+    assert "The middle in front of the robot is NOT covered" in words((0, 2))
 
 
 # ============================================================================================================== the floor program

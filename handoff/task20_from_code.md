@@ -153,7 +153,21 @@ went off without shutting down. **Scott pulled no pack and pressed nothing.**
   soldering: packs charged before each floor session, front pack by the meter at the start and in every break, stop at a voltage chat sets.
 At the next start, first: the power flag, the memory card's file system, and whether the settings and records are whole; then today's records to the PC.
 
+## The next start (30 Dec, 14:34)
+
+- **Power 0x0** right after the start, 36.5 °C. The hour that has to confirm it has only begun.
+- **Memory card: no harm found.** The file system is marked clean, no card or file system error in the start log. The program's checkout is unchanged.
+- **Records whole:** all 30,416 entries of settings and records can be read, none broken off. Today's are on the PC, private.
+- After a power loss the Pi's clock starts where it stopped (12:05) until it has the time from the network; the program noted the jump (+8894 s) itself.
+- **Packs (Addition 3): Scott's readings are still to come.** No floor session before both are written here, each 38 V or more.
+
+**The settings, from Additions 4 and 5:** the five positions as in `positions.json` (a test compares the two files), overhang 2 cm front and rear.
+So **the lower end of "how close" is now 7 cm from the sensors**, that is 5 cm from the tyres, instead of 20; every start still begins at 30.
+**The rear two still only show:** they guard as soon as Scott says that both are on their mounts. The page is ready for it and then says "The middle
+behind the robot is NOT covered: no sensor looks straight there."
+Tested on the PC with the whole suite; one Task 18 test failed under the full load, the known unsteady one, and passed three times out of three alone.
+
 ## Open: the floor
 
-When the numbers are here, rear left is on its mount and the packs are charged: the settings, this version on the Pi (it still runs Task 19's) with one restart on
-Scott's yes, one look at which knob is channel 9, then Part B with front right included, and Part C step 5. Each move on Scott's own "ready".
+Still open: Scott's two pack readings, whether rear left is on its mount, and this version on the Pi (it still runs Task 19's) with one restart on
+Scott's yes. Then one look at which knob is channel 9, then Part B with front right included, and Part C step 5. Each move on Scott's own "ready".

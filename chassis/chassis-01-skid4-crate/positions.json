@@ -1,0 +1,54 @@
+{
+  "_about": "skid4 on the milk crate: where things sit. Worked out by chat on 30 Dec 2026 from nine photos by Scott (top-down with a floor tape, square-on front and rear, both sides, four from above). Not CAD. Good to about 1-2 cm and 5-10 degrees unless a line says otherwise. Left and right are the robot's own, looking forwards. side_cm: left negative. angle_deg: 0 straight out, turned outward positive.",
+  "_scale_used": {
+    "rear view": "21 px/cm from the sensors' can spacing (26.0 mm) and the mount (50 mm); the paper scale on the RR post agrees",
+    "front view": "29.8 px/cm at the sensor faces from the centre sensor's can spacing",
+    "top view": "15.75 px/cm on the floor from the tape (15 in and 20 in marks 200 px apart)"
+  },
+  "chassis": {
+    "crate_width_cm": 33,
+    "width_over_tyres_cm": 49,
+    "length_over_tyres_cm": 39,
+    "wheelbase_cm": 23,
+    "track_cm": 40,
+    "tyre_diameter_cm": 16.0,
+    "_notes": "track and tyre diameter are from earlier tape and calibration, not from these photos. width_over_tyres is +-2: to be checked by tape."
+  },
+  "sensors": {
+    "front left": {
+      "side_cm": -9,
+      "angle_deg": 30,
+      "height_cm": 21.5,
+      "_note": "angle 26 from above, about 36 from the front view; +-6"
+    },
+    "front centre": {
+      "side_cm": -2.5,
+      "angle_deg": 0,
+      "height_cm": 23,
+      "_note": "sits left of the centre line: the crate has no centre wire"
+    },
+    "front right": {
+      "side_cm": 8,
+      "angle_deg": 15,
+      "height_cm": 21.5
+    },
+    "rear left": {
+      "side_cm": -9,
+      "angle_deg": 17,
+      "height_cm": 22,
+      "_note": "on the rear centre wire of the board"
+    },
+    "rear right": {
+      "side_cm": 8.5,
+      "angle_deg": 15,
+      "height_cm": 22,
+      "_note": "Scott, 30 Dec: both rear sensors are turned outward, set by eye against the whole chassis, not the bent crate wire. Chat's reading of 'inward' from the top view was wrong: the crate is twisted there. 15 is a round figure, +-10."
+    }
+  },
+  "overhang_cm": {
+    "front": 2,
+    "rear": 2,
+    "_note": "Scott, 30 Dec, by eye with a plane across: front sensor faces are in line with the front of the tyres; at the rear the outermost part of the turned sensors is in line with the tyres. So 0 by his eye; 2 is entered as margin, rounded up. Not taped."
+  },
+  "_crate": "Scott: the crate is twisted and out of square, so angles are meant against the chassis as a whole, and some of what looks like lens distortion in the photos is the crate itself."
+}

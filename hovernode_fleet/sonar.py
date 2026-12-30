@@ -43,6 +43,7 @@ log = logging.getLogger("hovernode_fleet")
 
 NAMES = ("front left", "front centre", "front right", "rear left", "rear centre", "rear right")
 OF_SIDE = {"front": (0, 1, 2), "rear": (3, 4, 5)}
+MIDDLE = {"front": "in front of", "rear": "behind"}
 NOTHING, SILENT = 0, -1
 MOST_MM = 5000            # a larger number is not one of this board's
 STALE_S = 0.5             # no line for this long (about five cycles): the readings are no longer true
@@ -493,6 +494,8 @@ def rule_words(g: Guard) -> str:
                    f": straight moves {WAY[side]} are NOT guarded." for side in SIDES if not g.sonar.guarded(side))
     bare += "".join(f" Only shown, does not guard: {NAMES[i]}." for side in SIDES if g.sonar.guarded(side)
                     for i in g.sonar.there(side) if i not in g.sonar.guarded(side))
+    bare += "".join(f" The middle {MIDDLE[side]} the robot is NOT covered: no sensor looks straight there." for side in SIDES
+                    if g.sonar.guarded(side) and NAMES.index(f"{side} centre") not in g.sonar.guarded(side))
     if not g.on:
         return "The stop rule is OFF: nothing slows or ends a move on these readings." + bare
     return (f"The stop rule is ON. How close: {g.near_words()}. A straight move of the Pi slows down for what is ahead and stops before it is nearer "
