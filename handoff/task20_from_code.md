@@ -88,8 +88,8 @@ lines, rear left 0 of 178, rear right 0 of 119, front right 1 of 61 (a single 42
 front left 0, front centre 1, front right 2, rear left 0, rear right 2, always one line alone. By the rule (2 of 5, or 4 of 6) nothing under 79 cm
 ever counted.
 
-**New to know:** seven lines of the 571 hold one wrong, too short distance, and each time both sensors of a trigger pair show the same one to
-within 2 mm (169 and 169, 259 and 259, 490 and 492, 425 and 425 ...). Two real echoes would not agree like that: something ends both echo pulses at
+**New to know:** seven lines of the 571 hold wrong, too short distances, each time at both sensors of a trigger pair. In six of the seven both
+show the same one to within 2 mm (169 and 169, 259 and 259, 490 and 492, 425 and 425 ...); in the seventh 254 and 740. Two real echoes would not agree like that: something ends both echo pulses at
 the same moment. Front left, whose partner's wire is dead, had none. The cause is not found; the rule takes no notice of single lines.
 
 **In the settings now:** front left, front centre and front right guard. Rear left (on the rear centre wire) and rear right are shown and recorded, and do
