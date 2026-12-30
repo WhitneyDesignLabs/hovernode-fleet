@@ -25,14 +25,14 @@
       "side_cm": -9,
       "angle_deg": 17,
       "height_cm": 22,
-      "guards": false,
+      "guards": true,
       "wire": "rear centre"
     },
     "rear right": {
       "side_cm": 8.5,
       "angle_deg": 15,
       "height_cm": 22,
-      "guards": false
+      "guards": true
     }
   },
   "_sensors": "The places that have a sensor, and where each one sits, worked out by chat from Scott's photos (30 Dec 2026, chassis/chassis-01-skid4-crate/positions.json; about 1 to 2 cm and 5 to 10 degrees, the crate is out of square): side_cm from the robot's centre line, left negative; angle_deg turned outward positive; height_cm above the floor. null: not measured yet. guards: true: it slows and stops straight moves its way; false: it is only shown and recorded (wired, but not on its mount yet). wire, only where it differs: the place whose wire on the board this sensor hangs on. The board's rear left wire is dead (30 Dec 2026) and stays so. No place is required: nothing is worked out from these numbers yet, the page and the recordings show them. One that is not here is shown as not fitted and ignored; one that is here and does not answer counts as an obstacle. A side with none is not guarded. Names: front left, front centre, front right, rear left, rear centre, rear right.",

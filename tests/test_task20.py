@@ -329,6 +329,7 @@ def test_the_repo_s_settings():
     s = sonar.Sonar(fitted=c.fitted, guards=c.guards, wires=c.wires)
     g = sonar.Guard(s, None, "skid4", c.on, c.places, c.overhang, c.dial)
     assert (g.least_mm, g.near_mm) == (70, 300)
+    assert c.guards == (0, 1, 2, 3, 5) and "The middle behind the robot is NOT covered" in sonar.rule_words(g)      # all on their mounts (Scott, 30 Dec)
 
 
 def test_the_page_says_that_the_middle_behind_is_not_covered():

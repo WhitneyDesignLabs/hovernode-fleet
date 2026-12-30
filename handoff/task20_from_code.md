@@ -159,11 +159,13 @@ At the next start, first: the power flag, the memory card's file system, and whe
 - **Memory card: no harm found.** The file system is marked clean, no card or file system error in the start log. The program's checkout is unchanged.
 - **Records whole:** all 30,416 entries of settings and records can be read, none broken off. Today's are on the PC, private.
 - After a power loss the Pi's clock starts where it stopped (12:05) until it has the time from the network; the program noted the jump (+8894 s) itself.
-- **Packs (Addition 3): Scott's readings are still to come.** No floor session before both are written here, each 38 V or more.
+- **Packs (Addition 3): not metered this time.** The charger showed green for both, so they are full; Scott had plugged them in before measuring and does
+  not want to take everything down for it. So chat's 38 V is met by the charger's word, not by a reading: Scott's decision, 30 Dec. Next time the meter
+  comes before the plug. The Pi has been running on the front pack since about 14:33.
 
 **The settings, from Additions 4 and 5:** the five positions as in `positions.json` (a test compares the two files), overhang 2 cm front and rear.
 So **the lower end of "how close" is now 7 cm from the sensors**, that is 5 cm from the tyres, instead of 20; every start still begins at 30.
-**The rear two still only show:** they guard as soon as Scott says that both are on their mounts. The page is ready for it and then says "The middle
+**All sensors are on their mounts (Scott, 30 Dec), so the rear two are set to guard.** In force from the next restart. The page then says "The middle
 behind the robot is NOT covered: no sensor looks straight there."
 Tested on the PC with the whole suite; one Task 18 test failed under the full load, the known unsteady one, and passed three times out of three alone.
 
@@ -172,4 +174,7 @@ Tested on the PC with the whole suite; one Task 18 test failed under the full lo
 **14:38: this version runs on the Pi** (`2afb5db`, one restart on Scott's yes, enable and handover off). Power 0x0 before and after, all four nodes live,
 no garbled or missed line from the sensor board, all five sensors answer at their places. The page shows "how close" 30 cm, lowest 7.
 
-Still open: Scott's two pack readings, and whether rear left is on its mount (then the rear two guard, which takes one more restart). Then one look at which knob is channel 9, then Part B with front right included, and Part C step 5. Each move on Scott's own "ready".
+Forty seconds standing: rear left steady at 98 cm but with no echo in about one look of five; the others always saw something. Not a fault by itself: nothing
+seen counts as free, and at 17 cm it answered well this morning. The box behind the robot will show whether it matters.
+
+Still open: one more restart for the rear guard. Then one look at which knob is channel 9, then Part B with front right included, and Part C step 5. Each move on Scott's own "ready".
