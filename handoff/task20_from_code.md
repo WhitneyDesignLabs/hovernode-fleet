@@ -169,5 +169,7 @@ Tested on the PC with the whole suite; one Task 18 test failed under the full lo
 
 ## Open: the floor
 
-Still open: Scott's two pack readings, whether rear left is on its mount, and this version on the Pi (it still runs Task 19's) with one restart on
-Scott's yes. Then one look at which knob is channel 9, then Part B with front right included, and Part C step 5. Each move on Scott's own "ready".
+**14:38: this version runs on the Pi** (`2afb5db`, one restart on Scott's yes, enable and handover off). Power 0x0 before and after, all four nodes live,
+no garbled or missed line from the sensor board, all five sensors answer at their places. The page shows "how close" 30 cm, lowest 7.
+
+Still open: Scott's two pack readings, and whether rear left is on its mount (then the rear two guard, which takes one more restart). Then one look at which knob is channel 9, then Part B with front right included, and Part C step 5. Each move on Scott's own "ready".

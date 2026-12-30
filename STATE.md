@@ -718,4 +718,5 @@ page on port 8080. On the Pi it runs as `hovernode-fleet.service`.
 - The Pi came through the power loss: power 0x0, file system clean, all records readable; today's are on the PC.
 - `config/sonar.json` has the positions and the overhang from Task 20 Additions 4 and 5 (rear right 15 degrees out, overhang 2 and 2, which replaces
   the nulls above): "how close" now goes down to 7 cm from the sensors. The rear two still only show, until Scott says both are on their mounts.
-- Open: both pack readings (38 V or more), this version on the Pi with one restart on Scott's yes, then the floor.
+- 14:38: this version runs on the Pi, one restart on Scott's yes; all five sensors answer, four nodes live, power 0x0.
+- Open: both pack readings (38 V or more), rear left's mount, which knob is channel 9, then the floor.
