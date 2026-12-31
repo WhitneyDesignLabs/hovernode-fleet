@@ -1,18 +1,24 @@
 <!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Phone heading</title>
-<style>body{margin:0;padding:18px;background:#111;color:#eee;font:20px system-ui;text-align:center}button{width:100%;padding:28px;font-size:34px;font-weight:700;border:0;border-radius:16px;background:#2e7d4f;color:#fff}
-#a{font-size:88px;font-weight:700;margin:18px 0 0}#s{font-size:28px;font-weight:700;padding:10px;border-radius:10px;margin-top:14px;background:#333}.yes{background:#1d5a37!important}.no{background:#8c2b23!important}.k{color:#aaa}</style>
-<button id=b>Start</button><div id=a>-</div><div class=k id=w>degrees turned since Start</div><div id=s>not started</div><p id=r></p><p class=k id=l></p><p class=k id=e></p>
+<style>body{margin:0;padding:10px;background:#111;color:#eee;font:18px system-ui;text-align:center}body.alarm{background:#c3201a}
+#rec,#lost,#sens{border-radius:14px;font-weight:800;padding:.12em .1em;margin-bottom:8px;line-height:1.05}#rec{font-size:11vw;background:#444;color:#bbb}#rec.on{font-size:23vw;background:#1c9a4b;color:#fff}
+#lost,#sens{display:none;background:#e02a20;color:#fff}#lost{font-size:17vw}#sens{font-size:9vw}#laps{font-size:27vw;font-weight:800;line-height:1.05}#laps.old,#time.old{color:#777}#time{font-size:15vw;font-weight:700;line-height:1.1}
+.k{color:#aaa;margin:2px 0}.alarm .k{color:#fff}button{width:100%;padding:22px;font-size:34px;font-weight:700;border:0;border-radius:16px;background:#2e7d4f;color:#fff;margin:10px 0}button.stop{background:#555}#m{font-size:26px;font-weight:700}</style>
+<div id=rec>NOT STARTED</div><div id=lost>HEADING LOST</div><div id=sens></div><div id=laps>-</div><div class=k id=lw>laps, + is left</div><div id=time>-</div>
+<div id=m></div><button id=b>Start</button><div class=k id=r></div><div class=k id=l></div><div class=k id=e></div>
 <script>
 // The phone's turn rate about whatever is upright, with the phone's own time stamps. Nothing is loaded from, or sent to, anywhere but the server
 // this page came from. Rates in rad/s about the phone's own x, y, z (right hand rule), u: the direction that is up, in the same axes.
-const $=id=>document.getElementById(id),DEG=180/Math.PI;
-let epoch=0,lead=Infinity,trip=null,at=0,run=null,buf=[],busy=false,okAt=0,up=null,yaw=null,last=null,angle=0,count=[],lock=null,stops=[],source='';
+// What it shows (recording, laps, time, sensors) comes from the Pi in the answer to each post, never from a guess of the page.
+const $=id=>document.getElementById(id),DEG=180/Math.PI,LOST=500,MOST=8000,ONCE=1500;      // LOST ms as in heading.py; MOST readings kept, a little over two minutes; ONCE in one post
+let quiet=120000;                           // ms without an answer from the Pi: stop, and let the phone sleep
+let epoch=0,lead=Infinity,trip=null,at=0,ackAt=0,run=null,buf=[],busy=false,okAt=0,up=null,yaw=null,last=null,angle=0,count=[],lock=null,stops=[],source='',st=null,rec=null,snd=null,beepAt=0;
+const put=(id,t,c)=>{const x=$(id);if(x.textContent!==t)x.textContent=t;if(c!==undefined&&x.className!==c)x.className=c},show=(id,v)=>{const d=v?'block':'none';if($(id).style.display!==d)$(id).style.display=d};
 const say=t=>{const m=JSON.stringify({say:t,run,at:performance.now()});if(!navigator.sendBeacon||!navigator.sendBeacon('say',m))fetch('say',{method:'POST',body:m}).catch(()=>{})};
 const err=t=>{$('e').textContent+=t+' ';say('ERROR '+t)};
 function reading(t,x,y,z){                  // t is the sensor's own clock: on Android not the page's, so it is only ever compared with itself
  if(!up||!run)return;const w=x*up[0]+y*up[1]+z*up[2];
  if(last&&t>last[0]&&t-last[0]<500)angle+=(w+last[1])/2*(t-last[0])/1000*DEG;
- last=[t,w];at=performance.now();lead=Math.min(lead,at-t);count.push(at);buf.push([+t.toFixed(2),x,y,z,...up.map(v=>+v.toFixed(4)),yaw]);if(buf.length>3000)buf.splice(0,buf.length-3000)}
+ last=[t,w];at=performance.now();lead=Math.min(lead,at-t);count.push(at);buf.push([+t.toFixed(2),+x.toFixed(6),+y.toFixed(6),+z.toFixed(6),...up.map(v=>+v.toFixed(4)),yaw]);if(buf.length>MOST)buf.splice(0,buf.length-MOST)}
 function level(x,y,z,k){const n=Math.hypot(x,y,z);if(n<1)return;const v=[x/n,y/n,z/n];if(!up)up=v;else{const m=up.map((a,i)=>a+(v[i]-a)*k),q=Math.hypot(...m);up=m.map(a=>a/q)}}
 function open(name,options,read){return new Promise(done=>{
  if(!(name in window))return done(name+': this browser does not have it');
@@ -24,25 +30,40 @@ function old(){return new Promise(done=>{                 // the older way, if t
  let first=true;const late=setTimeout(()=>done('devicemotion: no reading within 3 s'),3000),f=ev=>{const r=ev.rotationRate,g=ev.accelerationIncludingGravity;
   if(!r||r.alpha==null||!g||g.x==null)return;if(first){first=false;clearTimeout(late);done('')}level(g.x,g.y,g.z,.05);reading(ev.timeStamp,r.beta/DEG,r.gamma/DEG,r.alpha/DEG)};
  addEventListener('devicemotion',f);stops.push(()=>removeEventListener('devicemotion',f))})}
-async function awake(){try{lock=await navigator.wakeLock.request('screen');$('l').textContent='The screen is kept on.';lock.addEventListener('release',()=>{$('l').textContent='The screen may go off.';say('wake lock released')});return'granted'}
+async function awake(){try{lock=await navigator.wakeLock.request('screen');$('l').textContent='The screen is kept on.';lock.addEventListener('release',()=>{if(run)$('l').textContent='The screen may go off.'});return'granted'}
  catch(x){$('l').textContent='The screen may go off: '+(x.message||x);return'refused: '+x}}
+function beep(){try{const o=snd.createOscillator(),g=snd.createGain();o.frequency.value=880;g.gain.value=.6;o.connect(g).connect(snd.destination);o.start();o.stop(snd.currentTime+.35)}catch(x){}}
+function halt(why){                         // the sensors off, the screen given back, nothing sent any more
+ say('stopped: '+(why||'Stop tapped'));stops.forEach(f=>f());stops=[];run=null;buf=[];count=[];st=null;
+ if(lock)lock.release().catch(()=>{});lock=null;if(snd)snd.close().catch(()=>{});snd=null;
+ put('m',(why?why+' ':'')+'Stopped. The phone may sleep.');put('b','Start','');put('l','')}
 $('b').onclick=async()=>{
- $('b').disabled=true;stops.forEach(f=>f());stops=[];run=null;buf=[];last=up=yaw=null;angle=0;count=[];$('e').textContent='';
+ if(run)return halt('');
+ $('b').disabled=true;stops.forEach(f=>f());stops=[];buf=[];last=up=yaw=st=rec=null;angle=0;count=[];$('e').textContent='';put('m','');
+ try{snd=new AudioContext()}catch(x){}
  const hz={frequency:60},wake=await awake();
  let g=await open('GravitySensor',hz,s=>level(s.x,s.y,s.z,1));if(g){say(g);g=await open('Accelerometer',hz,s=>level(s.x,s.y,s.z,.05))}
  const o=await open('RelativeOrientationSensor',hz,s=>{const[x,y,z,w]=s.quaternion;yaw=+(Math.atan2(2*(w*z+x*y),1-2*(y*y+z*z))*DEG).toFixed(3)});if(o)say(o);
  let bad=g||await open('Gyroscope',hz,s=>reading(s.timestamp,s.x,s.y,s.z));source='Gyroscope';
  if(bad){err(bad);stops.forEach(f=>f());stops=[];up=yaw=null;source='devicemotion';bad=await old();if(bad)err(bad)}
- if(!bad){run=Date.now();buf=[];last=null;angle=0;count=[];say('started, '+source+', wake lock '+wake+', '+navigator.userAgent)}else source='';
- $('b').textContent=bad?'Try again':'Start again from 0';$('b').disabled=false};
-async function send(){if(busy||!run||!buf.length)return;busy=true;const rows=buf,e=epoch,t0=performance.now();
- const body=JSON.stringify({run,rows,epoch,trip,lead:isFinite(lead)?lead:null});buf=[];trip=null;lead=Infinity;      // the clocks are matched on the Pi: heading.py
- try{const c=new AbortController(),t=setTimeout(()=>c.abort(),3000),a=await fetch('r',{method:'POST',body,signal:c.signal});clearTimeout(t);if(a.status==400)$('e').textContent='The Pi refused readings.';else{if(!a.ok)throw a.status;const d=await a.json(),t1=okAt=performance.now();if(e==epoch)trip=[t0,t1,d.m]}}
- catch(x){buf=rows.concat(buf)}busy=false}
+ if(bad)halt('No turn rate from this phone.');else{run=Date.now();okAt=ackAt=at=performance.now();say('started, '+source+', wake lock '+wake+', '+navigator.userAgent);put('b','Stop','stop')}
+ $('b').disabled=false};
+async function send(){if(busy||!run||document.hidden&&!buf.length)return;busy=true;const mine=run,rows=buf.splice(0,ONCE),all=!buf.length,newest=at,e=epoch,t0=performance.now();
+ const body=JSON.stringify({run,rows,epoch,trip,lead:isFinite(lead)?lead:null});trip=null;lead=Infinity;      // the clocks are matched on the Pi: heading.py
+ try{const c=new AbortController(),t=setTimeout(()=>c.abort(),3000),a=await fetch('r',{method:'POST',body,signal:c.signal});clearTimeout(t);if(a.status==400)$('e').textContent='The Pi refused readings.';
+  else{if(!a.ok)throw a.status;const d=await a.json(),t1=okAt=performance.now();if(e==epoch)trip=[t0,t1,d.m];if(all&&rows.length)ackAt=newest;if(d.s&&run){st=d.s;if(st.rec)rec=st.rec}}}
+ catch(x){if(run==mine)buf=rows.concat(buf)}busy=false}
 setInterval(send,250);                      // not oftener: the Pi's radio traffic puts false short readings into the distance sensors (Tasks 20 and 23)
-setInterval(()=>{const n=performance.now(),going=run&&n-okAt<1000&&last&&n-at<1000;count=count.filter(t=>t>n-2000);
- $('a').textContent=run?(Math.abs(angle)<1?angle:Math.abs(angle)).toFixed(1)+'°':'-';$('w').textContent=!run||Math.abs(angle)<1?'degrees turned since Start, + is left':'to the '+(angle>0?'left':'right')+' since Start';
- $('s').textContent=run?(going?'SENDING':'NOT SENDING'):'not started';$('s').className=run?(going?'yes':'no'):'';$('r').textContent=run?(count.length/2).toFixed(0)+' readings a second ('+source+')':''},200);
+setInterval(()=>{const n=performance.now(),deaf=run&&n-okAt>2000,on=run&&st&&st.rec&&!deaf,lost=!!run&&(n-ackAt>LOST||n-at>LOST||!!st&&!st.known);
+ if(run&&!document.hidden&&n-okAt>quiet)return halt('The Pi has not answered for two minutes.');
+ count=count.filter(t=>t>n-2000);
+ put('rec',!run?'NOT STARTED':deaf?'NO ANSWER FROM THE PI':on?'REC':st?'NOT RECORDING':'...',on?'on':'');
+ const laps=rec&&rec.degrees!=null?rec.degrees/360:null,s=rec?Math.floor(rec.seconds):0;
+ put('laps',laps==null?'-':(laps<-.05?'−':laps>=.05?'+':'')+Math.abs(laps).toFixed(1),on?'':'old');put('lw',(on||!rec?'laps, + is left, − is right':deaf?'laps, as last heard':'laps of the last run')+(rec&&rec.gaps?' · '+rec.gaps+' gap'+(rec.gaps>1?'s':'')+': may be off':''));
+ put('time',rec?Math.floor(s/60)+':'+String(s%60).padStart(2,'0'):'-',on?'':'old');
+ show('lost',lost);document.body.className=lost?'alarm':'';if(lost&&n-beepAt>=1000){beepAt=n;beep()}
+ const sick=run&&st&&!deaf?st.sensors:'';put('sens',sick?'SENSORS: '+sick:'');show('sens',!!sick);
+ put('r',run?(count.length/2).toFixed(0)+' readings a second ('+source+') · '+Math.abs(angle).toFixed(1)+'° '+(angle<0?'right':'left')+' since Start':'')},200);
 document.addEventListener('visibilitychange',()=>{epoch++;lead=Infinity;trip=null;         // the page's clock stands still while the phone sleeps
- say('page '+document.visibilityState);if(!document.hidden&&run)awake()});
+ if(!run)return;say('page '+document.visibilityState);if(!document.hidden){okAt=performance.now();awake()}});
 </script></html>

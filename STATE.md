@@ -805,3 +805,28 @@ page on port 8080. On the Pi it runs as `hovernode-fleet.service`.
 - The phone's Wi-Fi traffic raises the sensors' false short readings, standing still from about 15 % of the lines to about 50; the page now sends four times a second, which helps a little at best.
 - By Scott's eye the robot ended within a couple of inches of the mark and a degree or so of its direction; the reckoned place was 0.9 m off (2 % of the way). Pi shut down properly for the night, records on
   the PC, packs to the charger. Last drive of the day; next is chat's map, robot off.
+
+## 30 Dec, 18:55 Phoenix (chat)
+
+- **Closed route with the phone's heading (Task 23): it works.** 2 min 57 s, 45.9 m, four kitchen laps to the
+  right, back onto the mark. Phone heading at the end 1082 degrees for 1080 due; no gap, one row unknown.
+- **Map drawn by chat from the same recording two ways** (picture in the media folder, not here): with the wheels'
+  own heading the laps smear and the heading ends 108 degrees short; with the phone's gyro the four laps lie on
+  each other as one rectangle, walls and island drawn, and the reckoned end is 0.94 m from the start over 45.9 m (2 %).
+- Left to explain: that 0.94 m is distance error from the wheels (slip in the turns), not heading. False short
+  sensor readings still 35 % of lines.
+- Scott skipped the pack meter and the wheels-up count of LF: his decisions. LF kept pace with LR on the drive.
+
+## 31 Dec, 09:50 Phoenix (chat)
+
+- Plan for the net agreed with Scott: first behaviour is laps of the kitchen island clockwise; train on the
+  workstation, the Pi runs the finished net; four stages (data, desk test on a held-back run, shadow mode on the
+  Pi, then the net drives slowly under the stop rule). Heading input is source-neutral: phone now, a GY-521 on the
+  Pi's I2C pins when it arrives, with one session running both to compare.
+- Ordered by Scott: GY-521 three-pack (pre-soldered), a jumper kit, a Pi camera (Arducam OV5647, ribbon cable).
+- Task 24 written: status screen on the phone's page, then a data session of closed clockwise runs.
+
+## 31 Dec, 10:25 Phoenix (Code), Task 24 Part A
+
+- The phone's page shows REC, laps, time, HEADING LOST with a beep, and sensor trouble; one button for Start and Stop; without an answer from the Pi for two minutes it stops by itself and lets the phone
+  sleep. Built and tried on the PC, not yet on the Pi or the phone. `bench/runs.py` writes the list of runs. `handoff/task24_from_code.md`.

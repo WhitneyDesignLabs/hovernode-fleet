@@ -213,7 +213,7 @@ def heading_view(fleet: Fleet) -> dict:
     if fleet.heading is None:
         return {"ok": False, "text": "no heading from a phone is set up (config/heading.json)"}
     h = fleet.heading.at(fleet.clock())
-    recorded = fleet.recorder.turned() if fleet.recorder is not None else None
+    recorded = ((fleet.recorder and fleet.recorder.state()) or {}).get("degrees")
     deg, since = (recorded, "the recording began") if recorded is not None else (h["since_start"], "Start")
     text = f"{abs(deg):.0f} degrees to the {'left' if deg >= 0 else 'right'} since {since}" if h["known"] else "HEADING UNKNOWN"
     return {"ok": True, "known": h["known"], "degrees": round(deg, 1) if h["known"] else None, "since": since, "rate": h["rate"] and round(h["rate"], 1),

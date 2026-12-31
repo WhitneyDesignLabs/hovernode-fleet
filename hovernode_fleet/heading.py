@@ -8,7 +8,10 @@ nothing may steer by it.
 
 Unknown: no reading for half a second. A gap: half a second or more with no reading taken at all (screen off, Chrome in the background, Start tapped
 again): what the robot turned meanwhile is lost, the angle goes on from where it was, and the gap is counted. A Wi-Fi that stalls is no gap: the
-page keeps its readings (about 50 s of them) and sends them later.
+page keeps its readings (a little over two minutes of them) and sends them later. When the Pi has not answered for two minutes the page stops by itself
+and lets the phone sleep (Task 24).
+
+The answer to each post carries what the page shows, large, for somebody across the room (status()).
 
 The clocks. A reading carries the sensor's own time, which on Android is not the page's. Two steps lead to the Pi's monotonic clock:
   page to Pi: each post is a round trip. The Pi's time in the answer lies between the page's times of sending and receiving, so the middle is right to
@@ -31,6 +34,8 @@ import time
 from collections import deque
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+
+from .sonar import NAMES, SILENT
 
 log = logging.getLogger("hovernode_fleet")
 
@@ -66,10 +71,15 @@ class Least:
 
 
 class Heading:
-    """What the phone says. All times in here are ms; `clock` is the Pi's monotonic clock in s."""
+    """What the phone says. All times in here are ms; `clock` is the Pi's monotonic clock in s. Another source of a turn rate would have to offer the
+    same at(), SOURCE and CLOCK_NOTE: the recorder and the views know nothing else of it."""
+
+    SOURCE = "phone"
+    CLOCK_NOTE = "half the shortest round trip of the last minute; the browser's own delay in handing a reading over is not in it"
 
     def __init__(self, clock=time.monotonic, log_file: Path | None = None):
         self.clock, self.log_file, self.lock = clock, log_file, threading.Lock()
+        self.status = None                             # what the page is to show: a function, or None
         self.run = self.epoch = self.last = self.first = self.to_pi = self.good_to = None
         self.total = self.zero = 0.0                   # degrees since this program began, and what that was at the last Start; never set back
         self.n = self.gaps = 0
@@ -184,7 +194,13 @@ def handler(heading: Heading):
                 m = heading.take(d) if self.path == "/r" else heading.said(d)
             except (ValueError, KeyError, TypeError, RecursionError):
                 return self.answer(400)
-            self.answer(200, json.dumps({"m": m}).encode())
+            back = {"m": m}
+            if heading.status is not None and self.path == "/r":
+                try:
+                    back["s"] = heading.status()
+                except Exception:  # noqa: BLE001  (what is shown must never cost a reading)
+                    log.exception("the status for the phone's page failed this once")
+            self.answer(200, json.dumps(back, separators=(",", ":")).encode())
 
         def log_message(self, *a):
             pass
@@ -241,6 +257,20 @@ def load_port(path: str | Path) -> int | None:
     return v if good else None
 
 
+def status(fleet) -> dict:
+    """What the page shows, four times a second: `rec` the running recording (seconds, degrees, gaps) or None, `known` whether the heading is known,
+    `sensors` what is wrong with the distance sensors, "" for nothing."""
+    now, s, wrong = fleet.clock(), fleet.sonar, ""
+    if s is None:
+        wrong = "not set up"
+    elif not s.fresh(now):
+        wrong = "no data"
+    else:                                              # twice in a row: a single missed answer happens in one line of a thousand
+        wrong = ", ".join(NAMES[i] for i in s.fitted if list(s.lately[i][-2:]) == [SILENT, SILENT])
+        wrong = wrong and f"{wrong}: no answer"
+    return {"rec": fleet.recorder.state() if fleet.recorder is not None else None, "known": fleet.heading.at(now)["known"], "sensors": wrong}
+
+
 def attach(fleet, path: str | Path, keys: Path = KEYS) -> Server | None:
     """The phone's page beside the fleet program, on a port of its own. Anything wrong with it: no heading, and the program runs as before."""
     port = load_port(path)
@@ -254,6 +284,7 @@ def attach(fleet, path: str | Path, keys: Path = KEYS) -> Server | None:
         return None
     threading.Thread(target=server.serve_forever, name="fleet-heading", daemon=True).start()
     fleet.heading = heading
+    heading.status = lambda: status(fleet)
     if fleet.recorder is not None:
         fleet.recorder.heading = heading
     log.warning("HEADING FROM THE PHONE: https://%s:%d in its Chrome. Recorded and shown only, nothing steers by it", own_address() or "<this Pi>", port)
