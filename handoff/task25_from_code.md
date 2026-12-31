@@ -99,7 +99,8 @@ None turned the other way at one of these places. The time comes from moving the
 - **The rear right sensor was bumped** before run 1, turned further to the right, probably against the charging place; Scott set it back before run 2. Since when is not known, so this morning's runs may have it too. The nets
   do not use it, but the stop rule for moves backwards does.
 - The bars cost the phone's heading nothing that shows: see the ages below.
-- **The packs:** not metered before the session. The readings after it are not in yet.
+- **The packs:** after the session, by Scott's meter: **front 40.3 V, rear 37.9 V.** Not metered before it; between this morning and this session they were on the charger for some two hours. The rear is
+  2.4 V behind the front (2.0 V in Task 20) and just under the 38 V a session may start with, so it must be charged before the next one. A reading of both before a session is still missing.
 
 | Run | 1 | 2 | 3 | 4 | 5 | 6 | this morning, without bars, runs without a longer stall |
 |---|---|---|---|---|---|---|---|

@@ -866,3 +866,4 @@ page on port 8080. On the Pi it runs as `hovernode-fleet.service`.
 - The Pi runs `0297b80`; shut down properly at 14:59, power 0x0.
 - The rear right sensor had been bumped out of its place, probably against the charging place; set back by Scott about 14:16.
 - No net has steered anything.
+- Packs after the session (Scott's meter): front 40.3 V, rear 37.9 V. The rear is the weaker one again and under the 38 V needed to start: charge before the next session, and meter both before and after it.
