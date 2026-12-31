@@ -1,6 +1,6 @@
 # Task 26, report, Parts A and B at the desk (31 Dec 2026)
 
-**No net has steered the real robot yet.** This is the desk part. The Pi is off and still has the version of Task 25. Part C is added here when it has been driven.
+The desk part came first. **Net A2 has steered the real robot since 31 Dec 15:56:** see "Part C" at the end.
 
 ## Plain words first
 
@@ -138,7 +138,43 @@ Packs before the floor (Scott's meter): front 40.73 V, still charging then; rear
 ## Before Part C
 
 1. Both packs metered: done, see above. The rear is just at the 38 V.
-2. The new version on the Pi: a pull and a restart, on Scott's yes, with enable and handover off.
+2. The new version on the Pi: done, 31 Dec 15:49, on Scott's yes, transmitter off. Four wheels live, no fault, Pi's power 0x0, the net's file the same as here.
 3. Scott turns on drive mode and "a net may steer" at the workstation, time limit 3 s, range MIDDLE.
 4. First stretch: 3 s, in the open, pointing away from everything. Did it go forward, and roughly straight? Off the lap the net sees what it was not trained on, so a curve there says little; the direction and the speed say much.
 5. Then Part C, each stretch on Scott's own "ready".
+
+## Part C, first session: 29 stretches of 3 s (31 Dec, 15:56 to 16:02)
+
+**Scott:** "It did very well, as far as I could tell, in 3-second spurts. Like it almost might have made it around. ... There was a few corrections, but many times it actually was making corners in the right places, which is quite a good
+first test." Scott gave the handover each time; the transmitter's batteries then ran low.
+
+**In the data:**
+- **12.5 m steered by the net** in 76 s, 761 rows. 0.19 m/s in the usual moment, once it is going.
+- **The last eleven stretches ran one after another with no stick touched:** 5.6 m, and 172 degrees of the lap turned, corners included.
+- **The first corner went wrong on the first pass and right on the second.** First pass (stretch 6): it turned in early and too far, 46 degrees in 3 s, and stood with **the front right sensor 9 cm from something**. It needed Scott's help
+  until stretch 10. Second pass, one lap later (stretches 27 to 29): the same turn, 71 degrees, alone.
+
+**How the 29 ended:**
+
+| Why | Stretches |
+|---|---|
+| The 3 s were up | 20 |
+| Stop rule, something really there | 5: no. 6 right 9 cm; 7 centre 36 cm; 8 centre 32 cm; 16 centre 49 cm, stood at 37; 18 left 24 cm, stood at 20 |
+| Stop rule, a false reading | 3: no. 9 left 134 mm (really 32 cm); 10 left "no answer" (really 73 cm); 17 centre 160 mm (really 37 cm) |
+| Scott took over | 1: no. 13 |
+
+By sensor: front left 3, front centre 4, front right 1. A false stop about every 25 s of the net's driving. Four more times a stretch did not start because of a short reading or something there: front left each time.
+
+**Where Scott drove between stretches:** after no. 8 (34 degrees right), after 10 (1.5 m, 98 degrees right), after 13 (0.4 m, 21 degrees left), after 18 (53 degrees right).
+
+**For the training:**
+- **`correction`: 51 rows, from one takeover.** 41 of them with a stick moved.
+- **Careful with `after`: 902 rows, but only 122 with a stick moved.** The rest is Scott flipping the handover with the sticks at rest. Trained on as they are, they teach standing still or no steering.
+- 297 rows of Scott driving without a mark, more than 5 s after a stretch, or before the first one.
+
+**Three things seen:**
+- After stretch 6 the robot turned 36 degrees to the left with no stick moved and no push on a wheel, with the handover at the Pi and enable on. It looks as if it was turned by hand. To be asked. Enable off first, by the rule.
+- When the inner wheels are told nearly nothing they roll free, and the robot was up to 0.25 m/s for a moment, 0.33 in single rows, in stretch 16. The stop rule uses the real speed, so it ended at 49 cm.
+- In four of the 29 the net's steering jumped by 0.3 or more from one row to the next, with short false readings in the same moment.
+
+Packs: not metered in this break yet. Pi's power 0x0.
