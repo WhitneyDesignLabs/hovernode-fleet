@@ -6,13 +6,13 @@
 // The phone's turn rate about whatever is upright, with the phone's own time stamps. Nothing is loaded from, or sent to, anywhere but the server
 // this page came from. Rates in rad/s about the phone's own x, y, z (right hand rule), u: the direction that is up, in the same axes.
 const $=id=>document.getElementById(id),DEG=180/Math.PI;
-let run=null,buf=[],busy=false,okAt=0,up=null,yaw=null,last=null,angle=0,count=[],lock=null,stops=[],source='';
+let at=0,run=null,buf=[],busy=false,okAt=0,up=null,yaw=null,last=null,angle=0,count=[],lock=null,stops=[],source='';
 const say=t=>{const m=JSON.stringify({say:t,run,at:performance.now()});if(!navigator.sendBeacon||!navigator.sendBeacon('say',m))fetch('say',{method:'POST',body:m}).catch(()=>{})};
 const err=t=>{$('e').textContent+=t+' ';say('ERROR '+t)};
-function reading(t,x,y,z){
+function reading(t,x,y,z){                  // t is the sensor's own clock: on Android not the page's, so it is only ever compared with itself
  if(!up||!run)return;const w=x*up[0]+y*up[1]+z*up[2];
  if(last&&t>last[0]&&t-last[0]<500)angle+=(w+last[1])/2*(t-last[0])/1000*DEG;
- last=[t,w];count.push(t);buf.push([+t.toFixed(2),x,y,z,...up.map(v=>+v.toFixed(4)),yaw]);if(buf.length>3000)buf.splice(0,buf.length-3000)}
+ last=[t,w];at=performance.now();count.push(at);buf.push([+t.toFixed(2),x,y,z,...up.map(v=>+v.toFixed(4)),yaw]);if(buf.length>3000)buf.splice(0,buf.length-3000)}
 function level(x,y,z,k){const n=Math.hypot(x,y,z);if(n<1)return;const v=[x/n,y/n,z/n];if(!up)up=v;else{const m=up.map((a,i)=>a+(v[i]-a)*k),q=Math.hypot(...m);up=m.map(a=>a/q)}}
 function open(name,options,read){return new Promise(done=>{
  if(!(name in window))return done(name+': this browser does not have it');
@@ -39,8 +39,8 @@ async function send(){if(busy||!run||!buf.length)return;busy=true;const rows=buf
  try{const c=new AbortController(),t=setTimeout(()=>c.abort(),3000),a=await fetch('r',{method:'POST',body:JSON.stringify({run,rows}),signal:c.signal});clearTimeout(t);if(!a.ok)throw a.status;okAt=performance.now()}
  catch(x){buf=rows.concat(buf)}busy=false}
 setInterval(send,100);
-setInterval(()=>{const n=performance.now(),going=run&&n-okAt<1000&&last&&n-last[0]<1000;count=count.filter(t=>t>n-2000);
- $('a').textContent=run?Math.abs(angle).toFixed(1)+'°':'-';$('w').textContent=!run||Math.abs(angle)<1?'degrees turned since Start':'to the '+(angle>0?'left':'right')+' since Start';
+setInterval(()=>{const n=performance.now(),going=run&&n-okAt<1000&&last&&n-at<1000;count=count.filter(t=>t>n-2000);
+ $('a').textContent=run?(Math.abs(angle)<1?angle:Math.abs(angle)).toFixed(1)+'°':'-';$('w').textContent=!run||Math.abs(angle)<1?'degrees turned since Start, + is left':'to the '+(angle>0?'left':'right')+' since Start';
  $('s').textContent=run?(going?'SENDING':'NOT SENDING'):'not started';$('s').className=run?(going?'yes':'no'):'';$('r').textContent=run?(count.length/2).toFixed(0)+' readings a second ('+source+')':''},200);
 document.addEventListener('visibilitychange',()=>{say('page '+document.visibilityState);if(!document.hidden&&run)awake()});
 </script></html>

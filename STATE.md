@@ -775,3 +775,8 @@ page on port 8080. On the Pi it runs as `hovernode-fleet.service`.
   draw walls on both sides; over the whole drive the heading from the wheels drifts and rooms do not land on
   themselves. No setting of the track or of a wheel scale makes it sharp. So the next layer needs a heading sensor.
 - About a third of all sensor lines held a false short reading, with the view open over Wi-Fi.
+
+## 30 Dec, 18:05 Phoenix (Code), Task 22
+
+- **The phone's browser works as a heading sensor on the chair:** about 60 readings a second, 0.01 degrees of drift in 45 s, five quick turns 1801 instead of 1800. Screen off or
+  Chrome in the background stops it; it goes on by itself, the turn in between is lost. Not tried on the robot yet. `handoff/task22_from_code.md`, `bench/phone_heading/`.
