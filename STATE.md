@@ -760,5 +760,6 @@ page on port 8080. On the Pi it runs as `hovernode-fleet.service`.
   `bench/recording_cost.py` on the Pi with stand-in wheels. New in a row: `sn`, the sensor board's line number.
 - Packs not metered before the drive, Scott's decision; last reading 15:28, 40.5 and 38.5 V.
 - 17:00: one drive by radio recorded, 13:44, in the private folder `pi-2026-12-30-t21`; columns and numbers in `handoff/task21_from_code.md`.
-- **LF stopped counting at 767 s of that drive** (both encoder channels silent, wheel being pushed) and did not come back. Cause not known yet. No move by the
-  Pi and no further drive until it is found.
+- **LF stopped counting at 767 s of that drive** (both encoder channels silent). Cause, by Scott: the wheel came loose out of its attachment and the encoder
+  lost its alignment; nothing broke. **No drive and no move until it is fastened, its encoder set again and checked wheels up** (328 counts a turn, both ways).
+- Pi shut down properly for the night, records on the PC; both packs to the charger. Next: chat draws the map from the drive, robot off.

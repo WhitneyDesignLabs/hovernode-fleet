@@ -6,7 +6,8 @@
   Power stayed 0x0 throughout.
 - **The left front wheel stopped counting at 12:47 (767 s) and did not come back,** though it was being pushed. Both of its encoder channels went
   silent; the other three wheels counted on. **For the map: do not use LF's count after 750 s.** It also stood for 8 s from 752 s.
-  Stuck wheel, loose plug or encoder drum: not known yet. Its drum had trouble before (Task 11, node replies 014 and 015).
+  **Cause, by Scott: the wheel had come loose out of its attachment, so its encoder lost its alignment.** He saw it while driving and stopped at once;
+  nothing broke. How long it was already loose before 750 s is not known, so its counts shortly before are to be taken with care too.
 - **False short readings were frequent,** with the view open over Wi-Fi: a map has to throw out single short lines.
 - Packs not metered before the drive: Scott's decision. Last reading 15:28, front 40.5 V, rear 38.5 V.
 - Whether the view from above matched the room: Scott has not said yet.
@@ -56,4 +57,6 @@ header; it holds each wheel's settings and where each sensor sits. The finer row
 
 ## Open
 
-- The left front wheel: before any further drive or move, find out why it stopped counting. The Pi must not move the robot until then.
+- **The left front wheel, before any further drive or move:** fasten it, set its encoder again, then a wheels-up check that it counts 328 a turn both
+  ways, as after every work on an encoder. The other three attachments deserve a look at the same time.
+- Pi shut down properly at 17:08, all records of the day on the PC and compared. Both packs go on the charger for the night.
