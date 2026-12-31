@@ -31,7 +31,7 @@ def facts(path: Path) -> dict:
             if a["p"][i] is not None and b["p"][i] is not None:
                 m = (b["p"][i] - a["p"][i]) * FORWARD[i] * METRES
                 forward[i], back[i] = forward[i] + max(m, 0), back[i] - min(m, 0)
-    seventh = [r["c"][6] for r in rows if r.get("c")]
+    seventh = [r["c"][6] for r in rows if r.get("c") and r["p"] != rows[0]["p"]]        # from its first movement on: before that the switch may still be moved
     numbers = [r["sn"] for r in rows if r.get("sn") is not None]
     bad, judged = false_short(rows)
     deg = turned[-1] if turned else None

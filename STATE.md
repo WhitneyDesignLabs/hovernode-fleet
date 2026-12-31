@@ -830,3 +830,10 @@ page on port 8080. On the Pi it runs as `hovernode-fleet.service`.
 
 - The phone's page shows REC, laps, time, HEADING LOST with a beep, and sensor trouble; one button for Start and Stop; without an answer from the Pi for two minutes it stops by itself and lets the phone
   sleep. Built and tried on the PC, not yet on the Pi or the phone. `bench/runs.py` writes the list of runs. `handoff/task24_from_code.md`.
+
+## 31 Dec, 11:35 Phoenix (Code), Task 24 done
+
+- Nine runs driven by Scott and one from the evening before, in the private folder `net-data\2026-12-31\` with `runs.jsonl`: eight clockwise (two with recoveries), two counter-clockwise. Report:
+  `handoff/task24_from_code.md`. Before training read there: rear sensors (Scott walks behind the robot), 11.5 s without heading in run 5, the phone that slipped in run 7.
+- The Pi runs `ae5c8c9`; shut down properly at 11:33, power 0x0. Packs not metered (Scott gave no readings); to be charged before the next drive.
+- Scott switches the transmitter on in LOW because it has to be, and drives in MIDDLE.
