@@ -67,7 +67,7 @@ setInterval(()=>{const n=performance.now(),deaf=run&&n-okAt>2000,on=run&&st&&st.
  show('lost',lost);document.body.classList.toggle('alarm',lost);if(lost&&n-beepAt>=1000){beepAt=n;beep()}
  const w=run&&st&&!deaf?st.drive:null;show('who',!!w);show('ended',!!w);document.body.classList.toggle('drive',!!w);
  if(w){put('who',{WAIT:'NET STARTS',STANDS:'STOPPED'}[w.who]||w.who,w.who);
-  put('ended',w.who=='NET'?'ends in '+Math.ceil(w.left)+' s. '+w.rule:(w.who=='STANDS'?'Handover back, then on again. ':'')+(w.not?'Not started: '+w.not:w.why?'Last stretch: '+w.why:'Handover on: the net steers '+w.seconds+' s')+'. '+w.rule)}
+  put('ended',w.who=='NET'?'ends in '+Math.ceil(w.left)+' s. '+w.rule:(w.who=='STANDS'?'Handover back, then on again. ':'')+(w.who=='YOU'?'Handover on: the net steers '+w.seconds+' s. ':'')+(w.not?'Not started: '+w.not:w.why?'Last one ended: '+w.why:'Limit '+w.seconds+' s')+'. '+w.rule)}
  const q=on&&st.rec.steer;show('bars',!!q);if(q)bars(q);
  const sick=run&&st&&!deaf?st.sensors:'';put('sens',sick?'SENSORS: '+sick:'');show('sens',!!sick);
  put('r',run?(count.length/2).toFixed(0)+' readings a second ('+source+') · '+Math.abs(angle).toFixed(1)+'° '+(angle<0?'right':'left')+' since Start':'')},200);

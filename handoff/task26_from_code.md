@@ -173,7 +173,8 @@ By sensor: front left 3, front centre 4, front right 1. A false stop about every
 - 297 rows of Scott driving without a mark, more than 5 s after a stretch, or before the first one.
 
 **Three things seen:**
-- After stretch 6 the robot turned 36 degrees to the left with no stick moved and no push on a wheel, with the handover at the Pi and enable on. It looks as if it was turned by hand. To be asked. Enable off first, by the rule.
+- After stretch 6 the robot turned 36 degrees to the left with no stick moved and no push on a wheel, with the handover at the Pi and enable on. **Scott:** it had cut the corner too sharply, and Scott pushed it with a foot to get it off the refrigerator, without thinking. So it probably touched there, or nearly. **Leave this out of any training:**
+  the turn from -58 to -22 degrees, 4 to 5 s after the end of stretch 6. Its rows are marked neither `scott` nor `correction` (`by` is null), so a training that takes only Scott's rows leaves them out by itself. The recording stays as it is.
 - When the inner wheels are told nearly nothing they roll free, and the robot was up to 0.25 m/s for a moment, 0.33 in single rows, in stretch 16. The stop rule uses the real speed, so it ended at 49 cm.
 - In four of the 29 the net's steering jumped by 0.3 or more from one row to the next, with short false readings in the same moment.
 
