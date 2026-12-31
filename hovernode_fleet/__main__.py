@@ -13,7 +13,7 @@ import logging
 import sys
 from pathlib import Path
 
-from . import heading, layout, sonar
+from . import heading, layout, shadow, sonar
 from .deadwheel import Rule, RuleError, load_rule
 from .drive import DriveConfigError, load_config
 from .fleet import Fleet, Found, load_standins, scan_standins_pty, scan_usb
@@ -76,6 +76,8 @@ def main(argv=None):
                     help="where the distance sensors' lines come from, where they sit, and the stop rule")
     ap.add_argument("--heading-config", metavar="FILE",
                     help="the port of the phone's page, the heading sensor (default: config/heading.json; with --no-usb none)")
+    ap.add_argument("--shadow-config", metavar="FILE",
+                    help="the nets that ride along in a recording and steer nothing (default: config/shadow.json; with --no-usb none)")
     ap.add_argument("--recording-config", metavar="FILE", default="config/recording.json",
                     help="how fine a drive is recorded")
     ap.add_argument("--dead-wheel-config", metavar="FILE", default="config/deadwheel.json",
@@ -142,6 +144,9 @@ def main(argv=None):
     reader = attach_sonar(fleet, a.sonar_config, real_wheels=not a.no_usb)
     where = a.heading_config if a.heading_config is not None else None if a.no_usb else "config/heading.json"
     phone = heading.attach(fleet, where) if where is not None else None
+    where = a.shadow_config if a.shadow_config is not None else None if a.no_usb else "config/shadow.json"
+    if recorder is not None and where and fleet.rows_hz == 10:       # the nets look back by rows, ten a second
+        recorder.nets = shadow.load(where)
     fleet.start()
     if a.stats_log:
         from .stats import StatsLogger

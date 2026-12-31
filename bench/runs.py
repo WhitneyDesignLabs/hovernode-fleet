@@ -1,4 +1,4 @@
-"""The list of runs for the net (Task 24): python bench/runs.py FOLDER FILE.jsonl [--recoveries] [--said "..."]
+"""The list of runs for the net (Task 24): python bench/runs.py FOLDER FILE.jsonl [--recoveries] [--shadow] [--said "..."]
 Copies nothing. Reads one recording in FOLDER, writes or replaces its line in FOLDER/runs.jsonl, and prints in one line what was wrong with it."""
 from __future__ import annotations
 
@@ -65,8 +65,9 @@ if __name__ == "__main__":
     ap.add_argument("folder", type=Path)
     ap.add_argument("file")
     ap.add_argument("--recoveries", action="store_true")
+    ap.add_argument("--shadow", action="store_true", help="nets rode along (Task 25): net/train.py leaves these out")
     ap.add_argument("--said", default="")
     a = ap.parse_args()
-    f = facts(a.folder / a.file) | {"recoveries": a.recoveries, "said": a.said}
+    f = facts(a.folder / a.file) | {"recoveries": a.recoveries, "said": a.said, **({"shadow": True} if a.shadow else {})}
     enter(a.folder, f)
     print(words(f))

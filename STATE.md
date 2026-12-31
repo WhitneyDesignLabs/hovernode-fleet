@@ -838,3 +838,23 @@ page on port 8080. On the Pi it runs as `hovernode-fleet.service`.
 - The Pi runs `ae5c8c9`; shut down properly at 11:33, power 0x0. Front pack about 40.3 V after the session (Scott's meter), rear not
   metered; both on the charger.
 - Scott switches the transmitter on in LOW because it has to be, and drives in MIDDLE.
+
+## 31 Dec, 12:05 Phoenix (chat)
+
+- **Task 24 done:** status screen on the phone's page (with Stop, and stopping by itself after two minutes without
+  the Pi); nine runs today plus last night's in the private folder `net-data\2026-12-31\` with `runs.jsonl`.
+- **First net trained and tested at the desk by chat** (`net/prep.py`, `net/train.py`, `net/plot.py`; run as
+  `python net/train.py <folder with the runs>`; needs numpy and scikit-learn). Trained on the lap part of seven
+  clockwise runs (10,329 rows, 17 min), tested on the run of 11:02, which it never saw. Rear sensors left out
+  (Scott walks behind the robot). Two layers of 24, under 1,000 numbers.
+  - Net A, three front sonars and their last second: steering error 0.20 of full stick (always holding the average
+    stick: 0.32), explains about half of the steering.
+  - Net B, the same plus the turn rate: 0.13, about three quarters. Partly because the turn rate echoes the stick
+    of a moment before; to be judged in shadow mode, not from this score.
+  - Throttle: neither predicts it much better than the average. First drives by the net: fixed slow speed, net steers.
+- Nothing has run on the Pi; no net has steered anything.
+
+## 31 Dec, 14:20 Phoenix (Code), Task 25 Part A
+
+- Shadow mode is built, not yet on the Pi: `hovernode_fleet/shadow.py` runs both nets beside each recording (`q` in the finer rows, three bars on the phone's page) and nothing steers by them.
+  Setting `config/shadow.json`, nets `net/models/`, check `net/check.py`, judge `bench/shadow.py`. Chat's figures come out here too (0.20 and 0.13). `handoff/task25_from_code.md`.

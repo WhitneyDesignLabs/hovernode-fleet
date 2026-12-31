@@ -34,3 +34,6 @@ desktop.ini
 faces/logs/
 faces/logs-test/
 tools/register_fleet_mcp.log
+
+# What net/train.py leaves in the folder it is run in
+res.pkl

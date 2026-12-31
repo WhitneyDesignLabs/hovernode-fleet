@@ -2,8 +2,9 @@
 <style>body{margin:0;padding:10px;background:#111;color:#eee;font:18px system-ui;text-align:center}body.alarm{background:#c3201a}
 #rec,#lost,#sens{border-radius:14px;font-weight:800;padding:.12em .1em;margin-bottom:8px;line-height:1.05}#rec{font-size:11vw;background:#444;color:#bbb}#rec.on{font-size:23vw;background:#1c9a4b;color:#fff}
 #lost,#sens{display:none;background:#e02a20;color:#fff}#lost{font-size:17vw}#sens{font-size:9vw}#laps{font-size:27vw;font-weight:800;line-height:1.05}#laps.old,#time.old{color:#777}#time{font-size:15vw;font-weight:700;line-height:1.1}
-.k{color:#aaa;margin:2px 0}.alarm .k{color:#fff}button{width:100%;padding:22px;font-size:34px;font-weight:700;border:0;border-radius:16px;background:#2e7d4f;color:#fff;margin:10px 0}button.stop{background:#555}#m{font-size:26px;font-weight:700}</style>
+.k{color:#aaa;margin:2px 0}.alarm .k{color:#fff}#bars{display:none;margin:4px 0}#bars div{display:flex;align-items:center;gap:8px;height:20px}#bars b{width:3em;text-align:right;font-weight:400;color:#aaa}#bars i{flex:1;height:14px;background:linear-gradient(90deg,#333 49.7%,#aaa 49.7% 50.3%,#333 50.3%);position:relative}#bars u{position:absolute;top:0;height:14px}button{width:100%;padding:22px;font-size:34px;font-weight:700;border:0;border-radius:16px;background:#2e7d4f;color:#fff;margin:10px 0}button.stop{background:#555}#m{font-size:26px;font-weight:700}</style>
 <div id=rec>NOT STARTED</div><div id=lost>HEADING LOST</div><div id=sens></div><div id=laps>-</div><div class=k id=lw>laps, + is left</div><div id=time>-</div>
+<div id=bars><div><b>you</b><i><u style=background:#eee></u></i></div><div><b>net A</b><i><u style=background:#e8772e></u></i></div><div><b>net B</b><i><u style=background:#4a9be8></u></i></div></div>
 <div id=m></div><button id=b>Start</button><div class=k id=r></div><div class=k id=l></div><div class=k id=e></div>
 <script>
 // The phone's turn rate about whatever is upright, with the phone's own time stamps. Nothing is loaded from, or sent to, anywhere but the server
@@ -32,6 +33,8 @@ function old(){return new Promise(done=>{                 // the older way, if t
  addEventListener('devicemotion',f);stops.push(()=>removeEventListener('devicemotion',f))})}
 async function awake(){try{lock=await navigator.wakeLock.request('screen');$('l').textContent='The screen is kept on.';lock.addEventListener('release',()=>{if(run)$('l').textContent='The screen may go off.'});return'granted'}
  catch(x){$('l').textContent='The screen may go off: '+(x.message||x);return'refused: '+x}}
+const U=[...document.querySelectorAll('#bars u')];
+function bars(v){v.forEach((x,i)=>{const w=x==null?0:Math.min(1,Math.abs(x))*50;U[i].style.width=w+'%';U[i].style.left=(x<0?50-w:50)+'%'})}      // steering, + to the right, full stick to the end
 function beep(){try{const o=snd.createOscillator(),g=snd.createGain();o.frequency.value=880;g.gain.value=.6;o.connect(g).connect(snd.destination);o.start();o.stop(snd.currentTime+.35)}catch(x){}}
 function halt(why){                         // the sensors off, the screen given back, nothing sent any more
  say('stopped: '+(why||'Stop tapped'));stops.forEach(f=>f());stops=[];run=null;buf=[];count=[];st=null;
@@ -62,6 +65,7 @@ setInterval(()=>{const n=performance.now(),deaf=run&&n-okAt>2000,on=run&&st&&st.
  put('laps',laps==null?'-':(laps<-.05?'−':laps>=.05?'+':'')+Math.abs(laps).toFixed(1),on?'':'old');put('lw',(on||!rec?'laps, + is left, − is right':deaf?'laps, as last heard':'laps of the last run')+(rec&&rec.gaps?' · '+rec.gaps+' gap'+(rec.gaps>1?'s':'')+': may be off':''));
  put('time',rec?Math.floor(s/60)+':'+String(s%60).padStart(2,'0'):'-',on?'':'old');
  show('lost',lost);document.body.className=lost?'alarm':'';if(lost&&n-beepAt>=1000){beepAt=n;beep()}
+ const q=on&&st.rec.steer;show('bars',!!q);if(q)bars(q);
  const sick=run&&st&&!deaf?st.sensors:'';put('sens',sick?'SENSORS: '+sick:'');show('sens',!!sick);
  put('r',run?(count.length/2).toFixed(0)+' readings a second ('+source+') · '+Math.abs(angle).toFixed(1)+'° '+(angle<0?'right':'left')+' since Start':'')},200);
 document.addEventListener('visibilitychange',()=>{epoch++;lead=Infinity;trip=null;         // the page's clock stands still while the phone sleeps

@@ -17,6 +17,7 @@ The Pi only listens: nothing here sends anything. One file per recording, one JS
                                         the left; degrees a second; age of the last reading in ms; gaps so far]. The angle is that of the last reading, so
                                         of the moment m - age. Unknown (nothing for half a second): the first two are null. What was turned in a gap is lost
                                         and the angle goes on without it. Zero is the first row with a heading: `from_s` in the end line says when that was
+                                        `q` what two nets that steer nothing would have done with the sticks (Task 25, shadow.py; not there without them)
   {"k": "node", ...}                    a node that joined, or was read again, while recording
   {"k": "end", ...}                     why it ended, and a summary
 `m` is the Pi's monotonic clock and `w` its wall clock, both in seconds, when the line was read from the port. Line the
@@ -40,6 +41,7 @@ from collections import deque
 from pathlib import Path
 
 from .protocol import IFACE_WORDS, PATTERNS
+from .shadow import Ride
 
 log = logging.getLogger("hovernode_fleet")
 
@@ -157,7 +159,7 @@ class Active:
     """One running recording and its writer thread."""
 
     def __init__(self, path: Path, machine: str, states: list, commit: str, clock, limit_s: float, limit_bytes: int,
-                 on_end, free=None, auto: bool = False, sensors: dict | None = None, heading=None):
+                 on_end, free=None, auto: bool = False, sensors: dict | None = None, heading=None, nets=None):
         self.path, self.machine, self.clock, self.auto = path, machine, clock, auto
         self.limit_s, self.limit_bytes, self.on_end = limit_s, limit_bytes, on_end
         self.free = free or (lambda: shutil.disk_usage(path.parent).free)
@@ -165,6 +167,7 @@ class Active:
         self.lost = 0
         self.lines = 0
         self.heading, self.turned = heading, None       # heading.Heading or None; what this recording says of it
+        self.ride = Ride(nets) if nets else None        # the nets that ride along: written into the rows, read by nobody else
         self.bytes = 0
         self.labels: dict[str, str] = {}
         self.sum = Summary()
@@ -181,7 +184,8 @@ class Active:
                               "line the wheels up on m, not on ms=",
                      "signs": "lines are as the node sent them (wire sign); + for the machine is wire x -1 with fwd_dir F, "
                               "x +1 with R",
-                     "sensors": sensors, **self._way(), "nodes": [node_facts(s, self.label(s)) for s in states]})
+                     "sensors": sensors, **self._way(), **({"nets": {k: {"file": n.file, "sha256": n.sha} for k, n in nets.items()}} if nets else {}),
+                     "nodes": [node_facts(s, self.label(s)) for s in states]})
         self.f.flush()
         self.thread = threading.Thread(target=self._run, name=f"record-{machine}", daemon=True)
         self.thread.start()
@@ -216,6 +220,16 @@ class Active:
             return [None, None, age, s["gaps"]]
         s["degrees"] = round(h["total"] - self.zero["total"], 2)
         return [s["degrees"], round(h["rate"], 1), age, s["gaps"]]
+
+    def shadow(self, d: dict) -> list | None:
+        """What the nets would have done in this row. Whatever goes wrong in there, the row is written."""
+        try:
+            return self.ride.row(d)
+        except Exception:  # noqa: BLE001
+            log.exception("the nets that ride along failed: none in the rest of this recording")
+            self.ride.row = lambda d: None
+            self.ride.last = None
+            return None
 
     def put(self, d: dict):
         if self.why is not None:
@@ -290,6 +304,7 @@ class Recorder:
         self.on_end = on_end or (lambda machine, text: None)
         self.sensors: dict | None = None        # where the distance sensors sit (config/sonar.json), for the first line of each file
         self.heading = None                     # where the heading comes from (heading.Heading: the phone), if anything is set up
+        self.nets = None                        # the nets that ride along (shadow.load), if any are set up
         self.active: dict[str, Active] = {}     # machine -> the recording its button started
         self.autos: dict[str, Active] = {}      # machine -> the one that started by itself
         self.lock = threading.Lock()
@@ -318,7 +333,7 @@ class Recorder:
                 base = f"{re.sub(r'[^A-Za-z0-9_-]', '_', machine)}_{time.strftime('%Y-%m-%d_%H-%M-%S')}{'_auto' if auto else ''}"
                 path = self.folder / f"{base}.jsonl"
                 a = Active(path, machine, states, self.commit, self.clock, self.limit_s, self.limit_bytes, self._ended,
-                           self.free, auto, self.sensors, self.heading)
+                           self.free, auto, self.sensors, self.heading, self.nets)
             except OSError as e:
                 raise RecordError(f"the file could not be made: {e}") from e
             running[machine] = a
@@ -366,12 +381,15 @@ class Recorder:
     def row(self, machine: str, d: dict, now: float, wall: float):
         h = self.heading.at(now) if self.heading is not None else None
         for a in self._of(machine):
-            a.put({"k": "row", "m": round(now, 4), "w": round(wall, 3), **d, **({"y": a.turn(h)} if h is not None else {})})
+            r = {"k": "row", "m": round(now, 4), "w": round(wall, 3), **d, **({"y": a.turn(h)} if h is not None else {})}
+            a.put(r | {"q": a.shadow(r)} if a.ride is not None else r)
 
     def state(self) -> dict | None:
-        """The recording that runs (the one by itself, if two do): its seconds, the degrees turned in it and its gaps; None: none runs."""
+        """The recording that runs (the one by itself, if two do): its seconds, the degrees turned in it, its gaps, and `steer` in the newest row, Scott's and each net's;
+        None: none runs."""
         a = next(iter((*self.autos.values(), *self.active.values())), None)
-        return a and {"seconds": round(self.clock() - a.started, 1), "degrees": (a.turned or {}).get("degrees"), "gaps": (a.turned or {}).get("gaps", 0)}
+        return a and {"seconds": round(self.clock() - a.started, 1), "degrees": (a.turned or {}).get("degrees"), "gaps": (a.turned or {}).get("gaps", 0),
+                      **({"steer": a.ride.last} if a.ride is not None and a.ride.last else {})}
 
     def node(self, st):
         for a in self._of(st.machine or ""):
