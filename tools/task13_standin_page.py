@@ -4,10 +4,14 @@ http://127.0.0.1:<port>/       skid4 with a Moves panel; the limits and the geom
 http://127.0.0.1:<port>/act?auto=1&enable=1&on=1&stuck=RF&heal=RF&hang=LF&slow=RF&fault=RF&brownout=LR   (any of them; answers the state)
 http://127.0.0.1:<port>/act?front=250&rear=-1     what the stand-in distance sensors see in the middle, mm (0 nothing, -1 no answer). Start with
                                a third argument "rule" to have the obstacle stop on: here, and only here, the wheels are stand-ins too
+http://127.0.0.1:<port>/act?left=600&right=900&range=1500     the same at the front left and right, and the speed range switch in us
+With a further argument "net" (Task 26): the nets ride along, net A2 may steer once the switch is on, and the phone's page is at <port + 1>, without TLS.
 Drive mode is off at the start, as on the Pi: the switch on the page turns it on."""
 import logging
+import os
 import sys
 import tempfile
+import threading
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -15,7 +19,7 @@ sys.path.insert(0, str(ROOT))
 
 from nicegui import app, ui  # noqa: E402
 
-from hovernode_fleet import api, layout, page, sonar  # noqa: E402
+from hovernode_fleet import api, heading, layout, page, pilot, shadow, sonar  # noqa: E402
 from hovernode_fleet.drive import DriveConfig  # noqa: E402
 from hovernode_fleet.fleet import Fleet, Found  # noqa: E402
 from hovernode_fleet.moves import load_geometry, load_limits  # noqa: E402
@@ -37,17 +41,29 @@ def main():
                   event_log=data / "events.jsonl", recorder=Recorder(data / "recordings", program_commit()),
                   move_limits=load_limits(ROOT / "config" / "moves.json"),
                   geometries={"skid4": load_geometry(ROOT / "machines" / "skid4.json")}, drive_on=False)
-    fleet.sonar = sonar.Sonar(standin=True)
+    net = "net" in sys.argv
+    fleet.sonar = sonar.Sonar(standin=not net)        # with it the made-up distances must reach the rows, or the net has no answer
     fleet.guard = sonar.Guard(fleet.sonar, fleet.all_moves, "skid4", "rule" in sys.argv, sonar.load_config(ROOT / "config" / "sonar.json").places, (3, 3), 9)
     reader = sonar.Reader(fleet.sonar, sonar.STANDIN)
     reader.start()
+    if net:
+        os.chdir(ROOT)
+        fleet.rows_hz = 10
+        fleet.recorder.nets = shadow.load("config/shadow.json")
+        fleet.heading = fleet.recorder.heading = heading.Heading(fleet.clock)
+        fleet.heading.status = lambda: heading.status(fleet)
+        threading.Thread(target=heading.serve("127.0.0.1", port + 1, fleet.heading, None).serve_forever, daemon=True).start()
+        pilot.attach(fleet, "config/pilot.json")
+        for s in sds.values():
+            s.tx_range_us = 1500
     fleet.start()
     page.build(fleet, layout.load_all(ROOT / "machines"))
     api.register(app, fleet)
 
     @app.get("/act")
     def act(auto: int | None = None, enable: int | None = None, on: int | None = None, stuck: str = "", heal: str = "",
-            hang: str = "", slow: str = "", fault: str = "", brownout: str = "", front: int | None = None, rear: int | None = None, dial: int | None = None):
+            hang: str = "", slow: str = "", fault: str = "", brownout: str = "", front: int | None = None, rear: int | None = None, dial: int | None = None,
+            left: int | None = None, right: int | None = None, range: int | None = None):
         for s in sds.values():
             for name, v in (("tx_auto", auto), ("tx_enable", enable), ("tx_on", on)):
                 if v is not None:
@@ -55,9 +71,12 @@ def main():
         if dial is not None:
             for s in sds.values():
                 s.tx_dials = (dial, 1133)
-        for i, v in ((1, front), (4, rear)):
+        for i, v in ((0, left), (1, front), (2, right), (4, rear)):
             if v is not None:
                 reader.board.mm[i] = v
+        if range is not None:
+            for s in sds.values():
+                s.tx_range_us = range
         if stuck in sds:
             sds[stuck].stuck = True
         if heal in sds:

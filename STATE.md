@@ -867,3 +867,23 @@ page on port 8080. On the Pi it runs as `hovernode-fleet.service`.
 - The rear right sensor had been bumped out of its place, probably against the charging place; set back by Scott about 14:16.
 - No net has steered anything.
 - Packs after the session (Scott's meter): front 40.3 V, rear 37.9 V. The rear is the weaker one again and under the 38 V needed to start: charge before the next session, and meter both before and after it.
+
+## 31 Dec, 15:30 Phoenix (chat)
+
+- **Shadow mode done (Task 25):** six runs; the nets cost the Pi about 1 ms a row, no row late. Net A follows the
+  course but steers 0.4 to 0.6 s late (0.19 to 0.24). Net B's score is mostly the echo of Scott's stick in the turn
+  rate (a straight line from the turn rate alone does as well): it will not steer.
+- **Chat retrained at the desk on the shadow runs:** the middle of 3 rows and aiming at the stick 0.5 s ahead takes
+  the lateness away (0.0 s) at the same error (0.21, 0.23, 0.18 on the three normal shadow runs). That is net A2.
+- Task 26 written: A2 exported; a mode in which a net may steer at a fixed 0.20 m/s, a few seconds at a time, under
+  the stop rule and Scott's handover switch; wheels up first, then short stretches on the floor.
+- Packs after the session: front 40.3 V, rear 37.9 V. Rear sensor right was bumped before the first shadow run.
+
+## 31 Dec, 15:35 Phoenix (Code, Task 26 Parts A and B at the desk)
+
+- **Net A2 is exported** and rides along beside A and B; not late any more (0 to 0.2 s). Figures as chat's, but for the chance of the training.
+- **The mode in which A2 may steer is built** (`hovernode_fleet/pilot.py`, `config/pilot.json`): 0.20 m/s forward, 10 s at first, off at every start; then Scott's handover switch starts and ends each stretch.
+  Tried against stand-ins only. **No net has steered the real robot yet, and the Pi does not have this version yet.**
+- The mix gives the same wheel speeds as Scott's recorded sticks did: wheels up is skipped, as Scott wished. First stretch: 3 s, in the open.
+- **Open, for chat and Scott:** at "how close" 30 cm the stop rule would have ended a stretch 7 to 25 times in each recording of Scott's own laps. A whole lap will probably not finish.
+- Before Part C: packs charged (rear read 37.9 V), a pull and a restart on Scott's yes.

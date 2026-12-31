@@ -15,7 +15,7 @@ from collections import deque
 from dataclasses import dataclass, field
 
 from . import protocol
-from .drive import BEAT_MAX_S, CHAT, SEND_EVERY_S, SEND_STEP, START_LIMIT_S, Drive, DriveRefused, blocked, switch_on
+from .drive import BEAT_MAX_S, CHAT, NET, SEND_EVERY_S, SEND_STEP, START_LIMIT_S, Drive, DriveRefused, blocked, switch_on
 from .lineage import DRIFT, LineAge
 from .protocol import (Parser, RUNAWAY_PART, RX_BAD, RefusedLine, STOP_LINE, V_REPLY, build_line, cfg_set_text, fault_text, fault_words,
                        not_known, rx_text, stop_words, v_line)
@@ -555,6 +555,9 @@ class NodeState:
         return False, ev
 
 
+OWN_TOP = ("pivot", "stretch")      # kinds of move with a top speed of their own, above that of one Start (moves.py)
+
+
 class NodeLink:
     """Keeps one NodeState up to date from one Transport. Thread-safe snapshots through `lock`.
 
@@ -728,7 +731,7 @@ class NodeLink:
                 return hold
             if d.move is None and now - d.started >= self.drive_seconds:
                 return f"the time limit of {self.drive_seconds:g} s for one Start is up"
-            if d.owner != CHAT and now - self.beats.get(d.owner, -math.inf) > BEAT_MAX_S:
+            if d.owner not in (CHAT, NET) and now - self.beats.get(d.owner, -math.inf) > BEAT_MAX_S:
                 return "the page that started it is gone (closed, hidden or cut off)"
             if self.node_refused:
                 return f"the node did not take the speed: {self.node_refused}"
@@ -737,7 +740,7 @@ class NodeLink:
             return blocked(st, now, d.target or None)
 
     def _drive_write(self, cmd: str, now: float, top: float = 0.0):
-        """top: the highest speed of the move this wheel is part of. In a pivot it may be above the limit of one Start (config/drive.json)."""
+        """top: the highest speed of the move this wheel is part of. In a pivot, and where a net steers, it may be above the limit of one Start (config/drive.json)."""
         line = build_line(cmd, drive_limit=None if self.drive_limit is None else max(self.drive_limit, top))
         self.t.write(line)
         self.sent.append((now, line.text))
@@ -778,7 +781,7 @@ class NodeLink:
                         self.drive_limit, self.limit_ends = None, False
             elif d and (d.last_sent is None or now - d.last_sent >= SEND_EVERY_S or mv is not None and (
                     abs(d.target - d.sent_target) >= SEND_STEP or not d.target and d.sent_target)):
-                self._drive_write(v_line(d.wire), now, mv.top if mv is not None and mv.kind == "pivot" else 0.0)
+                self._drive_write(v_line(d.wire), now, mv.top if mv is not None and mv.kind in OWN_TOP else 0.0)
                 d.last_sent, d.sent_target = now, d.target
 
     def _drive_x(self, why: str, d: Drive | None, now: float):

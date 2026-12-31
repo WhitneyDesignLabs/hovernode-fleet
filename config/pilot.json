@@ -1,0 +1,12 @@
+{
+  "_note": "The mode in which net A2 may steer (Task 26, hovernode_fleet/pilot.py). Off at every start of the program; Scott turns it on, on the fleet page, and then the handover switch starts and ends each stretch. Without this file, or with anything wrong in it, the mode is not there.",
+  "net": "net/models/a2.json",
+  "_net": "Only net A2 is taken, and only its steering.",
+  "speed_m_s": 0.20,
+  "_speed_m_s": "Fixed, forward. More than 0.25 is refused (Task 26). Scott drove the laps the net learned from at 0.21 to 0.35 m/s.",
+  "seconds": 10,
+  "_seconds": "Time limit of one stretch at the start of the program. The page offers 3, 5, 10 and 60.",
+  "steer_gain": 0.5,
+  "dead_us": 20,
+  "_mix": "The wheels' own settings ibus_steer_gain and ibus_dead_us, with which they mix Scott's sticks. The fleet does not read these two from the nodes; the figures are the factory's, and recorded drives agree with them (bench/mix.py). If one is ever changed on a node's page, change it here."
+}

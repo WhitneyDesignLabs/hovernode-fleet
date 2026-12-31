@@ -1,5 +1,5 @@
 {
-  "_note": "Small nets that ride along (Task 25, hovernode_fleet/shadow.py). Their output goes into the recording and onto the phone's page and nowhere else: nothing steers by it.",
-  "nets": {"a": "net/models/a.json", "b": "net/models/b.json"},
+  "_note": "Small nets that ride along (Tasks 25 and 26, hovernode_fleet/shadow.py). Their output goes into the recording and onto the phone's page and nowhere else: nothing steers by it. The mode in which net A2 may steer has its own file, config/pilot.json.",
+  "nets": {"a": "net/models/a.json", "b": "net/models/b.json", "a2": "net/models/a2.json"},
   "_nets": "letter: file, from the folder the program runs in. null: off."
 }

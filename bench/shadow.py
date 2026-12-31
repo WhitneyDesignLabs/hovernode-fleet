@@ -10,9 +10,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from hovernode_fleet.shadow import Net, Ride  # noqa: E402
+from hovernode_fleet.shadow import AT, LETTERS as NETS, Net, Ride  # noqa: E402
 
-NETS = ("a", "b")
 BIN, APART, FEW = 15, 40, 20            # degrees of a lap in one place, between two places named, and rows a place must have
 LOOK = 15                               # rows to and fro in which the same steering is looked for
 
@@ -75,7 +74,7 @@ def judge(path: Path, fresh: bool = False) -> dict:
     q = [r.get("q") for r in rows] if had and not fresh else again(rows)
     if had:
         both = [(a, b) for a, b in zip((r.get("q") for r in rows), again(rows))]
-        out["apart"] = max((abs(u - v) for a, b in both if a and b for u, v in zip(a[:4], b[:4]) if u is not None and v is not None), default=None)
+        out["apart"] = max((abs(u - v) for a, b in both if a and b for u, v in zip(a[:4] + a[5:], b[:4] + b[5:]) if u is not None and v is not None), default=None)
         out["nulls_differ"] = sum((a is None) != (b is None) for a, b in both)
         ms = sorted(a[4] for a, _ in both if a)
         out["ms"] = {"middle": ms[len(ms) // 2], "99 of 100": ms[int(len(ms) * .99)], "longest": ms[-1]}
@@ -83,8 +82,10 @@ def judge(path: Path, fresh: bool = False) -> dict:
     out["row_step_ms"] = {"middle": round(step[len(step) // 2], 1), "99 of 100": round(step[int(len(step) * .99)], 1), "longest": round(step[-1], 1), "over 110": sum(v > 110 for v in step), "of": len(step)}
     part, stick = laps(rows), [(r["c"][0] - 1500) / 500 if r.get("c") else 0.0 for r in rows]
     out["lap_rows"] = len(part)
-    for j, k in enumerate(NETS):
-        net = [v and v[2 * j] for v in q]
+    if any(v and len(v) < 7 for v in q):          # from before net A2 rode along
+        q = again(rows)
+    for k in NETS:
+        net = [v and v[AT[k]] for v in q]
         d = [abs(net[i] - stick[i]) for i in part if net[i] is not None]
         out[k] = {"steering_error": round(sum(d) / len(d), 3), "places": places(rows, part, net, stick)}
     return out

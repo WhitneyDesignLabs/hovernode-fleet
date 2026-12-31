@@ -94,6 +94,7 @@ class Fleet:
         self.all_moves = Moves(self, move_limits, geometries) if self.drive_config and move_limits and geometries else None
         self.sonar = self.guard = None             # the distance sensors and their watch (sonar.py), set by the program
         self.heading = None                        # the phone's heading (heading.py), set by the program: recorded and shown, used by nothing that moves
+        self.pilot = None                          # the mode in which a net may steer (pilot.py), set by the program
         self.watch = Watch(rule)                   # the dead-encoder cross-check (deadwheel.py)
         self.rows_hz = 0.0                         # rows a second of the finer recording (recorder.load_rows), set by the program; 0: off
         self.wheel_now: dict[str, tuple] = {}      # chip -> (counts, push %, when), from its newest live line
@@ -159,6 +160,8 @@ class Fleet:
             else:
                 why = f"drive mode was turned off on {who}"
                 self.drive_on = False
+                if self.pilot is not None:
+                    self.pilot.on = False                  # no lock: its own may be held while it waits for that of the moves
                 if self.all_moves is not None:
                     self.all_moves.drive_off(why)
                 for link in list(self.links.values()):
@@ -321,9 +324,12 @@ class Fleet:
             v = self.sonar.view(now)["mm"] if self.sonar is not None and not self.sonar.standin else None     # made-up distances are not data
             mv = self.all_moves.running.get(machine) if self.all_moves is not None else None
             how = [self.guard.near_mm, self.guard.who, mv.cap if mv is not None and mv.cap < math.inf else None] if self.guard is not None else None
-            self.recorder.row(machine, {"p": [g and g[0] for g in got], "a": [g and round((now - g[2]) * 1000) for g in got],
-                                        "u": [g and g[1] for g in got], "c": heard and heard.ch[:10], "s": v,
-                                        "sn": self.sonar.count if v is not None else None, "h": how}, now, wall)
+            d = {"p": [g and g[0] for g in got], "a": [g and round((now - g[2]) * 1000) for g in got],
+                 "u": [g and g[1] for g in got], "c": heard and heard.ch[:10], "s": v,
+                 "sn": self.sonar.count if v is not None else None, "h": how}
+            if self.pilot is not None and self.pilot.machine == machine:
+                d |= self.pilot.row(d, now)
+            self.recorder.row(machine, d, now, wall)
 
     def _rows(self):
         due = time.monotonic()
@@ -517,6 +523,11 @@ class Fleet:
                     self.all_moves.step(self.clock())
             except Exception:  # noqa: BLE001  (the links stop a move by themselves; this only writes it down)
                 log.exception("looking after the move failed this once")
+            try:
+                if self.pilot is not None:
+                    self.pilot.step(self.clock())
+            except Exception:  # noqa: BLE001  (a running stretch is ended by the links; this only begins one)
+                log.exception("the mode in which a net may steer failed this once")
 
     def _run(self):
         while not self._stop.is_set():

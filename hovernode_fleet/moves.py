@@ -48,7 +48,9 @@ from .drive import BEAT_MAX_S, CHAT, Drive, DriveRefused, NEUTRAL, range_share
 from .protocol import fault_text, own_stop_words
 from .words import fault_mark, own_stop_lines
 
-KINDS = ("straight", "pivot")
+KINDS = ("straight", "pivot")       # what can be asked for. A third is never asked for, only begun by Scott's handover switch:
+STEER = "stretch"                   # a net steers (pilot.py), forward
+FORWARD = ("straight", STEER)       # what the obstacle stop watches
 WAY = {"front": "forwards", "rear": "backwards"}
 SIDES = {"front": 1, "rear": -1}     # the way a straight move goes when an obstacle on this side is in its way
 MOVES_KEPT = 10
@@ -593,18 +595,24 @@ def did_words(d: dict) -> str:
     stood = "" if d["short_m"] is None else f". It stood still {d['short_m'] * 1000:.0f} mm before the end and was ended there"
     if d["kind"] == "straight":
         return f"asked {d['amount']:+.3f} m, wheels say {d['mean_m']:+.3f} m on average{stood}"
+    if d["kind"] == STEER:
+        return f"the wheels say {d['mean_m']:+.2f} m and {d['angle_deg']:+.0f}°"
     return (f"asked {d['amount']:+.0f}°, wheels say {d['angle_deg']:+.0f}° (by {' and '.join(d['by']) if len(d['by']) < 4 else 'all four'}), "
             f"true heading not measured{stood}")
 
 
 def so_far_words(d: dict) -> str:
     """While it runs: no error yet."""
+    if d["kind"] == STEER:
+        return wheel_words(d)
     if d["kind"] == "pivot":
         return " · ".join(f"{p} {w['did_m']:+.2f} m" for p, w in d["wheels"].items()) + f" · turned {d['turn_m']:.2f} m of {d['turn_ask_m']:.2f}"
     return " · ".join(f"{p} {w['did_m']:+.2f} m of {w['ask_m']:+.2f}" for p, w in d["wheels"].items())
 
 
 def wheel_words(d: dict) -> str:
+    if d["kind"] == STEER:
+        return " · ".join(f"{p} {w['did_m']:+.2f} m{'' if w['known'] else ' (LAST COUNT BEFORE ITS LINK WAS LOST)'}" for p, w in d["wheels"].items())
     if d["kind"] == "pivot":                 # every wheel scrubs its own way: there is no error of one wheel
         return " · ".join(f"{p} {w['did_m']:+.3f} m{'' if w['known'] else ' (LAST COUNT BEFORE ITS LINK WAS LOST)'}" for p, w in d["wheels"].items()) + \
                f" · {' and '.join(d['by']) if len(d['by']) < 4 else 'all four'} {d['turn_m']:.3f} m of {d['turn_ask_m']:.3f}"
@@ -853,35 +861,57 @@ class Moves:
             self.count += 1
             mv = Move(self.count, machine, kind, amount, speed, who, owner, now, time.time(), self.limits, g, prof, room,
                       (route.number, route.at + 1, len(route.moves)) if route else None)
-            for link in links:                 # all four locks, always in the order of the chip ids; the links take only their own
-                link.dlock.acquire()
-            try:
-                for link in links:             # asked once more, now that nothing can come between
-                    st = link.state
-                    with link.lock:
-                        why = ("it is being driven or stopped" if link.drive is not None or link.stop_asked is not None else
-                               link.drive_blocked(now) or self._wheel_refusal(g, st.position, st, now, speed))
-                        if why:
-                            raise DriveRefused(f"{st.position}: {why}")
-                        ask = round(travel[st.position] / g.circumference_m * st.cpr)
-                        mv.wheels[st.chip] = Wheel(st.position, st.chip, st.machine_factor(), st.cpr, ask, st.pos, st.pos,
-                                                   st.r_at, now)
-                for link in links:
-                    st = link.state
-                    link.node_refused = link.node_stopped = None
-                    link.drive = Drive(0.0, 0.0, owner, st.stops, st.restarts, now, move=mv)
-                if route is not None:
-                    route.move, route.at, route.written = mv, route.at + 1, None
-                    route.before = {link.state.chip: (link.state.stops, link.state.restarts, link.state.handovers, link.state.own_count)
-                                    for link in links}
-                self.running[machine] = mv          # last: step() ends a move whose links do not carry it
-            finally:
-                for link in links:
-                    link.dlock.release()
+            self._hand_over(mv, links, travel, speed, now, route)
         slower = "" if prof.cruise > speed - 0.001 else f" (the machine at {prof.cruise:.2f}, so that a slow wheel can catch up)"
         near = f"; how close: {fleet.guard.near_words()}" if kind == "straight" and fleet.guard is not None else ""
         fleet.machine_event(machine, f"{mv.title}: {who} asked {mv.ask}: started, about {prof.seconds:.0f} s{slower}{near}")
         return {"number": mv.number, "ask": mv.ask, "seconds": prof.seconds, "machine": machine}
+
+    def _hand_over(self, mv: Move, links: list, travel: dict, speed: float, now: float, route: Route | None = None):
+        """Under self.lock: the move goes to its four links, or to none of them (DriveRefused)."""
+        for link in links:                 # all four locks, always in the order of the chip ids; the links take only their own
+            link.dlock.acquire()
+        try:
+            for link in links:             # asked once more, now that nothing can come between
+                st = link.state
+                with link.lock:
+                    why = ("it is being driven or stopped" if link.drive is not None or link.stop_asked is not None else
+                           link.drive_blocked(now) or self._wheel_refusal(mv.geometry, st.position, st, now, speed))
+                    if why:
+                        raise DriveRefused(f"{st.position}: {why}")
+                    ask = round(travel[st.position] / mv.geometry.circumference_m * st.cpr)
+                    mv.wheels[st.chip] = Wheel(st.position, st.chip, st.machine_factor(), st.cpr, ask, st.pos, st.pos,
+                                               st.r_at, now)
+            for link in links:
+                st = link.state
+                link.node_refused = link.node_stopped = None
+                link.drive = Drive(0.0, 0.0, mv.owner, st.stops, st.restarts, now, move=mv)
+            if route is not None:
+                route.move, route.at, route.written = mv, route.at + 1, None
+                route.before = {link.state.chip: (link.state.stops, link.state.restarts, link.state.handovers, link.state.own_count)
+                                for link in links}
+            self.running[mv.machine] = mv          # last: step() ends a move whose links do not carry it
+        finally:
+            for link in links:
+                link.dlock.release()
+
+    def start_stretch(self, make, machine: str, top: float) -> Move:
+        """A net steers (pilot.py, the only caller): the checks and the way to the wheels of any move. make(number, wall time): the stretch. top: the most a wheel
+        may be told. Raises DriveRefused; then nothing was sent."""
+        now, g = self.fleet.clock(), self.geometries[machine]
+        with self.lock:
+            why = self.refusal(machine, now, top) or self.in_the_way(machine, STEER, 1.0)
+            if why:
+                raise DriveRefused(why)
+            states = {p: ns[0] for p, ns in self.nodes_of(machine).items()}
+            links = [self.fleet.links[states[p].chip] for p in sorted(states, key=lambda p: states[p].chip)]
+            missing = [p for p, st in states.items() if self.fleet.drive_limit(st.chip) is None]
+            if missing:
+                raise DriveRefused(f"{', '.join(missing)}: not in config/drive.json")
+            self.count += 1
+            mv = make(self.count, time.time())
+            self._hand_over(mv, links, {p: 0.0 for p in g.wheels}, top, now)
+        return mv
 
     def start_route(self, moves: list, who: str, owner: str, machine: str | None = None) -> dict:
         """The one way a route begins, for the page and for chat. moves: [(kind, amount, speed)]. Every move is checked
@@ -961,11 +991,12 @@ class Moves:
         """Why a move of this kind and direction may not start: that way is closed after an obstacle stop, or an obstacle is reported
         there now. A pivot and the other way may."""
         for side, sign in SIDES.items():
-            if kind == "straight" and amount * sign > 0:
+            if kind in FORWARD and amount * sign > 0:
                 if side in self.closed[machine]:
                     return closed_words(side, self.closed[machine][side])
                 if side in self.obstacles[machine]:
-                    return f"something is in the way: {obstacle_words(side, self.obstacles[machine][side])}. A move the other way or a turn is taken"
+                    return f"something is in the way: {obstacle_words(side, self.obstacles[machine][side])}. " + (
+                        "Drive it clear first" if kind == STEER else "A move the other way or a turn is taken")
         return None
 
     def open_way(self, side: str, why: str, machine: str | None = None):
@@ -1020,7 +1051,8 @@ class Moves:
                         pass
         what = mv.title + ": " + mv.ask if mv is not None else f"route {rt.number}, between two moves"
         self.last_obstacle[machine] = {"side": side, "mm": mm, "who": who, "wall": time.time(), "ended": what, "number": mv and mv.number}
-        self.closed[machine] = {**self.closed[machine], side: self.last_obstacle[machine]}
+        if mv is None or mv.kind != STEER:            # after a stretch Scott takes the wheels himself, and what is still seen there holds the next one back
+            self.closed[machine] = {**self.closed[machine], side: self.last_obstacle[machine]}
         self.fleet.machine_event(machine, f"{why}: ended {what}" + (f": x to {', '.join(sorted(sent))}" if sent else ""))
         return what
 
@@ -1089,7 +1121,8 @@ class Moves:
                 last = self.last_obstacle[machine]
                 if last is not None and last["number"] == mv.number:       # replaced whole: the page reads it
                     self.last_obstacle[machine] = {**last, "ran_mm": max(abs(w["after_m"]) for w in d["wheels"].values()) * 1000}
-                self.history[machine] = (self.history[machine] + [d])[-MOVES_KEPT:]
+                if mv.kind != STEER:
+                    self.history[machine] = (self.history[machine] + [d])[-MOVES_KEPT:]
                 self.traces[machine] = (self.traces[machine] + [{
                     "number": mv.number, "ask": mv.ask, "wall": mv.wall, "why": mv.why,
                     "wheels": {w.position: list(w.trace) for w in mv.wheels.values()}}])[-MOVES_KEPT:]
@@ -1100,6 +1133,10 @@ class Moves:
                 if rt is not None and rt.move is mv:
                     rt.written = now
                 del self.running[machine]
+                if mv.kind == STEER:
+                    mv.pilot.ended(mv, d, now)
+                    self.fleet.machine_event(machine, f"{mv.title}: {did_words(d)}. {wheel_words(d)}" + ("" if still else ". NOT EVERY WHEEL WAS SEEN AT REST YET"))
+                    continue
                 self.fleet.machine_event(machine, f"{mv.title}: {mv.who} asked {mv.ask}: ended after {d['seconds']:.1f} s: "
                                                   f"{mv.why}. {did_words(d)}. {step_words(d)}. {wheel_words(d)}" +
                                          ("" if still else ". NOT EVERY WHEEL WAS SEEN AT REST YET"))

@@ -17,11 +17,11 @@ import time
 
 from nicegui import Client, run, ui
 
-from . import pipower, sonar, transmitter
+from . import pilot, pipower, sonar, transmitter
 from .drive import DriveRefused
 from .fleet import Fleet
 from .layout import Layout, place
-from .moves import WAY, closed_words, did_words, obstacle_words, route_end_words, so_far_words, step_words, wheel_words
+from .moves import STEER, WAY, closed_words, did_words, obstacle_words, route_end_words, so_far_words, step_words, wheel_words
 from .protocol import IFACE_WORDS, RefusedLine, fault_words, text_problem
 from .recorder import RecordError, hms, size_words
 from .words import (FROZEN_MARK, ago, clock, counters, facts, fault_mark, fmt, frozen_stops, hang_mark, label, own_stop_lines, start_mark,
@@ -522,6 +522,16 @@ class MovesPanel:
                 self.chat = ui.switch("Chat may ask for moves", value=fleet.all_moves.chat_may[machine],
                                       on_change=lambda e: self.moves.set_chat(machine, e.value))
                 self.chat_text = ui.label("")
+            self.pilot = fleet.pilot if fleet.pilot is not None and fleet.pilot.machine == machine else None
+            if self.pilot is not None:
+                p = self.pilot
+                with ui.row().classes("items-center gap-3"):
+                    self.net = ui.switch("A net may steer", value=p.on, on_change=lambda e: p.set_on(e.value))
+                    self.net_s = ui.select({s: f"{s} s" for s in pilot.CHOICES_S}, label="at most", value=int(p.seconds) if p.seconds in pilot.CHOICES_S else None,
+                                           on_change=lambda e: p.set_seconds(e.value)).props("dense").classes("w-24")
+                    self.net_text = ui.label("").classes("font-bold")
+                ui.label(f"Net A2 steers, forward at {p.cfg.speed_m_s:.2f} m/s. Once this is on, the handover switch is the whole control: to the Pi, and it GOES; back, and you "
+                         f"drive. A stretch that ended by itself starts again only after handover back and on. Speed range MIDDLE. Off at every start of the program.").classes("hn-small")
             with ui.expansion("last ten moves and last routes", value=True).classes("w-full text-sm"):
                 self.table = ui.html("", sanitize=False)
 
@@ -573,7 +583,23 @@ class MovesPanel:
             self.last[key] = text
             el.set_content(text) if isinstance(el, ui.html) else el.set_text(text)
 
+    def update_net(self):
+        p, s = self.pilot, self.pilot.status(self.moves.fleet.clock())
+        if self.net.value != p.on:
+            self.net.set_value(p.on)
+        if self.net_s.value != p.seconds:
+            self.net_s.set_value(int(p.seconds))
+        if self.last.get("net_mode") != self.moves.fleet.drive_on:
+            self.last["net_mode"] = self.moves.fleet.drive_on
+            self.net.set_enabled(self.last["net_mode"])
+        self._set("net_text", self.net_text, "off" if s is None else
+                  {"NET": f"THE NET STEERS, {s['left'] or 0:.0f} s left", "YOU": "You drive. HANDOVER ON STARTS IT", "WAIT": "it is about to START",
+                   "STANDS": "it stands: handover back, then on again"}[s["who"]] + f" · how close: {s['near']}" +
+                  (f" · not started: {s['not']}" if s["not"] else f" · last stretch: {s['why']}" if s["why"] else ""))
+
     def update(self):
+        if self.pilot is not None:
+            self.update_net()
         v = self.moves.view(self.machine)
         r, rt = v["running"], v["route"]
         on = r is not None or rt is not None
@@ -583,7 +609,7 @@ class MovesPanel:
             self.box.classes(replace=f"hn-drive hn-moves w-full{' on' if on else ''}")
         if r:
             self._set("state", self.state, f"{way}{'STOPPING' if r['why'] else 'MOVING'}: {r['ask']}, asked by "
-                      f"{'chat' if r['who'] == 'chat' else 'this page' if r['owner'] == self.page else 'another page'} · "
+                      f"{'your handover switch' if r['kind'] == STEER else 'chat' if r['who'] == 'chat' else 'this page' if r['owner'] == self.page else 'another page'} · "
                       f"stops by itself in {r['left']:.0f} s at most")
             self._set("wheels", self.wheels, r["why"] or so_far_words(r))
         elif rt:

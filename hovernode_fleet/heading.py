@@ -259,7 +259,7 @@ def load_port(path: str | Path) -> int | None:
 
 def status(fleet) -> dict:
     """What the page shows, four times a second: `rec` the running recording (seconds, degrees, gaps) or None, `known` whether the heading is known,
-    `sensors` what is wrong with the distance sensors, "" for nothing."""
+    `sensors` what is wrong with the distance sensors, "" for nothing; `drive`, only while a net is allowed to steer: who steers and why the last stretch ended."""
     now, s, wrong = fleet.clock(), fleet.sonar, ""
     if s is None:
         wrong = "not set up"
@@ -268,7 +268,8 @@ def status(fleet) -> dict:
     else:                                              # twice in a row: a single missed answer happens in one line of a thousand
         wrong = ", ".join(NAMES[i] for i in s.fitted if list(s.lately[i][-2:]) == [SILENT, SILENT])
         wrong = wrong and f"{wrong}: no answer"
-    return {"rec": fleet.recorder.state() if fleet.recorder is not None else None, "known": fleet.heading.at(now)["known"], "sensors": wrong}
+    return {"rec": fleet.recorder.state() if fleet.recorder is not None else None, "known": fleet.heading.at(now)["known"], "sensors": wrong,
+            **({"drive": d} if fleet.pilot is not None and (d := fleet.pilot.status(now)) else {})}
 
 
 def attach(fleet, path: str | Path, keys: Path = KEYS) -> Server | None:

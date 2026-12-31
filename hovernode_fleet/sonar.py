@@ -36,7 +36,7 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 
-from .moves import SIDES, WAY, obstacle_words
+from .moves import FORWARD, SIDES, WAY, obstacle_words
 from .protocol import RX_BAD
 
 log = logging.getLogger("hovernode_fleet")
@@ -279,8 +279,8 @@ def need_mm(m_s: float, seen_enough: tuple = SLOW) -> float:
 
 
 class Guard:
-    """Turns readings into two things for a straight move of the Pi: the speed it may have now, and the obstacle stop. Looked at with every
-    line and ten times a second.
+    """Turns readings into two things for a straight move of the Pi, and for a stretch that a net steers (pilot.py), which counts as a straight move
+    forward: the speed it may have now, and the obstacle stop. Looked at with every line and ten times a second.
 
     HOW CLOSE (`near_mm`) is Scott's to set, on the page or with a dial of the transmitter; whichever was moved last counts, and every start
     of the program begins at 30 cm. It is where the robot stands at the latest, counted from the sensors. The speed allowed is the highest
@@ -404,7 +404,7 @@ class Guard:
             for side, sign in SIDES.items():
                 if not self.sonar.guarded(side):
                     continue
-                toward = mv is not None and mv.why is None and mv.kind == "straight" and mv.amount * sign > 0
+                toward = mv is not None and mv.why is None and mv.kind in FORWARD and mv.amount * sign > 0
                 count = FAST if toward and min(mv.speed, mv.cap) > SLOW_SPEED + 1e-9 else SLOW
                 going = sum(w.going for w in mv.wheels.values()) / len(mv.wheels) * self._size() if toward else 0.0
                 sure, mm = self.sonar.nearest(side, now, count)

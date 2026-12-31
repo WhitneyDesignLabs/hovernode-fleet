@@ -27,6 +27,7 @@ NEUTRAL = 0.02           # the node takes a command under this share of (top spe
 START_LIMIT_S = 30.0     # one Start drives this long at most, unless config/drive.json says otherwise (Task 10)
 START_LIMIT_MAX_S = 300.0
 CHAT = "chat"            # the owner of a move asked for through the MCP face: it has no page to be heard from (moves.py)
+NET = "net"              # the owner of a stretch that a net steers (pilot.py): no page either, Scott's hand is on the handover switch
 CONFIG_LIMIT_MAX = 3.0   # no config may ask for more: nothing above 3 turns/s has been tuned (contract section 13)
 
 

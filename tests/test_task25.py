@@ -1,4 +1,4 @@
-"""Task 25: two nets ride along and steer nothing. That the row-by-row inputs and the answers are those of the training (tests/data/nets.json, written by
+"""Task 25: two nets ride along, three since Task 26, and steer nothing. That the row-by-row inputs and the answers are those of the training (tests/data/nets.json, written by
 net/check.py, which also compares whole recorded runs), what stands in the recording and on the phone's page, and that nothing that moves the robot reads it."""
 import json
 import random
@@ -62,11 +62,12 @@ def drive(tmp_path, nets, n=30, blind=()):
 def test_the_column(tmp_path, nets):
     d, shown = drive(tmp_path, nets)
     q = [x["q"] for x in d if x["k"] == "row"]
-    assert d[0]["nets"] == {k: {"file": f"{k}.json", "sha256": GOLD["sha256"][k]} for k in "ab"}
-    assert q[:10] == [None] * 10 and all(len(v) == 5 and all(isinstance(u, float) for u in v) and 0 < v[4] < 100 for v in q[10:])
+    assert d[0]["nets"] == {k: {"file": f"{k}.json", "sha256": GOLD["sha256"][k]} for k in ("a", "b", "a2")}
+    assert q[:10] == [None] * 10 and all(len(v) == 7 and all(isinstance(u, float) for u in v) and 0 < v[4] < 100 for v in q[10:])
     x = [0.35, 0.45, 1.0] * 4
     assert q[-1][:4] == [round(v, 4) for v in (*nets["a"].out(x), *nets["b"].out([*x, -30 / 60]))]
-    assert shown["steer"] == [0.5, round(q[-1][0], 2), round(q[-1][2], 2)]
+    assert q[-1][5:] == [round(v, 4) for v in nets["a2"].out(x)]
+    assert shown["steer"] == [0.5, *(round(q[-1][k], 2) for k in (0, 2, 5))]
 
 
 def test_without_a_rate_only_net_a_answers(tmp_path, nets):
@@ -98,7 +99,8 @@ def test_two_recordings_at_once_each_have_their_own_history(tmp_path, nets):
     assert nulls == [10, 10]
 
 
-@pytest.mark.parametrize("change", [None, "x", {"nets": None}, {"nets": {"a": "net/models/a.json"}}, {"nets": {"a": "net/models/a.json", "b": "none.json"}}, {"nets": {"a": "config/heading.json", "b": "net/models/b.json"}}])
+@pytest.mark.parametrize("change", [None, "x", {"nets": None}, {"nets": {"a": "net/models/a.json"}}, {"nets": {"a": "net/models/a.json", "b": "none.json", "a2": "net/models/a2.json"}}, {"nets": {"a": "config/heading.json", "b": "net/models/b.json", "a2": "net/models/a2.json"}},
+                                    {"nets": {"a": "net/models/a.json", "b": "net/models/b.json"}}, {"nets": {"a": "net/models/b.json", "b": "net/models/a.json", "a2": "net/models/a2.json"}}])
 def test_a_bad_setting_means_no_nets(tmp_path, monkeypatch, change):
     monkeypatch.chdir(ROOT)
     p = tmp_path / "s.json"
@@ -118,8 +120,11 @@ def test_a_file_that_is_no_such_net_is_refused(tmp_path, spoil):
 
 
 def test_nothing_that_moves_the_robot_reads_them():
-    """Only the recorder makes them, only the phone's page shows them, and only the start of the program loads them."""
-    may = {"shadow", "recorder", "heading", "__main__"}
+    """Only the recorder makes them, only the phone's page shows them, and only the start of the program loads them. The mode in which net A2 may steer (Task 26)
+    has its own copy of that one net: of this module it takes the reading of a file and the making of inputs, and nothing that rides along (test_task26.py)."""
+    text = (ROOT / "hovernode_fleet" / "pilot.py").read_text(encoding="utf-8")
+    assert re.findall(r"^.*import.*\bshadow\b.*$|^from \.shadow.*$", text, re.M) == ["from .shadow import Inputs, Net, NetError"]
+    may = {"shadow", "recorder", "heading", "__main__", "pilot"}
     seen = 0
     for p in [*(ROOT / "hovernode_fleet").glob("*.py"), *(ROOT / "faces").glob("*.py")]:
         if p.stem not in may:

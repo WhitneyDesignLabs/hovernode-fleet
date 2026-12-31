@@ -17,7 +17,10 @@ The Pi only listens: nothing here sends anything. One file per recording, one JS
                                         the left; degrees a second; age of the last reading in ms; gaps so far]. The angle is that of the last reading, so
                                         of the moment m - age. Unknown (nothing for half a second): the first two are null. What was turned in a gap is lost
                                         and the angle goes on without it. Zero is the first row with a heading: `from_s` in the end line says when that was
-                                        `q` what two nets that steer nothing would have done with the sticks (Task 25, shadow.py; not there without them)
+                                        `q` what the nets that ride along would have done with the sticks (Tasks 25 and 26, shadow.py; not there without them)
+                                        `by` who has the wheels in this row (Task 26, pilot.py; not there without it): ["net" | "scott" | "pi" | null, the net's
+                                        steering in use, a mark]. The mark is there in the first 5 s of Scott's driving after the net's: "correction" where Scott took over
+                                        from a running stretch, "after" one that had ended by itself
   {"k": "node", ...}                    a node that joined, or was read again, while recording
   {"k": "end", ...}                     why it ended, and a summary
 `m` is the Pi's monotonic clock and `w` its wall clock, both in seconds, when the line was read from the port. Line the
