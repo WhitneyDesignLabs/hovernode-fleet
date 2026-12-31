@@ -1,6 +1,6 @@
 """The phone's browser as the robot's heading sensor (Tasks 22 and 23). RECORDED AND SHOWN ONLY: no rule and no move uses it.
 
-The phone lies flat on the robot with our own page open in Chrome (https://<pi>:8443). The page posts the turn rate, about 60 readings a second, ten
+The phone lies flat on the robot with our own page open in Chrome (https://<pi>:8443). The page posts the turn rate, about 60 readings a second, four
 posts a second; the angle about the upright axis is added up here, + to the left seen from above. HTTPS because a browser gives its motion sensors
 only to a secure page; the certificate is made here once by openssl and its key is kept outside the repo. The page loads nothing from, and sends
 nothing to, any other address (the headers forbid it to the browser as well). Anybody in the home network could post to it: one more reason that

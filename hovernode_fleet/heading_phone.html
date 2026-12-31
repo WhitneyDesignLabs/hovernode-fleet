@@ -39,7 +39,7 @@ async function send(){if(busy||!run||!buf.length)return;busy=true;const rows=buf
  const body=JSON.stringify({run,rows,epoch,trip,lead:isFinite(lead)?lead:null});buf=[];trip=null;lead=Infinity;      // the clocks are matched on the Pi: heading.py
  try{const c=new AbortController(),t=setTimeout(()=>c.abort(),3000),a=await fetch('r',{method:'POST',body,signal:c.signal});clearTimeout(t);if(a.status==400)$('e').textContent='The Pi refused readings.';else{if(!a.ok)throw a.status;const d=await a.json(),t1=okAt=performance.now();if(e==epoch)trip=[t0,t1,d.m]}}
  catch(x){buf=rows.concat(buf)}busy=false}
-setInterval(send,100);
+setInterval(send,250);                      // not oftener: the Pi's radio traffic puts false short readings into the distance sensors (Tasks 20 and 23)
 setInterval(()=>{const n=performance.now(),going=run&&n-okAt<1000&&last&&n-at<1000;count=count.filter(t=>t>n-2000);
  $('a').textContent=run?(Math.abs(angle)<1?angle:Math.abs(angle)).toFixed(1)+'°':'-';$('w').textContent=!run||Math.abs(angle)<1?'degrees turned since Start, + is left':'to the '+(angle>0?'left':'right')+' since Start';
  $('s').textContent=run?(going?'SENDING':'NOT SENDING'):'not started';$('s').className=run?(going?'yes':'no'):'';$('r').textContent=run?(count.length/2).toFixed(0)+' readings a second ('+source+')':''},200);
