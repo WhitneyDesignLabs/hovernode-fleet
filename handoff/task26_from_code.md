@@ -179,3 +179,31 @@ By sensor: front left 3, front centre 4, front right 1. A false stop about every
 - In four of the 29 the net's steering jumped by 0.3 or more from one row to the next, with short false readings in the same moment.
 
 Packs: not metered in this break yet. Pi's power 0x0.
+
+## Part C, second session: 27 stretches of up to 10 s (31 Dec, 16:10 to 16:17)
+
+**Scott:** "Much better. It made some of the corners on its own. It made the straighter stretches, for the most part, pretty well. It struggles with the hard corners where I'm really pivoting almost in place to make the tight turns."
+
+- **Three laps, 31.9 m steered by the net** in 170 s, at 0.19 to 0.20 m/s. Both sessions: 56 stretches, 44 m.
+- **The best piece:** stretches 35 to 38, four in a row, from 92 to 303 degrees of the lap, 7.5 m, no stick touched between them. The corner at 180 to 257 degrees in it went by itself.
+- **Ends:** the 10 s were up 10; Scott took over 8; stop rule for something really there 6 (front centre five times at 29 to 50 cm, front left once at 23 cm); false readings 3 (no. 30 front right 361 mm, really about 1 m; no. 39 and 40 front left
+  "no answer"). About one false stop a minute.
+- **Rows marked `correction`: 384 here, 435 in all,** from nine takeovers; about 230 of them with a stick moved. The warning about `after` holds: 537 rows here, 125 with a stick moved.
+
+### Where it fails: the same two corners in every lap
+
+| Degrees of the lap | What happened | Scott's help |
+|---|---|---|
+| **20 to 92** | Turns too little, comes to stand with something 25 to 36 cm ahead (stop rule) | all three laps: 72, 68 and 68 degrees, turned nearly on the spot |
+| **286 to 12** | Runs wide, Scott takes over | all three laps: 60, 86 and 82 degrees (the last includes driving home) |
+| 212 to 265 | Fine on two laps | once, 41 degrees |
+
+**Two causes, as I read them:**
+1. **The net steers less than Scott there.** On the eight normal laps' recordings, at 15 to 60 degrees: Scott 0.41 to 0.58, A2 0.29 to 0.41. At 210 to 240 degrees: Scott 0.57, A2 0.30 to 0.39. At 285 to 315 degrees they agree (0.59 to 0.69 against 0.52 to 0.66).
+2. **The mode cannot turn as tightly as Scott.** Scott lets the throttle go down in these corners (0.25 to 0.39, against 0.5 to 0.6 on the straights) and rescued the robot today with throttle 0 and steering 0.6 to 0.7: a turn on the spot. The mode always goes
+   on at a throttle of 0.30. With the same steering that makes a wider curve, and once something stands ahead it cannot turn away from it at all.
+
+**So more training alone will probably not mend it. A proposal, for chat to decide; nothing of it is built:** let the speed go down in tight turns, from 0.20 on the straight to nearly 0 at a strong steering, either by a fixed rule from the steering or from
+the net's own throttle, never above 0.20. A turn on the spot is not watched by the stop rule at the sides and the rear corners. And in the training, more weight on the corners.
+
+Packs: not metered between the sessions; Scott would have to shut the robot down for it. Pi's power 0x0.

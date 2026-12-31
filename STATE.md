@@ -891,3 +891,5 @@ page on port 8080. On the Pi it runs as `hovernode-fleet.service`.
   long side. Half of the ends left on Scott's laps are a front left "no answer", about once in six laps.
 - **First steering by a net on the floor (Code, 16:05):** 29 stretches of 3 s, 12.5 m, 20 to the time limit, 8 ended by the stop rule (3 on false readings), 1 taken over. The last eleven in a row with no stick touched. Scott wants 10 s next.
   The Pi runs this version since 15:49. 51 rows of corrections so far.
+- **Second session, up to 10 s (Code, 16:20):** 27 stretches, three laps, 31.9 m by the net; best piece 7.5 m in four stretches with no stick touched. It fails at the same two tight corners in each lap (20 to 92 and 286 to 12 degrees): it steers
+  less than Scott there, and the fixed 0.20 m/s does not let it turn on the spot. 435 rows of corrections. Proposal to chat in the report: slower in tight turns.
