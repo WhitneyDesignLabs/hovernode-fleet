@@ -1,0 +1,8 @@
+<!doctype html><html lang=en><meta charset=utf-8><title>Phone heading, live</title>
+<style>body{margin:0;background:#111;color:#eee;font-family:system-ui;text-align:center}#a{font-size:30vw;font-weight:700;line-height:1.05}#w{font-size:4vw}#r{font-size:3vw;color:#aaa;margin-top:2vh}.no #a{color:#ff5a4f}</style>
+<div id=a>-</div><div id=w>waiting for the phone</div><div id=r></div><script>
+const $=id=>document.getElementById(id);async function f(){let d=null;try{d=await(await fetch('live')).json()}catch(e){}
+ const dead=!d||d.age==null||d.age>1;document.body.className=dead&&(!d||d.age!=null)?'no':'';
+ if(!d)$('w').textContent='no connection to the server';else if(d.age==null)$('w').textContent='waiting for the phone';else{
+ $('a').textContent=Math.abs(d.degrees).toFixed(1)+'°';$('w').textContent=dead?'the phone has sent nothing for '+d.age.toFixed(0)+' s':'turned to the '+(d.degrees<0?'right':'left')+' since Start';
+ $('r').textContent=d.rate.toFixed(0)+' readings a second · '+d.seconds.toFixed(0)+' s since Start'+(d.gaps?' · '+d.gaps+' gaps, '+d.gap_s.toFixed(1)+' s without readings':'')}setTimeout(f,150)}f()</script></html>

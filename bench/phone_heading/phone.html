@@ -1,0 +1,46 @@
+<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Phone heading</title>
+<style>body{margin:0;padding:18px;background:#111;color:#eee;font:20px system-ui;text-align:center}button{width:100%;padding:28px;font-size:34px;font-weight:700;border:0;border-radius:16px;background:#2e7d4f;color:#fff}
+#a{font-size:88px;font-weight:700;margin:18px 0 0}#s{font-size:28px;font-weight:700;padding:10px;border-radius:10px;margin-top:14px;background:#333}.yes{background:#1d5a37!important}.no{background:#8c2b23!important}.k{color:#aaa}</style>
+<button id=b>Start</button><div id=a>-</div><div class=k id=w>degrees turned since Start</div><div id=s>not started</div><p id=r></p><p class=k id=l></p><p class=k id=e></p>
+<script>
+// The phone's turn rate about whatever is upright, with the phone's own time stamps. Nothing is loaded from, or sent to, anywhere but the server
+// this page came from. Rates in rad/s about the phone's own x, y, z (right hand rule), u: the direction that is up, in the same axes.
+const $=id=>document.getElementById(id),DEG=180/Math.PI;
+let run=null,buf=[],busy=false,okAt=0,up=null,yaw=null,last=null,angle=0,count=[],lock=null,stops=[],source='';
+const say=t=>{const m=JSON.stringify({say:t,run,at:performance.now()});if(!navigator.sendBeacon||!navigator.sendBeacon('say',m))fetch('say',{method:'POST',body:m}).catch(()=>{})};
+const err=t=>{$('e').textContent+=t+' ';say('ERROR '+t)};
+function reading(t,x,y,z){
+ if(!up||!run)return;const w=x*up[0]+y*up[1]+z*up[2];
+ if(last&&t>last[0]&&t-last[0]<500)angle+=(w+last[1])/2*(t-last[0])/1000*DEG;
+ last=[t,w];count.push(t);buf.push([+t.toFixed(2),x,y,z,...up.map(v=>+v.toFixed(4)),yaw]);if(buf.length>3000)buf.splice(0,buf.length-3000)}
+function level(x,y,z,k){const n=Math.hypot(x,y,z);if(n<1)return;const v=[x/n,y/n,z/n];if(!up)up=v;else{const m=up.map((a,i)=>a+(v[i]-a)*k),q=Math.hypot(...m);up=m.map(a=>a/q)}}
+function open(name,options,read){return new Promise(done=>{
+ if(!(name in window))return done(name+': this browser does not have it');
+ try{const s=new window[name](options);let first=true;const late=setTimeout(()=>done(name+': no reading within 3 s'),3000);
+  s.addEventListener('reading',()=>{if(first){first=false;clearTimeout(late);done('')}read(s)});
+  s.addEventListener('error',ev=>{clearTimeout(late);const t=name+': '+ev.error.name+': '+ev.error.message;first?done(t):err(t)});
+  s.start();stops.push(()=>s.stop())}catch(x){done(name+': '+x.name+': '+x.message)}})}
+function old(){return new Promise(done=>{                 // the older way, if there is no Gyroscope: alpha is about z, beta about x, gamma about y
+ let first=true;const late=setTimeout(()=>done('devicemotion: no reading within 3 s'),3000),f=ev=>{const r=ev.rotationRate,g=ev.accelerationIncludingGravity;
+  if(!r||r.alpha==null||!g||g.x==null)return;if(first){first=false;clearTimeout(late);done('')}level(g.x,g.y,g.z,.05);reading(ev.timeStamp,r.beta/DEG,r.gamma/DEG,r.alpha/DEG)};
+ addEventListener('devicemotion',f);stops.push(()=>removeEventListener('devicemotion',f))})}
+async function awake(){try{lock=await navigator.wakeLock.request('screen');$('l').textContent='The screen is kept on.';lock.addEventListener('release',()=>{$('l').textContent='The screen may go off.';say('wake lock released')});return'granted'}
+ catch(x){$('l').textContent='The screen may go off: '+(x.message||x);return'refused: '+x}}
+$('b').onclick=async()=>{
+ $('b').disabled=true;stops.forEach(f=>f());stops=[];run=null;buf=[];last=up=yaw=null;angle=0;count=[];$('e').textContent='';
+ const hz={frequency:60},wake=await awake();
+ let g=await open('GravitySensor',hz,s=>level(s.x,s.y,s.z,1));if(g){say(g);g=await open('Accelerometer',hz,s=>level(s.x,s.y,s.z,.05))}
+ const o=await open('RelativeOrientationSensor',hz,s=>{const[x,y,z,w]=s.quaternion;yaw=+(Math.atan2(2*(w*z+x*y),1-2*(y*y+z*z))*DEG).toFixed(3)});if(o)say(o);
+ let bad=g||await open('Gyroscope',hz,s=>reading(s.timestamp,s.x,s.y,s.z));source='Gyroscope';
+ if(bad){err(bad);stops.forEach(f=>f());stops=[];up=yaw=null;source='devicemotion';bad=await old();if(bad)err(bad)}
+ if(!bad){run=Date.now();buf=[];last=null;angle=0;count=[];say('started, '+source+', wake lock '+wake+', '+navigator.userAgent)}else source='';
+ $('b').textContent=bad?'Try again':'Start again from 0';$('b').disabled=false};
+async function send(){if(busy||!run||!buf.length)return;busy=true;const rows=buf;buf=[];
+ try{const c=new AbortController(),t=setTimeout(()=>c.abort(),3000),a=await fetch('r',{method:'POST',body:JSON.stringify({run,rows}),signal:c.signal});clearTimeout(t);if(!a.ok)throw a.status;okAt=performance.now()}
+ catch(x){buf=rows.concat(buf)}busy=false}
+setInterval(send,100);
+setInterval(()=>{const n=performance.now(),going=run&&n-okAt<1000&&last&&n-last[0]<1000;count=count.filter(t=>t>n-2000);
+ $('a').textContent=run?Math.abs(angle).toFixed(1)+'°':'-';$('w').textContent=!run||Math.abs(angle)<1?'degrees turned since Start':'to the '+(angle>0?'left':'right')+' since Start';
+ $('s').textContent=run?(going?'SENDING':'NOT SENDING'):'not started';$('s').className=run?(going?'yes':'no'):'';$('r').textContent=run?(count.length/2).toFixed(0)+' readings a second ('+source+')':''},200);
+document.addEventListener('visibilitychange',()=>{say('page '+document.visibilityState);if(!document.hidden&&run)awake()});
+</script></html>

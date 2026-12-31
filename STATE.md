@@ -763,3 +763,15 @@ page on port 8080. On the Pi it runs as `hovernode-fleet.service`.
 - **LF stopped counting at 767 s of that drive** (both encoder channels silent). Cause, by Scott: the wheel came loose out of its attachment and the encoder
   lost its alignment; nothing broke. **No drive and no move until it is fastened, its encoder set again and checked wheels up** (328 counts a turn, both ways).
 - Pi shut down properly for the night, records on the PC; both packs to the charger. Next: chat draws the map from the drive, robot off.
+
+## 30 Dec, 17:35 Phoenix (chat)
+
+- **First drive with the sonars recording:** 13 min 44 s by radio, ten rows a second, no line lost. Scott drove into
+  the bedroom and back and laps of the kitchen, watching the live view from above on his phone; it showed the
+  obstacles. LF came loose at the end (counts unusable after 750 s); Scott tightened it; a wheels-up count check
+  (328 a turn both ways) is still due before the next drive.
+- **First map drawn by chat from the recording** (picture in the media folder, not in this repo: it shows the
+  house). Path from LR and RF only: 59.7 m driven, about 4000 degrees of turning in all. Over 45 seconds the echoes
+  draw walls on both sides; over the whole drive the heading from the wheels drifts and rooms do not land on
+  themselves. No setting of the track or of a wheel scale makes it sharp. So the next layer needs a heading sensor.
+- About a third of all sensor lines held a false short reading, with the view open over Wi-Fi.
