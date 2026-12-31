@@ -780,3 +780,19 @@ page on port 8080. On the Pi it runs as `hovernode-fleet.service`.
 
 - **The phone's browser works as a heading sensor on the chair:** about 60 readings a second, 0.01 degrees of drift in 45 s, five quick turns 1801 instead of 1800. Screen off or
   Chrome in the background stops it; it goes on by itself, the turn in between is lost. Not tried on the robot yet. `handoff/task22_from_code.md`, `bench/phone_heading/`.
+
+## 30 Dec, 18:15 Phoenix (chat)
+
+- **The phone's browser works as a heading sensor (Task 22, chair test):** a page of our own in Chrome, nothing
+  installed, 60 readings a second; five quick turns read 1801 of 1800 degrees; 0.2 degrees of drift in two minutes
+  lying still. It stops with the screen off or Chrome in the background.
+- Scott asked whether the node firmware is frozen: from the fleet side v2.17a is the baseline (two days of driving,
+  no nuisance stop). Open on the node side: request 020 and the brownout resets. To be tagged by the node chat when
+  he next opens it.
+- Task 23 written for the next session: the heading into the recording, LF count check, then one closed route
+  (start mark, dogleg, four kitchen laps, back, half turn).
+
+## 30 Dec, 18:20 Phoenix (Code), Task 23 Part A
+
+- The phone's heading goes into each finer row (`y`) and into the view from above; the page comes from the fleet program at port 8443. **Recorded and shown only.** Built and tried on the
+  PC, not yet on the Pi or with the real phone. Parts B and C wait for Scott's next session. `handoff/task23_from_code.md`.

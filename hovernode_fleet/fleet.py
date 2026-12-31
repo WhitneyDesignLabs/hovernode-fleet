@@ -93,6 +93,7 @@ class Fleet:
         # bounded moves (moves.py): only with good limits and a machine whose geometry is known
         self.all_moves = Moves(self, move_limits, geometries) if self.drive_config and move_limits and geometries else None
         self.sonar = self.guard = None             # the distance sensors and their watch (sonar.py), set by the program
+        self.heading = None                        # the phone's heading (heading.py), set by the program: recorded and shown, used by nothing that moves
         self.watch = Watch(rule)                   # the dead-encoder cross-check (deadwheel.py)
         self.rows_hz = 0.0                         # rows a second of the finer recording (recorder.load_rows), set by the program; 0: off
         self.wheel_now: dict[str, tuple] = {}      # chip -> (counts, push %, when), from its newest live line

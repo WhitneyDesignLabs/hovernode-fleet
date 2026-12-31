@@ -13,7 +13,7 @@ import logging
 import sys
 from pathlib import Path
 
-from . import layout, sonar
+from . import heading, layout, sonar
 from .deadwheel import Rule, RuleError, load_rule
 from .drive import DriveConfigError, load_config
 from .fleet import Fleet, Found, load_standins, scan_standins_pty, scan_usb
@@ -74,6 +74,8 @@ def main(argv=None):
                     help="limits of the bounded moves of a whole machine")
     ap.add_argument("--sonar-config", metavar="FILE", default="config/sonar.json",
                     help="where the distance sensors' lines come from, where they sit, and the stop rule")
+    ap.add_argument("--heading-config", metavar="FILE",
+                    help="the port of the phone's page, the heading sensor (default: config/heading.json; with --no-usb none)")
     ap.add_argument("--recording-config", metavar="FILE", default="config/recording.json",
                     help="how fine a drive is recorded")
     ap.add_argument("--dead-wheel-config", metavar="FILE", default="config/deadwheel.json",
@@ -138,6 +140,8 @@ def main(argv=None):
                   recorder=recorder, move_limits=move_limits, geometries=geometries, drive_on=a.drive, drive_error=drive_error)
     fleet.rows_hz = load_rows(a.recording_config)
     reader = attach_sonar(fleet, a.sonar_config, real_wheels=not a.no_usb)
+    where = a.heading_config if a.heading_config is not None else None if a.no_usb else "config/heading.json"
+    phone = heading.attach(fleet, where) if where is not None else None
     fleet.start()
     if a.stats_log:
         from .stats import StatsLogger
@@ -155,6 +159,8 @@ def main(argv=None):
     app.on_shutdown(fleet.stop)
     if reader is not None:
         app.on_shutdown(reader.stop)
+    if phone is not None:
+        app.on_shutdown(phone.shutdown)
     ui.run(host=a.host, port=a.port, title="hovernode-fleet", reload=False, show=False,
            show_welcome_message=True)
 

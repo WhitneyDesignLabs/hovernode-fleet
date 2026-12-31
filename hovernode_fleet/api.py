@@ -16,6 +16,7 @@ takes a raw line, a duty, a speed for one wheel, or anything without a limit.
   GET  /api/fleet/recordings/<name>        the file itself
   POST /api/fleet/identify?node=LF         (refused with --read-only)
   GET  /api/fleet/facts                    numbers for a bench program (bench/): counts, chip clocks, stop records, how moves ended
+  GET  /api/fleet/heading                  the heading from the phone, for the view from above; nothing steers by it
   GET  /api/fleet/sonar                    the six distances, the stop rule, and what the obstacle stop last did
   GET  /api/fleet/move                     limits, whether chat may ask, what runs, the last moves
   POST /api/fleet/move/straight?distance_m=0.3&speed=0.2     (in drive mode only, as the two below)
@@ -207,6 +208,18 @@ def distances(fleet: Fleet) -> dict:
             "".join(f" CLOSED: {closed_words(*x)}." for x in fleet.all_moves.closed[g.machine].items()) + " " + sonar.last_words(fleet.all_moves.last_obstacle[g.machine])}
 
 
+def heading_view(fleet: Fleet) -> dict:
+    """The phone's heading for the view from above: since the running recording began, or with none running since Start on the phone."""
+    if fleet.heading is None:
+        return {"ok": False, "text": "no heading from a phone is set up (config/heading.json)"}
+    h = fleet.heading.at(fleet.clock())
+    recorded = fleet.recorder.turned() if fleet.recorder is not None else None
+    deg, since = (recorded, "the recording began") if recorded is not None else (h["since_start"], "Start")
+    text = f"{abs(deg):.0f} degrees to the {'left' if deg >= 0 else 'right'} since {since}" if h["known"] else "HEADING UNKNOWN"
+    return {"ok": True, "known": h["known"], "degrees": round(deg, 1) if h["known"] else None, "since": since, "rate": h["rate"] and round(h["rate"], 1),
+            "age_ms": h["age"] and round(h["age"]), "gaps": h["gaps"], "clock_good_to_ms": h["good_to_ms"], "text": text + ". Recorded and shown only, nothing steers by it"}
+
+
 NO_MOVES = "drive mode is off, so no move can be asked for (only Scott turns it on, with the switch on the page)"
 
 
@@ -303,6 +316,10 @@ def register(app, fleet: Fleet) -> None:
         except RecordError as e:
             return answer({"ok": False, "text": str(e)})
         return FileResponse(path, media_type="application/x-ndjson", filename=name)
+
+    @app.get("/api/fleet/heading")
+    def _heading():
+        return answer(heading_view(fleet))
 
     @app.get("/api/fleet/sonar")
     def _sonar():

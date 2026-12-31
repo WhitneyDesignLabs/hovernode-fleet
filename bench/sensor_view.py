@@ -3,7 +3,8 @@
 
 It only reads the running fleet program's own numbers (/api/fleet/sonar) and changes nothing. The robot is drawn from the chassis' positions.json,
 front up. A wedge is as long as the middle value of the last two seconds, to scale, out to 2 m; it shows the present and remembers nothing. A
-sensor says how far a thing is, not where in its wedge. It ends by itself after two hours. Another source may be named: sensor_view.py http://..."""
+sensor says how far a thing is, not where in its wedge. The small arrow, top right, is the heading from the phone (Task 23): up is the way the robot
+faced when the recording began (with none running: at Start on the phone). It ends by itself after two hours. Another source may be named: sensor_view.py http://..."""
 from __future__ import annotations
 
 import json
@@ -20,12 +21,13 @@ SOURCE, PORT, KEEP_S, END_S = "http://127.0.0.1:8080/api/fleet/sonar", 8082, 2.0
 POSITIONS = Path(__file__).resolve().parents[1] / "chassis" / "chassis-01-skid4-crate" / "positions.json"
 NAMES = ("front left", "front centre", "front right", "rear left", "rear centre", "rear right")
 rows: deque = deque(maxlen=200)          # (time, mm of the six, fitted, too close)
+way: list = [0.0, {}]                    # when, and what the program last said of the heading
 
 STYLE = """<!doctype html><meta name=viewport content="width=device-width"><style>body{font:18px system-ui;margin:14px;background:#111;color:#eee}
 .t{border:1px solid #555;border-radius:10px;padding:12px;margin:10px 0}.b{font-size:64px;font-weight:700}.s{color:#bbb}
 .steady .b{color:#7fe08a}.jumpy .b{color:#ffc857}.none .b{color:#8ab4ff}.bad .b{color:#ff5a4f}</style>"""
 NUMBERS = STYLE + """<title>Sensors, calm</title><div id=o>...</div><script>
-async function f(){try{const d=await(await fetch('/d')).json();document.getElementById('o').innerHTML=d.map(x=>`<div class="t ${x.kind}">${x.name}
+async function f(){try{const d=await(await fetch('/d')).json();document.getElementById('o').innerHTML=d.sensors.map(x=>`<div class="t ${x.kind}">${x.name}
 <div class=b>${x.big}</div><div class=s>${x.small}</div></div>`).join('')}catch(e){document.getElementById('o').textContent='no data: '+e}setTimeout(f,400)}f()</script>"""
 
 # centimetres, x to the robot's right, y down the screen: the front is up
@@ -33,8 +35,8 @@ ABOVE = """<!doctype html><meta name=viewport content="width=device-width"><titl
 <style>body{margin:0;background:#111;color:#eee;font-family:system-ui;overflow:hidden}svg{width:100vw;height:100vh;display:block}text{fill:#eee;text-anchor:middle}
 .steady{--c:#7fe08a}.jumpy{--c:#ffc857}.none{--c:#8ab4ff}.bad{--c:#ff5a4f}.w{fill:var(--c);fill-opacity:.28;stroke:none}.e{fill:none;stroke:var(--c);stroke-width:2.2}
 .open{stroke-dasharray:6 5}.n{fill:var(--c);font-size:27px;font-weight:700}.l{font-size:9px;fill:#bbb}.g{stroke:#2c2c2c;stroke-width:.6}.k{font-size:8px;fill:#888}
-#dead{display:none;fill:#ff5a4f;font-size:30px;font-weight:700}.off #o{opacity:.15}.off #dead{display:block}</style>
-<svg id=v viewBox="-190 -262 380 524"><g id=grid></g><g id=o></g><g id=robot></g><text id=dead y=70>NO DATA</text></svg><script>
+#unk{fill:#ff5a4f;font-size:15px;font-weight:700}#dead{display:none;fill:#ff5a4f;font-size:30px;font-weight:700}.off #o{opacity:.15}.off #dead{display:block}</style>
+<svg id=v viewBox="-190 -262 380 524"><g id=grid></g><g id=o></g><g id=way transform="translate(150 -222)"></g><g id=robot></g><text id=dead y=70>NO DATA</text></svg><script>
 const S=SHAPE,FAR=200,HALF=20,rad=Math.PI/180,by=id=>document.getElementById(id);
 let g='';for(let x=-150;x<=150;x+=50)g+=`<line class=g x1=${x} x2=${x} y1=-200 y2=200 />`;for(let y=-200;y<=200;y+=50)g+=`<line class=g y1=${y} y2=${y} x1=-190 x2=190 />`;
 by('grid').innerHTML=g+'<text class=k x=165 y=-3>one square: 50 cm</text>';
@@ -46,9 +48,12 @@ function one(d){const s=S.at[d.name];if(!s)return'';const r=d.kind=='bad'?45:d.c
  arc=`M${p(a,r)} A${r} ${r} 0 0 1 ${p(b,r)}`,sides=`M${p(a,r)} L${s.x} ${s.y} L${p(b,r)}`,[x,y]=p(s.dir,222).split(' ').map(Number);
  return`<g class=${d.kind}><path class=w d="M${s.x} ${s.y} L${p(a,r)} A${r} ${r} 0 0 1 ${p(b,r)} Z"/><path class="e ${open?'open':''}" d="${sides}"/>`+(open?'':`<path class=e d="${arc}"/>`)+
  `<text class=n x=${x} y=${y+(s.y<0?4:14)}>${d.word}</text><text class=l x=${x} y=${y+(s.y<0?15:-10)}>${d.name}</text></g>`}
-let last=0;async function f(){try{const c=new AbortController();setTimeout(()=>c.abort(),1500);const d=await(await fetch('/d',{signal:c.signal})).json();
- if(!d.length)throw 0;by('o').innerHTML=d.map(one).join('');last=Date.now()}catch(e){}setTimeout(f,300)}f();
-setInterval(()=>by('v').classList.toggle('off',Date.now()-last>1500),250)</script>"""
+function way(h){const t=h.degrees,a=Math.abs(t);by('way').innerHTML=!h.known?'<text id=unk y=-8>UNKNOWN</text><text class=l y=6>heading</text>':
+ `<circle r=17 fill=none stroke=#555 /><path transform="rotate(${-t})" d="M0 -15 L7 10 L0 5 L-7 10 Z" fill=#fff /><text style="font-size:12px;font-weight:700" y=32>${a.toFixed(0)}°${a<.5?'':t>0?' left':' right'}</text>`+
+ `<text class=l y=43>since ${h.since=='Start'?'Start':'recording'}</text>`+(h.gaps?`<text class=l y=54 style="fill:#ffc857">${h.gaps} gap${h.gaps>1?'s':''}: may be off</text>`:'')}
+let last=0,seen=0;async function f(){try{const c=new AbortController();setTimeout(()=>c.abort(),1500);const d=await(await fetch('/d',{signal:c.signal})).json();seen=Date.now();
+ way(d.heading);if(!d.sensors.length)throw 0;by('o').innerHTML=d.sensors.map(one).join('');last=Date.now()}catch(e){}setTimeout(f,300)}f();
+setInterval(()=>{const off=Date.now()-last>1500;by('v').classList.toggle('off',off);if(off&&Date.now()-seen>1500)way({known:false})},250)</script>"""
 
 
 def shape(d: dict) -> dict:
@@ -84,6 +89,20 @@ def picture(now: float) -> list:
     return [{"name": NAMES[i], **summary([r[1][i] for r in new], new[-1][3][i])} for i in new[-1][2]] if new else []
 
 
+def heading(now: float) -> dict:
+    """Unknown too when the program has said nothing for a second."""
+    return way[1] if way[1].get("known") and now - way[0] <= 1.0 else {"known": False}
+
+
+def follow(source: str):
+    while True:
+        try:
+            way[:] = [time.monotonic(), json.load(urllib.request.urlopen(source, timeout=1))]
+        except (OSError, ValueError):
+            time.sleep(1)
+        time.sleep(0.2)
+
+
 def collect(source: str):
     last = None
     while True:
@@ -100,7 +119,7 @@ def collect(source: str):
 class Face(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path == "/d":
-            body, kind = json.dumps(picture(time.monotonic())).encode(), "application/json"
+            body, kind = json.dumps({"sensors": picture(now := time.monotonic()), "heading": heading(now)}).encode(), "application/json"
         elif self.path == "/numbers":
             body, kind = NUMBERS.encode(), "text/html; charset=utf-8"
         else:
@@ -116,7 +135,9 @@ class Face(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
-    threading.Thread(target=collect, args=(sys.argv[1] if len(sys.argv) > 1 else SOURCE,), daemon=True).start()
+    said = sys.argv[1] if len(sys.argv) > 1 else SOURCE
+    threading.Thread(target=collect, args=(said,), daemon=True).start()
+    threading.Thread(target=follow, args=(said.replace("/sonar", "/heading"),), daemon=True).start()
     server = ThreadingHTTPServer(("0.0.0.0", PORT), Face)
     threading.Timer(END_S, server.shutdown).start()
     server.serve_forever()

@@ -7,12 +7,16 @@ The Pi only listens: nothing here sends anything. One file per recording, one JS
                                         came in a burst after its port was opened. History: `m` is not when it was so
   {"k": "machine", "m": ..., "w": ..., "e": "move 3: chat asked ..."}   the machine's own events (Task 12)
   {"m": ..., "w": ..., "n": "LF", "e": "stop: ..."}              an event (stops, marks, attached, detached ...)
-  {"k": "row", "m": ..., "w": ..., "p": [LF, RF, LR, RR], "a": [...], "u": [...], "c": [10 channels], "s": [6], "sn": ..., "h": [mm, who, turns/s]}   the finer recording
+  {"k": "row", "m": ..., "w": ..., "p": [LF, RF, LR, RR], "a": [...], "u": [...], "c": [10 channels], "s": [6], "sn": ..., "h": [mm, who, turns/s], "y": [4]}   the finer recording
                                         (Task 18, off unless config/recording.json says so): `p` each wheel's counts as the node says them (wire
                                         sign), `a` how old each count is in ms, `u` its push in %, `c` the transmitter's first ten channels in us (9 and 10
                                         are its two dials), `h` "how close" as in force, who set it, and the speed a move is held to for something ahead,
                                         `s` the six distances in mm (0 nothing, -1 no answer), `sn` the sensor board's own line number they
                                         came with (the same twice: no new line since; a jump: lines lost, or two came between rows). null where there is none
+                                        `y` the heading from the phone (Task 23, heading.py; not there without it): [degrees turned since the recording began, + to
+                                        the left; degrees a second; age of the last reading in ms; gaps so far]. The angle is that of the last reading, so
+                                        of the moment m - age. Unknown (nothing for half a second): the first two are null. What was turned in a gap is lost
+                                        and the angle goes on without it. Zero is the first row with a heading: `from_s` in the end line says when that was
   {"k": "node", ...}                    a node that joined, or was read again, while recording
   {"k": "end", ...}                     why it ended, and a summary
 `m` is the Pi's monotonic clock and `w` its wall clock, both in seconds, when the line was read from the port. Line the
@@ -153,13 +157,14 @@ class Active:
     """One running recording and its writer thread."""
 
     def __init__(self, path: Path, machine: str, states: list, commit: str, clock, limit_s: float, limit_bytes: int,
-                 on_end, free=None, auto: bool = False, sensors: dict | None = None):
+                 on_end, free=None, auto: bool = False, sensors: dict | None = None, heading=None):
         self.path, self.machine, self.clock, self.auto = path, machine, clock, auto
         self.limit_s, self.limit_bytes, self.on_end = limit_s, limit_bytes, on_end
         self.free = free or (lambda: shutil.disk_usage(path.parent).free)
         self.q: deque = deque()
         self.lost = 0
         self.lines = 0
+        self.heading, self.turned = heading, None       # heading.Heading or None; what this recording says of it
         self.bytes = 0
         self.labels: dict[str, str] = {}
         self.sum = Summary()
@@ -176,7 +181,7 @@ class Active:
                               "line the wheels up on m, not on ms=",
                      "signs": "lines are as the node sent them (wire sign); + for the machine is wire x -1 with fwd_dir F, "
                               "x +1 with R",
-                     "sensors": sensors, "nodes": [node_facts(s, self.label(s)) for s in states]})
+                     "sensors": sensors, **self._phone(), "nodes": [node_facts(s, self.label(s)) for s in states]})
         self.f.flush()
         self.thread = threading.Thread(target=self._run, name=f"record-{machine}", daemon=True)
         self.thread.start()
@@ -188,6 +193,29 @@ class Active:
             name = st.position or four
             self.labels[st.chip] = f"{name}-{four}" if name in self.labels.values() else name
         return self.labels[st.chip]
+
+    def _phone(self) -> dict:
+        """For the first and the last line: whether the phone's heading is known now, and how well its clock is matched to the Pi's."""
+        if self.heading is None:
+            return {}
+        h = self.heading.at(self.clock())
+        return {"heading": {"known": h["known"], "clock_good_to_ms": h["good_to_ms"], "clock_note": "half the shortest round trip of the last minute; the "
+                            "browser's own delay in handing a reading over is not in it", **(self.turned or {})}}
+
+    def turn(self, h: dict) -> list:
+        """The heading for one row, counted from this recording's first row that had one."""
+        s = self.turned = self.turned or {"rows": 0, "unknown_rows": 0, "from_s": None, "degrees": None, "gaps": 0, "gap_s": 0.0}
+        s["rows"] += 1
+        if h["known"] and s["from_s"] is None:
+            s["from_s"], self.zero = round(self.clock() - self.started, 1), h
+        if s["from_s"] is not None:
+            s["gaps"], s["gap_s"] = h["gaps"] - self.zero["gaps"], round(h["gap_s"] - self.zero["gap_s"], 2)
+        age = None if h["age"] is None else round(h["age"])
+        if not h["known"]:
+            s["unknown_rows"] += 1
+            return [None, None, age, s["gaps"]]
+        s["degrees"] = round(h["total"] - self.zero["total"], 2)
+        return [s["degrees"], round(h["rate"], 1), age, s["gaps"]]
 
     def put(self, d: dict):
         if self.why is not None:
@@ -235,7 +263,7 @@ class Active:
             now = self.clock()
             self.sum.m1 = now
             self._write({"k": "end", "why": self.why, "m": round(now, 4), "w": round(time.time(), 3), "lines": self.lines,
-                         "lost": self.lost, "summary": self.sum.result()})
+                         "lost": self.lost, **self._phone(), "summary": self.sum.result()})
             self.f.flush()
             os.fsync(self.f.fileno())
         except (OSError, ValueError) as e:
@@ -261,6 +289,7 @@ class Recorder:
         self.limit_s, self.limit_bytes, self.free = limit_s, limit_bytes, free
         self.on_end = on_end or (lambda machine, text: None)
         self.sensors: dict | None = None        # where the distance sensors sit (config/sonar.json), for the first line of each file
+        self.heading = None                     # the phone's heading (heading.Heading), if it is set up
         self.active: dict[str, Active] = {}     # machine -> the recording its button started
         self.autos: dict[str, Active] = {}      # machine -> the one that started by itself
         self.lock = threading.Lock()
@@ -289,7 +318,7 @@ class Recorder:
                 base = f"{re.sub(r'[^A-Za-z0-9_-]', '_', machine)}_{time.strftime('%Y-%m-%d_%H-%M-%S')}{'_auto' if auto else ''}"
                 path = self.folder / f"{base}.jsonl"
                 a = Active(path, machine, states, self.commit, self.clock, self.limit_s, self.limit_bytes, self._ended,
-                           self.free, auto, self.sensors)
+                           self.free, auto, self.sensors, self.heading)
             except OSError as e:
                 raise RecordError(f"the file could not be made: {e}") from e
             running[machine] = a
@@ -335,8 +364,14 @@ class Recorder:
         return bool(self._of(machine))
 
     def row(self, machine: str, d: dict, now: float, wall: float):
+        h = self.heading.at(now) if self.heading is not None else None
         for a in self._of(machine):
-            a.put({"k": "row", "m": round(now, 4), "w": round(wall, 3), **d})
+            a.put({"k": "row", "m": round(now, 4), "w": round(wall, 3), **d, **({"y": a.turn(h)} if h is not None else {})})
+
+    def turned(self) -> float | None:
+        """Degrees since the recording that runs began (the one by itself, if two do); None: none runs, or it had no heading yet."""
+        a = next((a for a in (*self.autos.values(), *self.active.values()) if a.turned), None)
+        return a.turned["degrees"] if a else None
 
     def node(self, st):
         for a in self._of(st.machine or ""):

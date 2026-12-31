@@ -1,0 +1,5 @@
+{
+  "_note": "The phone's browser as a heading sensor (Tasks 22 and 23, hovernode_fleet/heading.py). Recorded and shown only: no rule and no move uses it.",
+  "port": 8443,
+  "_port": "https://<pi>:<port> in the phone's Chrome. null: off."
+}
