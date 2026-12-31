@@ -6,7 +6,9 @@
 - **The phone's heading ended 2 degrees from what the route asks for:** 1082.0 to the right instead of 1080. In the 2 degrees is also how exactly Scott lined the robot up.
 - **The wheels alone cannot do this.** Reckoned as for our moves they say 1214, 134 too many; with the measured track of 40 cm 1311.
 - **The distance sensors' false short readings grew with the phone's Wi-Fi traffic.** Standing still, a line with at least one: 12 to 17 % without the phone, 49 to 53 % with it.
-- How far off the mark the robot stands by Scott's eye: he has not said yet.
+- **By Scott's eye the robot stood within a couple of inches of the mark, left or right he does not remember, and within a degree or so of its first direction.** So the
+  heading is as good as can be judged by eye, and **the place reckoned from it, 0.9 m off, is wrong by about 0.9 m in 46 m (2 %)**: most likely the wheels' slipping in turns, not the phone.
+- At the end he shifted the robot to and fro a few times to get it onto the mark; that is in the recording.
 
 | | |
 |---|---|
@@ -25,7 +27,7 @@
 | Wheels, forward in m | LF 51.7, RF 42.7, LR 50.1, RR 40.7 |
 | Power | 0x0, 47.8 degrees at the end |
 
-- Lap count from the path itself: it passes both long sides of the loop four times. Scott has not been asked for his count yet.
+- Lap count from the path itself: it passes both long sides of the loop four times.
 - **Left front wheel:** it counted to the end, 3 % more than LR; RF is 5 % more than RR, so nothing points at LF.
 - **Part B as it was done:** the turn of 328 counts by hand was **not** made: Scott had bolted the wheel down and decided to go. Before that LF had kept pace with LR driving onto the mark (339 to 330
   counts forward, 189 to 185 back). **The packs were not metered**, his decision too. The phone: strapped on, its clock good to 7 ms, 0.02 degrees of drift in 56 s.
@@ -83,3 +85,5 @@ with a pause of 3 s in it: 1 gap of 3.04 s counted.
 
 `hovernode_fleet/heading.py` and its two pages (moved there from `bench/phone_heading/`, so there is one copy; alone on a PC: `python -m hovernode_fleet.heading`), `config/heading.json`
 (the port; null switches it off), `tests/test_task22.py`. If the page cannot start, the fleet program says so in its log and runs as before.
+
+After the route Scott drove to the charging place (`skid4_2026-12-30_18-34-36_auto.jsonl`, same folder). Pi shut down properly at about 18:37, all records of the evening on the PC and compared; packs to the charger.

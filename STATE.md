@@ -803,3 +803,5 @@ page on port 8080. On the Pi it runs as `hovernode-fleet.service`.
   1771 of 1772 rows. Recording in the private folder `pi-2026-12-30-t23`, numbers in `handoff/task23_from_code.md`.
 - LF's turn of 328 counts by hand and the packs' readings were skipped by Scott's decision; LF counted to the end.
 - The phone's Wi-Fi traffic raises the sensors' false short readings, standing still from about 15 % of the lines to about 50; the page now sends four times a second, which helps a little at best.
+- By Scott's eye the robot ended within a couple of inches of the mark and a degree or so of its direction; the reckoned place was 0.9 m off (2 % of the way). Pi shut down properly for the night, records on
+  the PC, packs to the charger. Last drive of the day; next is chat's map, robot off.
