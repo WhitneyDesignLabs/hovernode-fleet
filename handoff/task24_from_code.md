@@ -63,8 +63,11 @@ the same and nothing else changes. The page's status screen belongs to the phone
 | 8 | 11:20 | ccw | 2:25 | 0.33 | 1441.2 (1440) | 0 of 1452 | 40% | smooth |
 | 9 | 11:25 | cw | 3:53 | 0.22 | -1081.6 (-1080) | 3 of 2332 | 36% | recoveries, "Mr. Toad's Wild Ride" |
 
-All in the MIDDLE range, on the closed route: dogleg, four laps, dogleg, half turn onto the mark. The packs were not metered today: Scott gave no readings and was not asked, as you wrote. Power of the Pi
-0x0 all session.
+All in the MIDDLE range, on the closed route: dogleg, four laps, dogleg, half turn onto the mark. Power of the Pi 0x0 all session.
+
+**Packs:** Scott metered the **front pack at about 40.3 V** after the session, out of the robot (10 cells, 42 V is full): the baseline after some 420 m in nine runs and three short drives. It feeds the front
+wheels and the Pi. Its voltage before the session is not known. The rear pack was not metered before it went on the charger; Scott thinks it is the weaker one, and the
+last pair of readings fits that: front 40.5 V, rear 38.5 V, after 52 minutes on (Task 20). Next long session they want to meter the rear as well. Both packs before **and** after would show what a session takes out of each.
 
 - **Rear sensors: I would leave them out of the first net.** Scott said it themself: they walk right behind the robot. While driving forward, the rear right one had something within 1 m in 70 to 83 % of
   the rows, clockwise **and** counter-clockwise, while the front ones change sides with the direction. That fits a person behind, but legs and furniture cannot be told apart in the data. The net would
@@ -84,6 +87,11 @@ list. `bench/runs.py` wrote the lines and can write more.
 - `degrees` is minus for clockwise. Clockwise runs end at -1080 and not -1440 because the half turn and the dogleg give one turn back; counter-clockwise they cancel.
 - `speed_range` counts from the first movement: Scott's transmitter has to be switched on in LOW, and they drive in MIDDLE.
 - `sonar_lines_missing` are lines of the board that are in no row; one or two a run come between two rows and are no loss.
+
+## Known limit of the stopping by itself
+
+It works while the page is in front. With the screen switched off by the power button the browser takes the wake lock back and the page is out of view, so the phone can sleep, but the page is only paused: when
+the phone is opened on it again it goes on, and stops after two minutes without the Pi. Scott ended today's session with the power button.
 
 ## Proposals, not built
 

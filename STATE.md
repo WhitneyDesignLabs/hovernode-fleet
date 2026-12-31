@@ -835,5 +835,6 @@ page on port 8080. On the Pi it runs as `hovernode-fleet.service`.
 
 - Nine runs driven by Scott and one from the evening before, in the private folder `net-data\2026-12-31\` with `runs.jsonl`: eight clockwise (two with recoveries), two counter-clockwise. Report:
   `handoff/task24_from_code.md`. Before training read there: rear sensors (Scott walks behind the robot), 11.5 s without heading in run 5, the phone that slipped in run 7.
-- The Pi runs `ae5c8c9`; shut down properly at 11:33, power 0x0. Packs not metered (Scott gave no readings); to be charged before the next drive.
+- The Pi runs `ae5c8c9`; shut down properly at 11:33, power 0x0. Front pack about 40.3 V after the session (Scott's meter), rear not
+  metered; both on the charger.
 - Scott switches the transmitter on in LOW because it has to be, and drives in MIDDLE.
