@@ -994,9 +994,8 @@ class Moves:
             if kind in FORWARD and amount * sign > 0:
                 if side in self.closed[machine]:
                     return closed_words(side, self.closed[machine][side])
-                if side in self.obstacles[machine]:
-                    return f"something is in the way: {obstacle_words(side, self.obstacles[machine][side])}. " + (
-                        "Drive it clear first" if kind == STEER else "A move the other way or a turn is taken")
+                if side in self.obstacles[machine] and kind != STEER:       # that is by "how close"; a stretch has its own distances (sonar.Guard.blocked)
+                    return f"something is in the way: {obstacle_words(side, self.obstacles[machine][side])}. A move the other way or a turn is taken"
         return None
 
     def open_way(self, side: str, why: str, machine: str | None = None):

@@ -78,7 +78,7 @@ The figures are the limits the tests hold, with stand-ins, not measured on the r
 As built it knew only straight moves; now it knows this mode as a straight forwards, with the same slowing down. Both sides slow by the same share, so the curve stays. Against a wall in front of each of the three sensors the
 stand-in robot stood between 300 and 375 mm. The sides are not watched, and the inner rear corner in a curve neither. Handing over with something still in the way: refused, "Drive it clear first".
 
-### The 30 cm
+### The 30 cm (decided since: see "Addition 2" below)
 
 At 0.20 m/s it slows from about 57 cm on and ends at about 37 cm. **On Scott's own laps the front sensors were often nearer than that.** Times a stretch would have ended, in each recording:
 
@@ -102,9 +102,42 @@ Tests: 1258 passed, 3 skipped here on Windows.
 
 **Rows of corrections so far: 0.**
 
+## Addition 2: the net mode's own stop distances (desk, 31 Dec)
+
+**Ahead 20 cm, sides 10 cm.** In `config/pilot.json`, for this mode only; the page's "how close" and the dial have no say in it, and a straight move of the Pi keeps 30 and everything as it was (a test holds both).
+
+`bench/stops.py` puts the sensors' lines of a recorded drive through the real rule, with a stretch at 0.20 m/s that runs all the time over the lap part. Scott's eight clockwise runs of today without recoveries, each of about
+three laps, front centre at 20 cm. How often a stretch would have ended:
+
+| Sides | 10:46 | 10:54 | 10:58 | 11:02 | 11:11 | 14:12 | 14:18 | 14:21 | By front left / centre / right |
+|---|---|---|---|---|---|---|---|---|---|
+| 15 cm | 2 | **3** | 1 | 1 | 1 | 1 | **3** | 1 | 11 / 2 / 0 |
+| 12 cm | 2 | **3** | 1 | 1 | 0 | 1 | 2 | 1 | 9 / 2 / 0 |
+| **10 cm** | 2 | 2 | 1 | 1 | 0 | 1 | 1 | 0 | 6 / 2 / 0 |
+
+- **How I read your rule:** every recording twice or less. Only 10 cm does that. If you meant the usual recording, 15 would do too (1 in the middle). It is one number.
+- **The eight ends at 10 cm, by reading:** front left "no answer" four times (at 2, 101, 208 and 67 degrees of the lap), front left 80 mm (172 degrees) and 275 mm (333 degrees), front centre 234 mm (141) and 365 mm (116).
+- **Half of them are "no answer", and no distance helps there:** one line without an answer ends a stretch, as built. That is once in about six laps.
+- **An end at 275 or 365 mm is right:** the thing was suddenly there, in a corner, and from full speed the robot needs 18 cm to stand.
+- Started at ten different moments, the counts stay the same, but for one end on 14:12 that falls right at the start.
+
+**The speed with these figures.** The slowing down starts under about 47 cm ahead and 37 cm at the sides.
+
+- **Along the long side of the island: 0.20 m/s, full speed all the way** (3.2 m at a stretch, in the table by place).
+- Over the whole lap 0.19 on the mean, 90 % and more of the way at full speed, 1 to 2 % at the crawl of 0.10. Slowest at 130 to 180 degrees (0.15 to 0.16), at 260 (0.16) and at 330 (0.16).
+- So it does not crawl. It does go a little below the 0.22 to 0.38 the net was trained at, everywhere.
+
+This is Scott's line, driven faster than the net will. The net's own line decides on the floor.
+
+**On the pages:** "Stop rule: ahead 20 cm, sides 10 cm. The sides are Scott's." An end now names the sensor and the reading, so the floor's ends can be counted by sensor.
+
+Against stand-ins a wall ahead leaves the robot 20 to 28 cm away, one at an outer sensor 10 to 18 cm. Tests: 1262 passed, 3 skipped.
+
+Packs before the floor (Scott's meter): front 40.73 V, still charging then; rear 38.0 V with the charger's light green, only 0.1 V more than before charging.
+
 ## Before Part C
 
-1. Both packs charged and metered: 38 V or more each. The rear read 37.9 V.
+1. Both packs metered: done, see above. The rear is just at the 38 V.
 2. The new version on the Pi: a pull and a restart, on Scott's yes, with enable and handover off.
 3. Scott turns on drive mode and "a net may steer" at the workstation, time limit 3 s, range MIDDLE.
 4. First stretch: 3 s, in the open, pointing away from everything. Did it go forward, and roughly straight? Off the lap the net sees what it was not trained on, so a curve there says little; the direction and the speed say much.

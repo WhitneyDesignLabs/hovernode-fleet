@@ -177,7 +177,8 @@ def test_off_at_the_start_and_with_drive_mode_off(monkeypatch, tmp_path):
 
 
 @pytest.mark.parametrize("name,act,why", [
-    ("near", lambda g: g.board.mm.__setitem__(1, 300), "in the way"),
+    ("ahead", lambda g: g.board.mm.__setitem__(1, 250), r"in the way: 2[45]\d mm .*front centre.*Drive it clear first$"),
+    ("side", lambda g: g.board.mm.__setitem__(0, 150), r"in the way: 1[45]\d mm .*front left"),
     ("silent", lambda g: g.board.mm.__setitem__(2, -1), "no answer|do not see"),
     ("board", lambda g: setattr(g.board, "dead", True), "no new line"),
     ("low", lambda g: g.r.tx(range_us=1000), "not MIDDLE"),
@@ -221,7 +222,7 @@ ENDS = [
     ("stop", lambda g: g.r.moves.stop("the page"), "STOP from the page"),
     ("chat's stop", lambda g: g.r.moves.stop(CHAT), "STOP from chat"),
     ("wheel gone", lambda g: unplug(g.r, "LR"), "LR"),
-    ("near", lambda g: g.board.mm.__setitem__(0, 280), "OBSTACLE STOP: .* mm at the front"),
+    ("near", lambda g: g.board.mm.__setitem__(0, 110), r"OBSTACLE STOP: 1[01]\d mm at the front .by the front left sensor"),
     ("too close", lambda g: g.board.mm.__setitem__(1, 20), "OBSTACLE STOP|too close"),
     ("no answer", lambda g: g.board.mm.__setitem__(2, -1), "do not see|no answer"),
     ("board silent", lambda g: setattr(g.board, "dead", True), "no new line from the distance sensors"),
@@ -305,10 +306,10 @@ def test_the_time_limit_is_set_on_the_page_and_only_to_what_it_offers(monkeypatc
 # ======================================================================================================= the stop rule with it
 @pytest.mark.parametrize("sensor", [0, 1, 2])
 def test_it_slows_down_and_stands_no_nearer_than_set(rig, monkeypatch, sensor):
-    """A wall ahead that the robot drives at: slower on both sides by the same share, and it stands at 30 cm or a little more."""
+    """A wall ahead that the robot drives at: slower on both sides by the same share, and it stands at the distance of that sensor or a little more."""
     monkeypatch.setattr(rig.p.net, "out", lambda x: [0.2, 0.0])
     mv, r, start = rig.go(), rig.r, 1000
-    slow = []
+    slow, near = [], CFG.nears[sensor]
 
     def closer():
         gone = sum(mv.metres(w, w.travel) for w in mv.wheels.values()) / 4 * 1000
@@ -317,21 +318,44 @@ def test_it_slows_down_and_stands_no_nearer_than_set(rig, monkeypatch, sensor):
             slow.append((mv.cap, r.link("LF").drive and r.link("LF").drive.target, r.link("RF").drive and r.link("RF").drive.target))
         return rig.p.stretch is None
     assert rig.run(15, until=closer)
-    assert mv.why.startswith("OBSTACLE STOP") and 300 <= rig.board.mm[sensor] <= 375, (mv.why, rig.board.mm)
+    assert mv.why.startswith("OBSTACLE STOP") and near <= rig.board.mm[sensor] <= near + 75 and sonar.NAMES[sensor] in mv.why, (mv.why, rig.board.mm)
     assert min(s[0] for s in slow) < 0.3                                             # from 0.40
     ratio = [a / b for _, a, b in slow if a and b]
     assert max(ratio) - min(ratio) < 0.03                                            # the curve stays the same
-    assert rig.p.last["gap_mm"][sensor] < 420 and not r.moves.closed["skid4"]
+    assert rig.p.last["gap_mm"][sensor] < near + 120 and not r.moves.closed["skid4"]
     still(rig)
     rig.hand(False)
     rig.run(2)
     rig.hand(True)                                                                  # it is still there
+    rig.board.mm[sensor] = near + 30
     rig.run(5)
     assert "in the way" in rig.p.refused and rig.p.refused.endswith("Drive it clear first")
     rig.hand(False)
     rig.board.mm[sensor] = 1500                                                     # he has driven round it
     rig.run(2)
     assert rig.go().number > mv.number
+
+
+def test_its_distances_are_its_own_and_a_straight_keeps_how_close(rig):
+    """Addition 2: 20 cm ahead and 10 at the sides, whatever the page and the dial say; and a straight of the Pi goes on by "how close" for all three."""
+    assert CFG.nears == {0: 100, 1: 200, 2: 100} and rig.guard.near_mm == 300
+    rig.guard.set_near(400, sonar.BY_PAGE)
+    rig.board.mm[:3] = [430, 900, 430]                                              # walls beside it: a straight would not start
+    rig.run(2)
+    assert "in the way" in rig.r.moves.in_the_way("skid4", "straight", 1.0)
+    mv = rig.go()
+    rig.run(3)
+    assert rig.runs and mv.cap >= mv.speed                                          # nor is it slowed
+    for mm in range(420, 199, -10):                                                 # nearer, bit by bit: slowed, not ended
+        rig.board.mm[0] = mm
+        rig.run(0.2)
+    assert rig.runs and mv.cap == pytest.approx(sonar.CREEP, abs=0.12)
+    rig.board.mm[1] = 200                                                           # the same straight ahead ends it
+    assert rig.run(1.5, until=lambda: mv.why is not None) and re.search(r"(19|20)\d mm at the front .by the front centre sensor", mv.why)
+    rig.over()
+    rig.hand(False)
+    rig.run(2)
+    assert "in the way" in rig.r.moves.in_the_way("skid4", "straight", 1.0) and rig.guard.near_mm == 400
 
 
 # ================================================================================================================ what is kept
@@ -360,7 +384,7 @@ def test_the_rows_say_who_steers_and_mark_the_corrections(rig):
     net = [w for w in by if w[0] == "net"]
     assert all(-1 <= w[1] <= 1 for w in net[2:]) and all(w[1] is None for w in by if w[0] != "net")
     said = [x["e"] for x in d if x.get("k") == "machine"]
-    assert any(re.search(r"stretch \d+: net A2 steers, 0.20 m/s, 10 s at most: started. Net \w+; how close: 30 cm", t) for t in said)
+    assert any(re.search(r"stretch \d+: net A2 steers, 0.20 m/s, 10 s at most: started. Net \w+; stop rule: ahead 20 cm, sides 10 cm", t) for t in said)
     assert any("ended after 3.0 s: the time limit of 3 s is up. Front sensors then: left 18" in t for t in said), said
 
 
@@ -369,7 +393,7 @@ def test_the_phone_s_page_is_told(rig):
     rig.go()
     rig.run(1)
     d = heading.status(rig.r.fleet)["drive"]
-    assert (d["who"], d["near"]) == ("NET", "30 cm") and 7 < d["left"] <= 10
+    assert (d["who"], d["rule"]) == ("NET", "Stop rule: ahead 20 cm, sides 10 cm. The sides are Scott's.") and 7 < d["left"] <= 10
     rig.p.set_on(False)
     assert "drive" not in heading.status(rig.r.fleet)
     page = (ROOT / "hovernode_fleet" / "heading_phone.html").read_text(encoding="utf-8")
@@ -377,7 +401,7 @@ def test_the_phone_s_page_is_told(rig):
 
 
 # ==================================================================================================== who can reach it, and what
-@pytest.mark.parametrize("change", [{"speed_m_s": 0.26}, {"speed_m_s": -0.2}, {"seconds": 61}, {"net": "net/models/a.json"}, {"net": "net/models/b.json"}, {"net": "none.json"},
+@pytest.mark.parametrize("change", [{"speed_m_s": 0.26}, {"ahead_cm": 19}, {"sides_cm": 9}, {"speed_m_s": -0.2}, {"seconds": 61}, {"net": "net/models/a.json"}, {"net": "net/models/b.json"}, {"net": "none.json"},
                                     {"steer_gain": 2}, {"more": 1}, {"speed_m_s": True}])
 def test_a_wrong_file_means_the_mode_is_not_there(monkeypatch, tmp_path, change):
     monkeypatch.chdir(ROOT)

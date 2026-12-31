@@ -269,6 +269,10 @@ class Sonar:
                 "lines": self.lines, "bad": self.bad, "missed": self.missed, "starts": self.starts, "error": self.error}
 
 
+def by_sensor(i: int | None) -> str:
+    return WHO if i is None else f"the {NAMES[i]} sensor"
+
+
 def need_mm(m_s: float, seen_enough: tuple = SLOW) -> float:
     """What the robot still goes, at worst, after something comes to this distance: the delay until every wheel has its stop, and the way it
     runs on after it."""
@@ -285,7 +289,11 @@ class Guard:
     HOW CLOSE (`near_mm`) is Scott's to set, on the page or with a dial of the transmitter; whichever was moved last counts, and every start
     of the program begins at 30 cm. It is where the robot stands at the latest, counted from the sensors. The speed allowed is the highest
     from which it can still stop there; it never goes slower than CREEP for this. Where even that cannot stop in time, the move is ended,
-    and so it is when that side cannot be trusted. With the rule off it does nothing."""
+    and so it is when that side cannot be trusted. With the rule off it does nothing.
+
+    A STRETCH THAT A NET STEERS brings distances of its own (Task 26 Addition 2, config/pilot.json): one for the sensor that looks straight ahead and a lower one
+    for the two that are turned out and see the walls it drives along. What counts then is the sensor with the least room above its own distance, and the
+    setting on the page and the dial have no say. Everything else is the same rule."""
 
     def __init__(self, sonar: Sonar, moves, machine: str, on: bool, places: tuple = (), overhang: tuple = (None, None), dial: int | None = None):
         self.sonar, self.moves, self.machine, self.on, self.places, self.dial = sonar, moves, machine, on, places, dial
@@ -299,7 +307,7 @@ class Guard:
         self.sides = {"left": 0.0, "right": 0.0}       # what each side went since that was last added up
         self.went = {side: 0.0 for side in SIDES}      # how far the machine has gone the other way since that side was too close
         self.back = {side: 0.0 for side in SIDES}      # the same since an obstacle stop closed that way
-        self.held: dict[str, tuple] = {}               # side -> (the distance it must be further than, to be clear again; for which setting)
+        self.held: dict[str, tuple] = {}               # side -> (how much further than its distance it must be, to be clear again; for which setting)
         self.looked: float | None = None
         self.lock = threading.RLock()
         sonar.on_reading = self.look
@@ -375,12 +383,35 @@ class Guard:
             self.look(self.sonar.clock())
 
     # ------------------------------------------------------------------ the speed and the stop
-    def allowed(self, mm: float, speed: float) -> float:
+    def tightest(self, side: str, now: float, count: tuple, nears: dict | None = None) -> tuple:
+        """(whether that side can be trusted, the number of the sensor with the least room above its distance, what it sees in mm, its distance). With one
+        distance for all, which is every straight, that is the nearest thing. nears: the distances of a stretch, by sensor. When a sensor is silent: that one."""
+        here = self.sonar.guarded(side)
+        if not self.sonar.fresh(now):
+            return False, None, None, self.near_mm
+        near = {i: self.near_mm if nears is None else nears[i] for i in here}
+        dumb = next((i for i in here if self.sonar.mm[i] == SILENT), None)
+        seen = [(v - near[i], v, i) for i in here if (v := self.sonar.counts(i, count)) is not None]
+        if not seen:
+            return dumb is None, dumb, None, self.near_mm
+        _, v, i = min(seen)
+        return dumb is None, i if dumb is None or v < near[i] + need_mm(0.0, count) else dumb, v, near[i]
+
+    def blocked(self, nears: dict, now: float) -> str | None:
+        """Why a stretch with these distances would be ended at once: something is there already."""
+        with self.lock:
+            sure, i, mm, near = self.tightest("front", now, SLOW, nears)
+        if not sure:
+            return f"{by_sensor(i)} gives no answer"
+        return None if mm is None or mm >= near + need_mm(0.0, SLOW) else f"something is in the way: {mm:.0f} mm at the front (by {by_sensor(i)}). Drive it clear first"
+
+    def allowed(self, mm: float, speed: float, near_mm: float | None = None) -> float:
         """The highest speed up to `speed`, turns/s, from which it can still stop at the set distance with something `mm` ahead; CREEP at least."""
+        near_mm = self.near_mm if near_mm is None else near_mm
         v = speed
         while v > CREEP + 1e-9:
             m_s = v * self._size()
-            if self.near_mm + need_mm(m_s, FAST if v > SLOW_SPEED + 1e-9 else SLOW) + (v - CREEP) * self._size() * FOLLOW_S * 1000 <= mm:
+            if near_mm + need_mm(m_s, FAST if v > SLOW_SPEED + 1e-9 else SLOW) + (v - CREEP) * self._size() * FOLLOW_S * 1000 <= mm:
                 return v
             v = round(v - 0.01, 3)
         return min(speed, CREEP)
@@ -407,22 +438,23 @@ class Guard:
                 toward = mv is not None and mv.why is None and mv.kind in FORWARD and mv.amount * sign > 0
                 count = FAST if toward and min(mv.speed, mv.cap) > SLOW_SPEED + 1e-9 else SLOW
                 going = sum(w.going for w in mv.wheels.values()) / len(mv.wheels) * self._size() if toward else 0.0
-                sure, mm = self.sonar.nearest(side, now, count)
-                limit = self.near_mm + need_mm(going, count)
-                near = mm is not None and mm < limit
+                nears = getattr(mv, "nears", None) if toward else None
+                sure, which, mm, at = self.tightest(side, now, count, nears)
+                setting, need = self.near_mm if nears is None else tuple(nears.values()), need_mm(going, count)
+                near, who = mm is not None and mm < at + need, WHO if nears is None else by_sensor(which)
                 if near or not sure:                  # a neighbour's distance is not the cause when a sensor is silent
                     was, for_mm = self.held.get(side, (0.0, None))
-                    self.held[side] = (max(limit, was) if for_mm == self.near_mm else limit, self.near_mm)
-                    (self.moves.obstacle_stop if toward else self.moves.obstacle_report)(side, mm if near else None, WHO, self.machine)
+                    self.held[side] = (max(need, was) if for_mm == setting else need, setting)
+                    (self.moves.obstacle_stop if toward else self.moves.obstacle_report)(side, mm if near else None, who, self.machine)
                     continue
                 if side in self.held:
-                    if self.held[side][1] != self.near_mm:              # set anew since: by the new distance
-                        self.held[side] = (limit, self.near_mm)
-                    if mm is None or mm >= self.held[side][0] + CLEAR_MM:
+                    if self.held[side][1] != setting:                   # set anew since: by the new distance
+                        self.held[side] = (need, setting)
+                    if mm is None or mm >= at + self.held[side][0] + CLEAR_MM:
                         del self.held[side]
                         self.moves.obstacle_clear(side, "nothing near" if mm is None else f"{mm:.0f} mm now", self.machine)
                 if toward:
-                    want = mv.speed if mm is None else self.allowed(mm, mv.speed)
+                    want = mv.speed if mm is None else self.allowed(mm, mv.speed, at)
                     if want > mv.cap:                 # free again: up as gently as at a start
                         want = min(want, mv.cap + self.moves.limits.speed_up_turns_s2 * passed)
                     mv.cap = math.inf if want >= mv.speed else want

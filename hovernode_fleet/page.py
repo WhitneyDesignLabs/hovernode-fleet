@@ -594,7 +594,7 @@ class MovesPanel:
             self.net.set_enabled(self.last["net_mode"])
         self._set("net_text", self.net_text, "off" if s is None else
                   {"NET": f"THE NET STEERS, {s['left'] or 0:.0f} s left", "YOU": "You drive. HANDOVER ON STARTS IT", "WAIT": "it is about to START",
-                   "STANDS": "it stands: handover back, then on again"}[s["who"]] + f" · how close: {s['near']}" +
+                   "STANDS": "it stands: handover back, then on again"}[s["who"]] + f" · {s['rule']}" +
                   (f" · not started: {s['not']}" if s["not"] else f" · last stretch: {s['why']}" if s["why"] else ""))
 
     def update(self):

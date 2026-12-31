@@ -887,3 +887,5 @@ page on port 8080. On the Pi it runs as `hovernode-fleet.service`.
 - The mix gives the same wheel speeds as Scott's recorded sticks did: wheels up is skipped, as Scott wished. First stretch: 3 s, in the open.
 - **Open, for chat and Scott:** at "how close" 30 cm the stop rule would have ended a stretch 7 to 25 times in each recording of Scott's own laps. A whole lap will probably not finish.
 - Before Part C: packs charged (rear read 37.9 V), a pull and a restart on Scott's yes.
+- **Addition 2 (Code, 16:00):** in the net mode only, the stop rule now stands at 20 cm ahead and 10 cm at the two outer front sensors (`config/pilot.json`, found with `bench/stops.py`). Straight moves keep 30. Full 0.20 m/s along the
+  long side. Half of the ends left on Scott's laps are a front left "no answer", about once in six laps.

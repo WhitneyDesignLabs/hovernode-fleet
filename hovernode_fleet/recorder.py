@@ -10,7 +10,7 @@ The Pi only listens: nothing here sends anything. One file per recording, one JS
   {"k": "row", "m": ..., "w": ..., "p": [LF, RF, LR, RR], "a": [...], "u": [...], "c": [10 channels], "s": [6], "sn": ..., "h": [mm, who, turns/s], "y": [4]}   the finer recording
                                         (Task 18, off unless config/recording.json says so): `p` each wheel's counts as the node says them (wire
                                         sign), `a` how old each count is in ms, `u` its push in %, `c` the transmitter's first ten channels in us (9 and 10
-                                        are its two dials), `h` "how close" as in force, who set it, and the speed a move is held to for something ahead,
+                                        are its two dials), `h` "how close" as in force (not for a net: a stretch has its own distances, said at its start), who set it, and the speed a move is held to,
                                         `s` the six distances in mm (0 nothing, -1 no answer), `sn` the sensor board's own line number they
                                         came with (the same twice: no new line since; a jump: lines lost, or two came between rows). null where there is none
                                         `y` the heading (Task 23, heading.py; the header names its source; not there without one): [degrees turned since the recording began, + to

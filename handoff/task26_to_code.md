@@ -94,3 +94,29 @@ wheel speeds recorded in that run, left and right, sign and size. Tell him the r
 or the parking, and it has no idea of place or of how many laps it has done. So every stretch starts with the robot
 already on the lap, driven there by him, and it ends when he ends it. Part C's steps are a guide; he may go from
 the first straight stretch on into the corner if he likes what he sees.
+
+## Addition 2 (chat, 31 Dec 15:50): the 30 cm, decided for this mode only
+
+Your desk report is accepted, the `after` mark included. The decision, for the mode in which a net steers and for
+nothing else (straight moves of the Pi keep 30 and everything as it is):
+
+**In this mode the stop rule guards what is straight ahead, and Scott's hand on the handover switch guards the rest.**
+The course is a galley: the two outer front sensors are turned out and read the side walls the robot drives along,
+not what it drives into. So:
+
+1. **Front centre: 20 cm.** Fixed in `config/pilot.json`, not taken from the knob, so that all stretches compare.
+2. **Front left and front right: a lower figure of their own, found at the desk before the floor.** Run Scott's
+   normal clockwise runs of today through the rule with front centre at 20 and the outer two at 15, 12 and 10 cm,
+   and take **the largest of the three at which a recording would have ended twice or less.** Not under 10. If even
+   10 ends more often than that, say so and take 10.
+3. "No answer" and "too close" of any front sensor end a stretch as built.
+4. **The slowing down** starts as the rule has it for these figures. Say what speed the robot really has along the
+   long side of the island with them; if it would crawl at 0.1 m/s most of the lap, say that before the floor,
+   because the net was trained at 0.22 to 0.38.
+5. The page and the phone say for this mode: "Stop rule: ahead 20 cm, sides NN cm. The sides are Scott's."
+6. In the report: how often each of the three sensors ended a stretch, and at what reading.
+
+This is less guard than a straight move has, on purpose, at 0.20 m/s with a hand on the switch. It is not a
+setting for anything faster or for driving with nobody at the switch.
+
+Then Part C as written, with Addition 1.

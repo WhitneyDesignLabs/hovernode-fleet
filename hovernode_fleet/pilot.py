@@ -14,7 +14,8 @@ In a sharp turn the inner wheel so turns slowly backwards, as it does under Scot
 
 WHAT ENDS IT, for all four wheels at once (each link asks at every pass, 50 ms): the handover back; enable off; the radio lost; the switch or drive mode
 turned off; STOP; a wheel's own stop or fault, its link gone, or a wheel that is pushed and stands; the obstacle stop (sonar.Guard, which knows this mode as a
-straight move forward: the same distance, the same slowing down); no new line from the sensor board for 0.3 s, a front sensor without an answer or too
+straight move forward, with the same slowing down but with distances of its own: `ahead_cm` for the front centre sensor, `sides_cm` for the two that are turned out
+and see the walls it drives along. That is less guard than a straight has: the sides are Scott's, with the hand on the switch); no new line from the sensor board for 0.3 s, a front sensor without an answer or too
 close; the net's answer 0.3 s old or missing; the range switch off MIDDLE; the time limit. Slowed for something ahead, both sides slow by the same share,
 so the curve stays the same.
 
@@ -32,7 +33,7 @@ from .drive import C_MAX_S, NET, NEUTRAL, DriveRefused, range_share, switch_on
 from .moves import ON_ITS_WAY, PASS_MAX_S, POS_GRACE_S, POS_MAX_S, READY_S, STANDS_S, STEER, TRACE_S, ALIVE_COUNTS, Move
 from .protocol import RX_BAD
 from .shadow import Inputs, Net, NetError
-from .sonar import OF_SIDE, mm_words
+from .sonar import NAMES, OF_SIDE, SILENT, by_sensor, mm_words
 
 log = logging.getLogger("hovernode_fleet")
 
@@ -57,9 +58,20 @@ class Config:
     seconds: float                     # time limit of one stretch at the start of the program
     steer_gain: float                  # the nodes' ibus_steer_gain and ibus_dead_us, which the fleet does not read from them
     dead_us: float
+    ahead_cm: float                    # the stop rule's distances in this mode (Task 26 Addition 2): the front centre sensor
+    sides_cm: float                    # and the two outer ones, which see the walls it drives along
+
+    @property
+    def nears(self) -> dict:
+        """The distance each front sensor guards, mm."""
+        return {i: round(10 * (self.ahead_cm if NAMES[i] == "front centre" else self.sides_cm)) for i in OF_SIDE["front"]}
+
+    @property
+    def rule(self) -> str:
+        return f"ahead {self.ahead_cm:g} cm, sides {self.sides_cm:g} cm"
 
 
-BOUNDS = {"speed_m_s": (0.05, SPEED_MAX_M_S), "seconds": (1, 60), "steer_gain": (0.1, 1), "dead_us": (0, 100)}
+BOUNDS = {"ahead_cm": (20, 40), "sides_cm": (10, 40), "speed_m_s": (0.05, SPEED_MAX_M_S), "seconds": (1, 60), "steer_gain": (0.1, 1), "dead_us": (0, 100)}
 
 
 def load_config(path: str | Path) -> Config:
@@ -72,7 +84,7 @@ def load_config(path: str | Path) -> Config:
     for k, (lo, hi) in BOUNDS.items():
         if isinstance(d[k], bool) or not isinstance(d[k], (int, float)) or not lo <= d[k] <= hi:
             raise PilotConfigError(f"{path}: {k} must be a number from {lo:g} to {hi:g}")
-    return Config(d["net"], *(float(d[k]) for k in BOUNDS))
+    return Config(d["net"], **{k: float(d[k]) for k in BOUNDS})
 
 
 # ----------------------------------------------------------------------------------------------- the wheels' own sum
@@ -95,6 +107,7 @@ class Stretch(Move):
     full: float = 1.32                 # turns/s at a full stick in MIDDLE
     steering: float | None = None      # the net's answer in use
     told: dict = field(default_factory=dict)         # chip -> since when it has been told STANDS_TOLD or more
+    nears: dict | None = None          # front sensor -> the distance it guards, mm (sonar.Guard)
     gap_mm: tuple | None = None        # the three front distances when it ended
     seen: bool = False                 # that it has ended has been seen (Pilot._hand)
 
@@ -233,16 +246,13 @@ class Pilot:
                 return
             self.on, self.off_seen, self.asked, self.refused = on, False, None, ""
             self.fleet.machine_event(self.machine, f"A NET MAY STEER: {'ON' if on else 'off'} (switched on the page)" + (
-                f": net A2 {self.net.sha}, {self.cfg.speed_m_s:.2f} m/s, {self.seconds:g} s at most, how close: {self.near()}" if on else ""))
+                f": net A2 {self.net.sha}, {self.cfg.speed_m_s:.2f} m/s, {self.seconds:g} s at most, stop rule: {self.cfg.rule}" if on else ""))
 
     def set_seconds(self, seconds):
         with self.lock:
             if seconds in CHOICES_S and seconds != self.seconds:
                 self.seconds = float(seconds)
                 self.fleet.machine_event(self.machine, f"a net may steer: {self.seconds:g} s at most from the next stretch on (set on the page)")
-
-    def near(self) -> str:
-        return self.fleet.guard.near_words() if self.fleet.guard is not None else "no distance sensors"
 
     # ------------------------------------------------------------------ the net's answer, with every row of the finer recording
     def row(self, d: dict, now: float) -> dict:
@@ -299,10 +309,11 @@ class Pilot:
         s, a = self.fleet.sonar, self.answer
         if s is None or s.at is None or now - s.at > LATE_S:
             return f"no new line from the distance sensors for {LATE_S:g} s"
-        if not s.nearest("front", now)[0]:
-            return "a front sensor gives no answer"
-        if any(s.close[i] for i in OF_SIDE["front"]):
-            return "something is too close to a front sensor"
+        for i in OF_SIDE["front"]:
+            if s.mm[i] == SILENT:
+                return f"{by_sensor(i)} gives no answer"
+            if s.close[i]:
+                return f"something is too close to {by_sensor(i)}"
         if a is None:
             return "the net gives no answer"
         return f"the net's answer is late ({now - a[1]:.1f} s)" if now - a[1] > LATE_S else None
@@ -320,7 +331,7 @@ class Pilot:
             return "the stop rule is off"
         if set(g.sonar.guarded("front")) != set(OF_SIDE["front"]):
             return "not all three front sensors watch"
-        return self.blind(now) or next((why for st in self._nodes() if (why := self.range_wrong(st))), None)
+        return self.blind(now) or g.blocked(self.cfg.nears, now) or next((why for st in self._nodes() if (why := self.range_wrong(st))), None)
 
     # ------------------------------------------------------------------ ten times a second, from the fleet's own thread
     def step(self, now: float):
@@ -358,13 +369,13 @@ class Pilot:
             return f"a full steering would ask a wheel for {top:g} turns/s, and {WHEEL_MAX_TURNS_S:g} is the most here"
 
         def make(number: int, wall: float) -> Stretch:
-            return Stretch(number, self.machine, STEER, 1.0, speed, "the net", NET, now, wall, replace(m.limits, seconds=self.seconds), geo, None, top, pilot=self, full=full)
+            return Stretch(number, self.machine, STEER, 1.0, speed, "the net", NET, now, wall, replace(m.limits, seconds=self.seconds), geo, None, top, pilot=self, full=full, nears=self.cfg.nears)
         try:
             self.stretch = m.start_stretch(make, self.machine, top)
         except DriveRefused as e:
             return str(e)
         self.last = None
-        self.fleet.machine_event(self.machine, f"{self.stretch.title}: {self.stretch.ask}: started. Net {self.net.sha}; how close: {self.near()}; no wheel above {top:g} turns/s")
+        self.fleet.machine_event(self.machine, f"{self.stretch.title}: {self.stretch.ask}: started. Net {self.net.sha}; stop rule: {self.cfg.rule}; no wheel above {top:g} turns/s")
         return None
 
     def ended(self, mv: Stretch, d: dict, now: float):
@@ -384,8 +395,7 @@ class Pilot:
         last = {"took": mv.took, "why": mv.why} if mv is not None and mv.why is not None else self.last
         who = "NET" if mv is not None and mv.why is None else "YOU" if self.hand == "scott" else "WAIT" if self.asked is not None else "STANDS"
         why = "" if last is None else "you took over" if last["took"] else last["why"]
-        g = self.fleet.guard
-        return {"who": who, "why": why, "not": self.refused, "near": "-" if g is None else f"{g.near_mm / 10:.0f} cm", "seconds": self.seconds,
+        return {"who": who, "why": why, "not": self.refused, "rule": f"Stop rule: {self.cfg.rule}. The sides are Scott's.", "seconds": self.seconds,
                 "left": round(max(0.0, mv.limits.seconds - (now - (mv.begun or now))), 1) if who == "NET" else None}
 
 
