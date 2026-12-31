@@ -893,3 +893,5 @@ page on port 8080. On the Pi it runs as `hovernode-fleet.service`.
   The Pi runs this version since 15:49. 51 rows of corrections so far.
 - **Second session, up to 10 s (Code, 16:20):** 27 stretches, three laps, 31.9 m by the net; best piece 7.5 m in four stretches with no stick touched. It fails at the same two tight corners in each lap (20 to 92 and 286 to 12 degrees): it steers
   less than Scott there, and the fixed 0.20 m/s does not let it turn on the spot. 435 rows of corrections. Proposal to chat in the report: slower in tight turns.
+- **Third session, limit 60 s (Code, 16:42):** 20 stretches, 40.0 m, the longest 27 s and 5.3 m. All in all 76 stretches, 84 m, 978 rows of corrections (487 with a stick moved). The same two corners fail each time. Data in the private folder
+  `net-data/2026-12-31-task26`. **The Pi is off since 16:40;** the packs go on the charger. **Next: chat** decides on slowing down in tight turns and trains the next net.

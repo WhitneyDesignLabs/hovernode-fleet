@@ -207,3 +207,35 @@ Packs: not metered in this break yet. Pi's power 0x0.
 the net's own throttle, never above 0.20. A turn on the spot is not watched by the stop rule at the sides and the rear corners. And in the training, more weight on the corners.
 
 Packs: not metered between the sessions; Scott would have to shut the robot down for it. Pi's power 0x0.
+
+## Part C, third session: 20 stretches with the limit at 60 s (31 Dec, 16:26 to 16:39)
+
+**Scott:** "Quite a few good laps." Now the packs go on the charger, and the data to you.
+
+- **40.0 m steered by the net** in 210 s. **All three sessions: 76 stretches, 84 m.**
+- **No stretch reached the 60 s.** The longest: no. 70 and 76, 27 s and 5.2 and 5.3 m each, 128 and 124 degrees turned; no. 61 and 62 one after the other with no stick touched, 36 s, 7.0 m, 199 degrees.
+- **Ends:** Scott took over 11; stop rule 8; front left "no answer" 1 (no. 61, really about 80 cm).
+- **The eight of the stop rule:** six at something the robot then stood in front of (front centre at 32 to 53 cm, standing at 27 to 50); two at an outer sensor that something passed for half a second (no. 65 front left 335 mm, no. 73 front right 359 mm),
+  with half a metre or more clear right after.
+- **`correction`: 543 rows, 260 with a stick moved. In all 978, of which 487 with a stick moved,** from 20 takeovers.
+- **More of Scott's own driving in this file:** Scott drove laps by hand between no. 70 and 71 and between 72 and 73, with rests. Those rows are `scott` without a mark: 4117, of which 1245 with a stick moved.
+
+### The corners, again the same
+
+The heading's zero is 90 degrees off here: take 90 from the degrees of this recording to compare with the table above. In that table's degrees:
+
+| Corner | This session |
+|---|---|
+| **20 to 92** | Four times reached, four times Scott had to turn it round (63, 74, 91 and 44 degrees) |
+| **286 to 12** | Three times reached, three times Scott took over (76, 75 degrees; the third in a lap driven by hand) |
+| 212 to 265 | Alone twice (no. 62 and 72); not three times (after no. 66, 70 and 76) |
+
+It is steady, then: straights and the easier corners go, these two do not. Both causes and the proposal in the second session's part stand.
+
+### For chat
+
+- **The data:** `hovernode-private\net-data\2026-12-31-task26\`: three recordings, `runs.jsonl` with what to leave out, the logs. In a folder of its own, so that no training takes them unasked. Checksums the same as on the Pi.
+- **To decide:** (1) the speed going down in tight turns; (2) how the corrections go into the training of the next net: the rows with a stick at rest should not; (3) whether the next net keeps being tested at 20 and 10 cm.
+- **Not done, of Part C as written:** the starts 15 cm too far from the island and 15 cm too near. Scott's stretches went on into the corners, as Addition 1 allows.
+
+**The Pi was shut down at 16:40** (power 0x0 to the end). Packs after the session: to be written here when Scott has metered them.
