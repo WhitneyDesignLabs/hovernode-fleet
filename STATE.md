@@ -759,3 +759,6 @@ page on port 8080. On the Pi it runs as `hovernode-fleet.service`.
 - The finer recording is on for Scott's drives (10 rows a second): 14.8 % of a core instead of 10.6, 21 MB an hour instead of 14.4, by
   `bench/recording_cost.py` on the Pi with stand-in wheels. New in a row: `sn`, the sensor board's line number.
 - Packs not metered before the drive, Scott's decision; last reading 15:28, 40.5 and 38.5 V.
+- 17:00: one drive by radio recorded, 13:44, in the private folder `pi-2026-12-30-t21`; columns and numbers in `handoff/task21_from_code.md`.
+- **LF stopped counting at 767 s of that drive** (both encoder channels silent, wheel being pushed) and did not come back. Cause not known yet. No move by the
+  Pi and no further drive until it is found.
