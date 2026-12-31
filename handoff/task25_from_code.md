@@ -1,11 +1,13 @@
-# Task 25, report (31 Dec 2026): Part A done at the desk, Part B open
+# Task 25, report (31 Dec 2026)
 
 ## Plain words first
 
-- **Your figures come out here too:** steering error of net A 0.200, of net B 0.131, on the same 10,329 rows. To the three places printed there is nothing that differs from what STATE.md says.
-- **Both nets are ready to ride along on the Pi,** and nothing that moves the robot reads them: only the recorder makes their output, only the phone's page shows it. A test holds that.
-- **The Pi's row-by-row inputs are the training's,** on all ten recorded runs, row for row, with no difference at all.
-- Not yet on the Pi: what a row costs there comes with Part B. On this PC it is 0.07 ms for both nets together.
+- **Six shadow runs, two more than asked:** three normal, three with recoveries, all clockwise and in MIDDLE. Nothing steered by the nets.
+- **The Pi hardly feels them:** about 1 ms a row for both, 1.4 at most, of the 100 ms between two rows. **No row came late:** none of 12,284 steps was over 110 ms.
+- **Net A, 0.20 at the desk: 0.19 to 0.24 on normal runs,** 0.22 to 0.39 with recoveries. It follows the course, but steers late.
+- **Net B, 0.13 at the desk: 0.14 to 0.16 on normal runs,** 0.16 to 0.21 with recoveries. **I would not let it steer.** Most of its score is the turn rate, and that is the echo of Scott's own stick you warned of. With
+  the rate held still it is hardly better than always steering the average. And when the phone's Wi-Fi stalled, it was worse than that.
+- Training here and with you: no difference in any figure.
 
 ## Part A
 
@@ -33,6 +35,82 @@ wrote. On the run of 11:02 it gives 0.200 and 0.131 as well. Rows without nets t
 
 To train anew: `net/train.py`, then `net/check.py` in the same folder, then the tests.
 
-## Part B
+## Part B: the runs
 
-Open: the new version onto the Pi with Scott's yes for the restart, then three normal runs and one with recoveries.
+Steering error over the lap part, 1 is the full stick. "Average" is always holding the training runs' average stick (0.239).
+
+| Run | File starts at | | Length | Usual speed, m/s | Average | Net A | Net B |
+|---|---|---|---|---|---|---|---|
+| desk | 11:02 | normal | 2:34 | 0.33 | 0.32 | 0.20 | 0.13 |
+| 1 | 14:12 | normal | 3:15 | 0.24 | 0.31 | 0.21 | 0.16 |
+| 2 | 14:18 | normal | 2:38 | 0.31 | 0.36 | 0.24 | 0.16 |
+| 3 | 14:21 | normal | 3:13 | 0.25 | 0.29 | 0.19 | 0.14 |
+| 4 | 14:26 | recoveries | 3:32 | 0.24 | 0.40 | 0.31 | 0.20 |
+| 5 | 14:32 | recoveries | 3:55 | 0.22 | 0.49 | 0.39 | 0.21 |
+| 6 | 14:38 | recoveries, fewer and longer drifts | 3:55 | 0.23 | 0.33 | 0.22 | 0.16 |
+
+Throttle: 0.10 to 0.15 for both nets, in each run.
+
+**A recovery run scores a net worse than it is.** Where Scott drifts off on purpose, no net can know it. The figure does not tell that part from a net that fails to steer back.
+
+### How much of net B is the turn rate
+
+| Run | Net B | A straight line from the turn rate alone, no sonar | Net B with the rate held at its average |
+|---|---|---|---|
+| desk 11:02 | 0.13 | 0.19 | 0.27 |
+| 1 | 0.16 | 0.21 | 0.29 |
+| 2 | 0.16 | 0.22 | 0.32 |
+| 3 | 0.14 | 0.19 | 0.29 |
+| 4 | 0.19 | 0.24 | 0.41 |
+| 5 | 0.21 | 0.29 | 0.47 |
+| 6 | 0.16 | 0.20 | 0.34 |
+
+(Rows with a heading only; so run 4 is 0.19 here.) The line is steering = 0.241 - 0.0207 x (rate + 9.4), fitted to the seven training runs. It does as well as net A or better without seeing the island at all: so it
+measures the echo, not the steering. If net B steers, the rate comes from its own stick: it would tend to go on turning because it is turning. And in run 4 the heading was unknown for 107 rows of the laps, up to
+7.4 s at a time: there net B, on the held rate, was 0.42 off.
+
+### Where they disagree most
+
+By the heading within the lap: degrees turned to the right since the start. Pooled over the runs, in steps of 15 degrees, places at least 40 degrees apart. + is to the right.
+
+| | Place | Error | Net | Scott | Which way |
+|---|---|---|---|---|---|
+| **A, normal runs** | 278 | 0.31 | +0.12 | +0.02 | 0.4 to 0.8 s too late |
+| | 22 | 0.27 | +0.30 | +0.47 | 0.5 to 0.8 s too late, and too little |
+| | 202 | 0.25 | +0.14 | +0.29 | 0.6 to 1.4 s too late, and too little |
+| **A, recoveries** | 262 | 0.38 | +0.12 | +0.04 | no one shift in time; too much to the right |
+| | 202 | 0.35 | +0.13 | +0.17 | 0.6 to 1.0 s too late |
+| | 22 | 0.35 | +0.27 | +0.14 | about in time, too much |
+| **B, normal runs** | 278 | 0.20 | +0.11 | +0.02 | 0.1 to 0.3 s too late, too much |
+| | 112 | 0.19 | +0.58 | +0.64 | in time, a little too little |
+| | 172 | 0.17 | +0.36 | +0.38 | in time |
+| **B, recoveries** | 262 | 0.22 | +0.10 | +0.04 | up to 0.2 s too late, too much |
+| | 82 | 0.22 | +0.10 | +0.08 | in time |
+| | 22 | 0.21 | +0.23 | +0.14 | in time, too much |
+
+None turned the other way at one of these places. The time comes from moving the net's curve up to 1.5 s to and fro until it fits the stick best; where that gains little the table says "in time". Longer than about
+1 s it is a weak figure.
+
+### What came with the runs
+
+- What the Pi wrote and what this PC works out from the same rows: the same to the last digit, in all six runs.
+- **The heading** ended 0.5, 2.1, 1.3, 0.9, 1.7 and 4.5 degrees from true. Before run 6 Scott looked at the phone: it is taped to a cardboard box that sits square to the chassis, nothing had slipped. For the 4.5 of
+  run 6, where they parked a few inches to the right, it is the parking or the phone, and that cannot be told apart.
+- **The rear right sensor was bumped** before run 1, turned further to the right, probably against the charging place; Scott set it back before run 2. Since when is not known, so this morning's runs may have it too. The nets
+  do not use it, but the stop rule for moves backwards does.
+- The bars cost the phone's heading nothing that shows: see the ages below.
+- **The packs:** not metered before the session. The readings after it are not in yet.
+
+| Run | 1 | 2 | 3 | 4 | 5 | 6 | this morning, without bars, runs without a longer stall |
+|---|---|---|---|---|---|---|---|
+| Age of the heading in a row, ms: middle | 173 | 176 | 179 | 183 | 151 | 156 | 144 to 178 |
+| 99 of 100 | 287 | 288 | 293 | 2846 (two Wi-Fi stalls) | 303 | 307 | 285 to 309 |
+
+## For the next step
+
+1. Net A is the honest one: it steers from what it sees. Its lateness is the thing to mend, and it is worse at higher speed (0.24 at 0.31 m/s, 0.19 and 0.21 at 0.25 and 0.24); three runs are few to say so.
+2. There are now five clockwise recovery runs, three of them shadow runs. `net/train.py` leaves the shadow runs out: take out `if not r.get('shadow')` if you want them in the training, and keep one of them aside.
+3. In a recovery run the net also learns the drifting off. Run 6 was driven so that the two can be told apart: a slow drift, then one clear correction.
+4. If a turn rate is to be used while a net steers, it should not come over the phone's Wi-Fi.
+
+The recordings and `runs.jsonl` (marked `shadow`) are in the private folder as before; `not-runs\` has the drives to the mark and into the charging place. The logs of the afternoon are in `logs-afternoon\`.

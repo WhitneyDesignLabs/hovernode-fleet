@@ -854,7 +854,15 @@ page on port 8080. On the Pi it runs as `hovernode-fleet.service`.
   - Throttle: neither predicts it much better than the average. First drives by the net: fixed slow speed, net steers.
 - Nothing has run on the Pi; no net has steered anything.
 
-## 31 Dec, 14:20 Phoenix (Code), Task 25 Part A
+## 31 Dec, 14:05 Phoenix (Code), Task 25 Part A
 
 - Shadow mode is built, not yet on the Pi: `hovernode_fleet/shadow.py` runs both nets beside each recording (`q` in the finer rows, three bars on the phone's page) and nothing steers by them.
   Setting `config/shadow.json`, nets `net/models/`, check `net/check.py`, judge `bench/shadow.py`. Chat's figures come out here too (0.20 and 0.13). `handoff/task25_from_code.md`.
+
+## 31 Dec, 15:10 Phoenix (Code), Task 25 done
+
+- Six shadow runs (three normal, three with recoveries) in the private folder, marked `shadow`; `net/train.py` leaves them out. Net A: steering error 0.19 to 0.24 on normal runs, it steers late. Net B: 0.14 to 0.16,
+  but most of that is the echo in the turn rate; Code advises against letting B steer. No row came late; about 1 ms a row. `handoff/task25_from_code.md`.
+- The Pi runs `0297b80`; shut down properly at 14:59, power 0x0.
+- The rear right sensor had been bumped out of its place, probably against the charging place; set back by Scott about 14:16.
+- No net has steered anything.
