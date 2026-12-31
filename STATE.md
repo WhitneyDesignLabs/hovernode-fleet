@@ -796,3 +796,10 @@ page on port 8080. On the Pi it runs as `hovernode-fleet.service`.
 
 - The phone's heading goes into each finer row (`y`) and into the view from above; the page comes from the fleet program at port 8443. **Recorded and shown only.** Built and tried on the
   PC, not yet on the Pi or with the real phone. Parts B and C wait for Scott's next session. `handoff/task23_from_code.md`.
+
+## 30 Dec, 18:40 Phoenix (Code), Task 23 done
+
+- **Closed route driven by radio with the phone on the crate:** four laps to the right, 46 m. The phone's heading ended at 1082 degrees where 1080 was due; the wheels' own said 1214. Heading known in
+  1771 of 1772 rows. Recording in the private folder `pi-2026-12-30-t23`, numbers in `handoff/task23_from_code.md`.
+- LF's turn of 328 counts by hand and the packs' readings were skipped by Scott's decision; LF counted to the end.
+- The phone's Wi-Fi traffic raises the sensors' false short readings, standing still from about 15 % of the lines to about 50; the page now sends four times a second, which helps a little at best.
