@@ -956,7 +956,7 @@ page on port 8080. On the Pi it runs as `hovernode-fleet.service`.
 
 - **The comparison did not take place.** 16 stretches, 21.6 m, all with the setting of 31 December; the two corners 0 of 4 alone. **Slower in turns, the
   firmer steering and net A3 are on the Pi, tested at the desk, and not tried on the floor.**
-- A ride, most likely: 12 s, 2.7 m at 10:32:36. No fault; the wheels pushed two to three times as hard, and it hardly steered.
+- Scott rode it, by radio: 12 s, 2.7 m at 10:32:36. No fault; the wheels pushed two to three times as hard, and it hardly steered.
 - The list of stretches by the clock, for the film, is in `handoff/task27_from_code.md`.
 - **The Pi is off since 10:43.** Its program is that of Task 27 (`60f2e55`). Data in the private folder `net-data/2027-01-01-task27`.
 - **Next: chat** decides whether the new settings get a lap before the parts come.

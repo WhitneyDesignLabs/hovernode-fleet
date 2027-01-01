@@ -114,7 +114,7 @@ The Pi's clock was checked against the workstation's at 10:20, equal to the seco
 
 ### The ride
 
-The records do not say who sat on it. They show one drive by radio that must be it:
+Scott sat on the robot and drove it by radio, once (Scott confirmed that this is the drive):
 
 - **10:32:36 to 10:32:48: 12 s, 2.7 m,** up to about 0.35 m/s, MIDDLE.
 - **Push: LF 6, RF 8, LR 7.5, RR 12 % on average, 21 % at most (RR).** Without a load at about that speed: 3 to 5 %.
