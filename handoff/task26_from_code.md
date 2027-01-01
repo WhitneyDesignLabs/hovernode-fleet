@@ -238,4 +238,4 @@ It is steady, then: straights and the easier corners go, these two do not. Both 
 - **To decide:** (1) the speed going down in tight turns; (2) how the corrections go into the training of the next net: the rows with a stick at rest should not; (3) whether the next net keeps being tested at 20 and 10 cm.
 - **Not done, of Part C as written:** the starts 15 cm too far from the island and 15 cm too near. Scott's stretches went on into the corners, as Addition 1 allows.
 
-**The Pi was shut down at 16:40** (power 0x0 to the end). Packs after the session: to be written here when Scott has metered them.
+**The Pi was shut down at 16:40** (power 0x0 to the end). Packs after the session, metered by Scott with the Pi off and told to Code at 17:48: front 40 V, rear 38 V (before it: 40.73 and 38.0).

@@ -895,3 +895,26 @@ page on port 8080. On the Pi it runs as `hovernode-fleet.service`.
   less than Scott there, and the fixed 0.20 m/s does not let it turn on the spot. 435 rows of corrections. Proposal to chat in the report: slower in tight turns.
 - **Third session, limit 60 s (Code, 16:42):** 20 stretches, 40.0 m, the longest 27 s and 5.3 m. All in all 76 stretches, 84 m, 978 rows of corrections (487 with a stick moved). The same two corners fail each time. Data in the private folder
   `net-data/2026-12-31-task26`. **The Pi is off since 16:40;** the packs go on the charger. **Next: chat** decides on slowing down in tight turns and trains the next net.
+
+## 31 Dec, 17:15 Phoenix (chat)
+
+- **A net steered the robot for the first time (Task 26): 76 stretches, 84 m,** net A2 (three front sonars only),
+  fixed 0.20 m/s, Scott's handover switch as the control. Straights and the easier corners go by themselves, up to
+  36 s and 7 m without a stick touched. The same two tight corners fail every lap (20 to 92 and 286 to 12 degrees).
+- Causes (Code, checked by chat at the desk): the net steers about two thirds of Scott's stick in hard turns
+  whatever the training, and at a fixed speed the robot cannot turn on the spot as he does.
+- Task 27 written: speed falls with the steering (0 at 0.8), the net's steering times 1.3, and net A3 with his
+  driving from Task 26 added (978 correction rows among them). Four settings to compare on the floor.
+- For later: heading within the lap as an input, once the gyro chip is wired to the Pi.
+
+## 31 Dec, 18:00 Phoenix (chat)
+
+- **Scott calls chassis 1 a success at this point.** Floor work is tabled until the gyro chips, jumpers and
+  camera arrive. **Task 27 is written and not started.**
+- **Task 28 written:** a mile marker. Code commits, runs the tests at the desk, tags and pushes. Nothing on the Pi.
+- **Two new sessions start from papers chat wrote:** a video session (its brief is in the shared media folder,
+  not in Git) and a chassis 2 design session (`chassis/chassis-02/BRIEF.md`).
+- **Who asks whom, proposed by chat:** the newest chassis session holds the big picture and asks the fleet side
+  in numbered files (`chassis/chassis-02/requests-to-fleet/`); the fleet side asks the node side as before.
+  skid4 stays with this chat as the software testbed.
+- **Still needed for the video:** the net steering on camera. Not filmed yet.
