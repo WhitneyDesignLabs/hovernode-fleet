@@ -918,3 +918,11 @@ page on port 8080. On the Pi it runs as `hovernode-fleet.service`.
   in numbered files (`chassis/chassis-02/requests-to-fleet/`); the fleet side asks the node side as before.
   skid4 stays with this chat as the software testbed.
 - **Still needed for the video:** the net steering on camera. Not filmed yet.
+
+## 31 Dec, evening: mile marker (Code, Task 28)
+
+- **Commit `37a1985`, tag `skid4-net-steers-2026-12-31`,** both on GitHub. Tests at the desk: 1262 passed, 3 skipped.
+- **Floor work tabled until parts arrive. Task 27 written, not started.** The Pi is off.
+- Packs after Task 26: front 40 V, rear 38 V.
+- The private data folder (572 files, 194 MB without the Python packages) has one copy only, on the workstation:
+  listed in `handoff/task28_from_code.md`. Proposal: a second copy on another drive.
