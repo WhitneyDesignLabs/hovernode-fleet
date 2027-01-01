@@ -1,14 +1,15 @@
-"""The small nets (chat, 31 Dec 2026):  python net/train.py <folder with the runs and runs.jsonl>      needs numpy and scikit-learn
+"""The small nets (chat, 31 Dec 2026):  python net/train.py <folder with the runs and runs.jsonl> [<folder with the runs a net steered>]      needs numpy and scikit-learn
 Prints how well they do on the runs held back, and writes them to net/models/a.json, b.json (Task 25) and a2.json (Task 26): the Pi reads those
 (hovernode_fleet/shadow.py) and needs neither library. inputs() below is the reference for how the inputs are made.
 A and B: runs marked "shadow" in the list are left out. A2: as A, but the middle of the last 3 rows, aiming at the stick 5 rows after the inputs' row, and
-trained on every clockwise run that is no shadow run and on the shadow runs with recoveries; the normal shadow runs are held back."""
+trained on every clockwise run that is no shadow run and on the shadow runs with recoveries; the normal shadow runs are held back.
+A3 (Task 27), only with the second folder: A2's rows and, from the runs in which a net steered, every row in which Scott drives and moves a stick."""
 import numpy as np, glob, os, json, sys
 from prep import load, D
 from sklearn.neural_network import MLPRegressor
 from sklearn.metrics import r2_score
 LAGS=[0,3,6,10]            # rows back (10 rows a second)
-SENSORS=(0,1,2); WINDOW=5; FAR=2000.; RATE=60.; TEST_RUN='11-02-22'; WINDOW2=3; AHEAD2=5; HERE=os.path.dirname(os.path.abspath(__file__))
+SENSORS=(0,1,2); WINDOW=5; FAR=2000.; RATE=60.; TEST_RUN='11-02-22'; WINDOW2=3; AHEAD2=5; STICK_US=20; HARD=0.6; HERE=os.path.dirname(os.path.abspath(__file__))
 def causal_med(a,k=WINDOW):
     a=a.astype(float).copy(); a[a<=0]=np.nan; out=np.empty(len(a))
     for i in range(len(a)):
@@ -33,6 +34,12 @@ def feats(f, gyro=False, window=WINDOW, ahead=0):
     sl=slice(max(i0,max(LAGS)),i1)
     n=len(X[sl])-ahead
     return X[sl][:n],Y[sl][ahead:],m[sl][:n]
+def his(f, window=WINDOW2, ahead=AHEAD2):
+    """Of a run in which a net steered: the rows from which on to their target, `ahead` rows on, Scott alone had the wheels, and a stick was moved at the target."""
+    rows=[r for r in map(json.loads,open(f)) if r.get('k')=='row']; m,p,s,c,y=load(f)
+    scott=np.array([bool(r.get('by')) and r['by'][0]=='scott' for r in rows]); moved=(np.abs(c[:,:2]-1500)>STICK_US).any(1)
+    at=np.array([i for i in range(max(LAGS),len(rows)-ahead) if scott[i:i+ahead+1].all() and moved[i+ahead]])
+    return inputs(s,y,False,window)[at],(c[at+ahead,:2]-1500)/500.
 def export(letter, r, gyro, trained, test, window=WINDOW, ahead=0):
     """One net as the Pi reads it. json writes each number so that reading it gives the same number again."""
     net=r['net']; assert net.activation=='tanh' and net.out_activation_=='identity'
@@ -52,16 +59,18 @@ def late(net, stick, most=15):
     err={k:np.mean((net[max(0,k):len(net)+min(0,k)]-stick[max(0,-k):len(stick)-max(0,k)])**2) for k in range(-most,most+1)}
     return min(err,key=err.get)
 def fit(X, Y): return MLPRegressor(hidden_layer_sizes=(24,24),activation='tanh',alpha=1e-3,max_iter=800,early_stopping=True,random_state=0).fit(X,Y)
-def a2(cw, runs):
-    """Net A2: a list of the runs held back with (error, late by in rows), and the net."""
+def a2(cw, runs, more=(), letter='a2'):
+    """Net A2: a list of the runs held back with (error, late by in rows), and the net. more: the runs in which a net steered, for net A3."""
     said={r['file']:r for r in runs}; mark=lambda f,k: bool(said[os.path.basename(f)].get(k))
     test=[f for f in cw if mark(f,'shadow') and not mark(f,'recoveries')]; train=[f for f in cw if f not in test]
-    q=[feats(f,False,WINDOW2,AHEAD2) for f in train]; X=np.concatenate([v[0] for v in q]); Y=np.concatenate([v[1] for v in q]); net=fit(X,Y)
-    print('sonar only, not late (A2) train rows',len(X),'from',len(train),'runs'); each=[]
+    q=[feats(f,False,WINDOW2,AHEAD2) for f in train]; X=np.concatenate([v[0] for v in q]); Y=np.concatenate([v[1] for v in q])
+    own=[his(f) for f in more]; X=np.concatenate([X,*(v[0] for v in own)]); Y=np.concatenate([Y,*(v[1] for v in own)]); net=fit(X,Y)
+    print('sonar only, not late (%s) train rows'%letter.upper(),len(X),'from',len(train),'runs'+(' and, his driving where a net steered:' if own else ''),*(len(v[0]) for v in own)); each=[]
     for f in test:
         Xt,Yt,_=feats(f,False,WINDOW2); p=net.predict(Xt); each.append((np.abs(p-Yt).mean(0),late(p[:,0],Yt[:,0])))
-        print('  %s steering error %.3f, late by %.1f s'%(os.path.basename(f)[6:25],each[-1][0][0],each[-1][1]/10))
-    r=dict(net=net,n_train=len(X),mae=np.mean([e[0] for e in each],0),each=each); export('a2',r,False,train,test,WINDOW2,AHEAD2)
+        hard=np.abs(Yt[:,0])>HARD; part=(p[hard,0]*np.sign(Yt[hard,0])).mean()/np.abs(Yt[hard,0]).mean()
+        print('  %s steering error %.3f, late by %.1f s; in his hard turns (over %.1f) it steers %.0f %% of what he does'%(os.path.basename(f)[6:25],each[-1][0][0],each[-1][1]/10,HARD,100*part))
+    r=dict(net=net,n_train=len(X),mae=np.mean([e[0] for e in each],0),each=each); export(letter,r,False,[*train,*more],test,WINDOW2,AHEAD2)
     return r
 def main():
     files=sorted(glob.glob(D+'skid4*.jsonl')); runs=[json.loads(l) for l in open(D+'runs.jsonl')]
@@ -80,6 +89,7 @@ def main():
         print('  steering MAE %.3f (always-average %.3f) R2 %.2f | throttle MAE %.3f (avg %.3f) R2 %.2f'%(res[name]['mae'][0],res[name]['mae_base'][0],res[name]['r2'][0],res[name]['mae'][1],res[name]['mae_base'][1],res[name]['r2'][1]))
         export(letter,res[name],gyro,TRAIN,TEST)
     res['a2']=a2([f for f in files if {r['file']:r['direction'] for r in runs}.get(os.path.basename(f))=='cw'],runs)
+    if len(sys.argv)>2: res['a3']=a2([f for f in files if {r['file']:r['direction'] for r in runs}.get(os.path.basename(f))=='cw'],runs,sorted(glob.glob(sys.argv[2].rstrip('/\\')+'/skid4*.jsonl')),'a3')
     import pickle; pickle.dump(res,open('res.pkl','wb'))
     Ytr=np.concatenate([feats(f)[1] for f in TRAIN]); print('steer mean/std',Ytr[:,0].mean(),Ytr[:,0].std(),'thr mean/std',Ytr[:,1].mean(),Ytr[:,1].std())
 if __name__=='__main__': main()

@@ -23,7 +23,7 @@ def nets(monkeypatch):
 
 
 def test_the_answers_are_those_of_scikit_learn(nets):
-    assert {k: n.sha for k, n in nets.items()} == GOLD["sha256"]                # trained anew: run net/check.py too
+    assert {k: n.sha for k, n in nets.items()} == {k: GOLD["sha256"][k] for k in shadow.LETTERS}                # trained anew: run net/check.py too
     r = random.Random(7)
     x = [[r.random() for _ in range(12)] + [r.uniform(-1.5, 1.5)] for _ in range(1000)]
     for k, n in (("a", 12), ("b", 13)):

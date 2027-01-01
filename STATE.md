@@ -926,3 +926,28 @@ page on port 8080. On the Pi it runs as `hovernode-fleet.service`.
 - Packs after Task 26: front 40 V, rear 38 V.
 - The private data folder (572 files, 194 MB without the Python packages) has one copy only, on the workstation:
   listed in `handoff/task28_from_code.md`. Proposal: a second copy on another drive.
+
+## 31 Dec, 18:30 Phoenix (chat)
+
+- **The private data folder stays at one copy. Scott's decision, not to be asked again:** the learning was in
+  the workflow and the hardware; the recordings can be made again.
+- The video session is running from its brief. The chassis 2 session starts from `chassis/chassis-02/BRIEF.md`.
+- **This side is idle until the parts arrive or Scott wants to drive.** Waiting, in order: film the net
+  steering (the video needs it), Task 27, then the gyro chip and the camera.
+
+## 1 Jan 2027, 10:10 Phoenix (chat)
+
+- **Filming day.** The video's rough cut exists; the shot still missing is the net steering. Task 27 goes to
+  Code with Addition 1: short comparison, then film with the best setting; yesterday's A2 stays one tap away.
+- Scott will ride the crate by radio as the last clip. The Pi moves nothing then; all three switches off.
+- Scott's plan: publish the video as it stands, with the gyro chip and camera named as coming; a second video later.
+- **Next for chat after the session:** the fleet side's parts list for the video, and a request to the node
+  chat for theirs.
+
+## 1 Jan 2027, morning (Code, Task 27, desk part)
+
+- **Built and tested, not yet on the Pi:** slower in turns (none at a steering of 0.8: it turns on the spot), steering x1 / x1.15 / x1.3, net A3; chosen on the
+  page between stretches. Every start of the program begins as on 31 December, and one button brings that back. 1305 tests passed.
+- A3 has the same 19,655 rows as chat's. It steers no harder than A2 in tight turns.
+- In a turn on the spot nothing watches the sides or the rear corners. The stop distances are as they were.
+- **Next:** pull and restart on the Pi on Scott's yes, then the comparison, the film, the ride.

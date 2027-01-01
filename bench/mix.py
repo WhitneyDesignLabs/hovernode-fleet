@@ -34,7 +34,7 @@ def judge(path: Path, cfg: pilot.Config) -> dict:
         for r, ok in zip(rows, good):
             want = 0.0
             if ok:
-                want = pilot.mix(pilot.share(r["c"][s["ibus_thr"] - 1], cfg.dead_us), pilot.share(r["c"][s["ibus_steer"] - 1], cfg.dead_us), cfg.steer_gain)[0 if left else 1] * full
+                want = pilot.mix(pilot.share(r["c"][s["ibus_thr"] - 1], cfg.dead_us), pilot.share(r["c"][s["ibus_steer"] - 1], cfg.dead_us), cfg.mix_gain)[0 if left else 1] * full
                 want = 0.0 if abs(want) < NEUTRAL * full else want
             step = .1 * (UP if abs(want) > abs(v) and want * v >= 0 else DOWN)
             v = want if abs(want - v) <= step else v + (step if want > v else -step)

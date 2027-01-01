@@ -3,7 +3,7 @@
 Compares whole recorded runs, row for row, and writes tests/data/nets.json, by which the tests hold the same without either library (made-up rows only)."""
 import glob, json, os, pickle, random, sys
 import numpy as np
-HERE=os.path.dirname(os.path.abspath(__file__)); sys.path[:0]=[HERE,os.path.dirname(HERE)]; KEYS=('a','b','a2'); WIN={'a':5,'b':5,'a2':3}; WIDE={'a':12,'b':13,'a2':12}
+HERE=os.path.dirname(os.path.abspath(__file__)); sys.path[:0]=[HERE,os.path.dirname(HERE)]; KEYS=('a','b','a2','a3'); WIN={'a':5,'b':5,'a2':3,'a3':3}; WIDE={'a':12,'b':13,'a2':12,'a3':12}
 from prep import load, D
 from train import inputs, LAGS
 from hovernode_fleet.shadow import Inputs, Net
@@ -18,14 +18,14 @@ def made_up(n, seed=25):
     return out
 
 if __name__=='__main__':
-    res=pickle.load(open('res.pkl','rb')); nets={k:Net(os.path.join(HERE,'models',k+'.json')) for k in KEYS}; sk={'a':res['sonar only']['net'],'b':res['sonar + turn rate']['net'],'a2':res['a2']['net']}
+    res=pickle.load(open('res.pkl','rb')); nets={k:Net(os.path.join(HERE,'models',k+'.json')) for k in KEYS}; sk={'a':res['sonar only']['net'],'b':res['sonar + turn rate']['net'],'a2':res['a2']['net'],'a3':res['a3']['net']}
     first=max(LAGS); worst=held=0
     for f in sorted(glob.glob(D+'skid4*.jsonl')):
         rows=[r for r in map(json.loads,open(f)) if r.get('k')=='row']; m,p,s,c,y=load(f); ref=inputs(s,y,True)
         live=Inputs(nets['a'].made); X=[]
         for r in rows: X.append((live.row(r),live.rate))
         ref2=inputs(s,y,False,WIN['a2']); live2=Inputs(nets['a2'].made); X2=np.array([x for r in rows if (x:=live2.row(r)) is not None]); d2=np.abs(X2-ref2[first:]).max()
-        a2=np.abs(np.array([nets['a2'].out(list(x)) for x in X2])-sk['a2'].predict(X2)).max()
+        a2=max(np.abs(np.array([nets[k].out(list(x)) for x in X2])-sk[k].predict(X2)).max() for k in ('a2','a3'))
         assert all(x is None for x,_ in X[:first]) and all(x is not None for x,_ in X[first:])
         Z=np.array([[*x,rate/60 if rate is not None else np.nan] for x,rate in X[first:]]); d=np.abs(Z-ref[first:]); known=~np.isnan(y[first:,1])
         a=max(abs(np.array([nets[k].out(list(x[:12+(k=='b')])) for x in Z[known]])-sk[k].predict(Z[known][:,:12+(k=='b')])).max() for k in 'ab'); a=max(a,a2)

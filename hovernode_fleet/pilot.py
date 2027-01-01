@@ -1,11 +1,15 @@
-"""A net may steer (Task 26): net A2's STEERING, slowly, a few seconds at a time, with Scott's hand on the handover switch.
+"""A net may steer (Task 26): the STEERING of net A2 or A3, slowly, a few seconds at a time, with Scott's hand on the handover switch.
 
-Only this mode reads a net, only net A2 (a file of another net is refused), and only its steering: its throttle is thrown away. The robot goes forward at
-one fixed speed (config/pilot.json, never above 0.25 m/s). The nets that ride along (shadow.py) are not read here: this has its own copy and its own history.
+Only this mode reads a net, only net A2 or A3 (a file of another net is refused), and only its steering: its throttle is thrown away. The robot goes
+forward at one fixed speed (config/pilot.json, never above 0.25 m/s), or slower in a turn. The nets that ride along (shadow.py) are not read here: this has its own copy and its own history.
 
 WHO MAY START IT. Scott alone. The switch "a net may steer" is on the fleet page only, off at every start of the program and whenever drive mode goes off;
 chat's face has neither the switch nor a start. From then on the handover switch is the whole control: to the Pi, and the net steers; back, and Scott
 drives, at once, by the wheels' own firmware as ever. A stretch that ended by itself is not followed by another before the handover has been seen off again.
+
+THE WAY IT STEERS (Task 27, class Way) is three things Scott sets on the fleet page, for the next stretch on: which net; the gain its steering is multiplied
+by, the product held to -1..1; and whether the speed falls in a turn: full up to a steering of `slow_from`, from there in a straight line to 0 at `stand_at`
+and above, where the robot turns on the spot. That is by the steering in use, after the gain. Gain 1 and the same speed in turns is the mode of 31 Dec 2026.
 
 HOW THE STEERING BECOMES WHEEL SPEEDS. By the sum the wheels' own firmware makes of Scott's sticks (mix(), from ibusNorm and ibusMix in the node's
 ibus.h): left = throttle + gain x steering, right = throttle - gain x steering, each held to -1..1, times top speed x the MIDDLE range's share. The
@@ -17,7 +21,8 @@ turned off; STOP; a wheel's own stop or fault, its link gone, or a wheel that is
 straight move forward, with the same slowing down but with distances of its own: `ahead_cm` for the front centre sensor, `sides_cm` for the two that are turned out
 and see the walls it drives along. That is less guard than a straight has: the sides are Scott's, with the hand on the switch); no new line from the sensor board for 0.3 s, a front sensor without an answer or too
 close; the net's answer 0.3 s old or missing; the range switch off MIDDLE; the time limit. Slowed for something ahead, both sides slow by the same share,
-so the curve stays the same.
+so the curve stays the same. What the rule allows is a speed forward: a stretch that is already as slow as that because it turns is not slowed again, and a
+turn on the spot, which goes nowhere, keeps its speed. Nothing watches the sides or the rear corners in it: they are Scott's.
 
 A stretch is a Move (moves.py) of its own kind: it sits in the same place, so there is never a stretch and a move at once, and STOP ends it too."""
 from __future__ import annotations
@@ -37,7 +42,8 @@ from .sonar import NAMES, OF_SIDE, SILENT, by_sensor, mm_words
 
 log = logging.getLogger("hovernode_fleet")
 
-LETTER = "a2"                          # the only net that may steer
+LETTERS = ("a2", "a3")                 # the only nets that may steer; the first one at every start of the program
+GAINS = (1.0, 1.15, 1.3)               # offered on the page
 SPEED_MAX_M_S = 0.25
 WHEEL_MAX_TURNS_S = 1.2                # no wheel is ever told more in this mode; at 0.20 m/s the mix itself gives 1.06 at most
 LATE_S = 0.3                           # the net's answer, and the sensor board's line: this old at most
@@ -53,10 +59,13 @@ class PilotConfigError(ValueError):
 
 @dataclass(frozen=True)
 class Config:
-    net: str                           # the file
+    files: dict                        # letter -> the file
     speed_m_s: float
     seconds: float                     # time limit of one stretch at the start of the program
-    steer_gain: float                  # the nodes' ibus_steer_gain and ibus_dead_us, which the fleet does not read from them
+    steer_gain: float                  # the net's steering is multiplied by this, at the start of the program (Way)
+    slow_from: float                   # the speed falls from this steering on, if it is to fall at all (Way)
+    stand_at: float                    # and is 0 from this one on
+    mix_gain: float                    # the nodes' ibus_steer_gain and ibus_dead_us, which the fleet does not read from them
     dead_us: float
     ahead_cm: float                    # the stop rule's distances in this mode (Task 26 Addition 2): the front centre sensor
     sides_cm: float                    # and the two outer ones, which see the walls it drives along
@@ -70,8 +79,13 @@ class Config:
     def rule(self) -> str:
         return f"ahead {self.ahead_cm:g} cm, sides {self.sides_cm:g} cm"
 
+    def going(self, steering: float) -> float:
+        """The share of the fixed speed left at this steering, when the speed falls in a turn."""
+        return max(0.0, min(1.0, (self.stand_at - abs(steering)) / (self.stand_at - self.slow_from)))
 
-BOUNDS = {"ahead_cm": (20, 40), "sides_cm": (10, 40), "speed_m_s": (0.05, SPEED_MAX_M_S), "seconds": (1, 60), "steer_gain": (0.1, 1), "dead_us": (0, 100)}
+
+BOUNDS = {"ahead_cm": (20, 40), "sides_cm": (10, 40), "speed_m_s": (0.05, SPEED_MAX_M_S), "seconds": (1, 60), "steer_gain": (1, 1.5),
+          "slow_from": (0, 0.9), "stand_at": (0.1, 1), "mix_gain": (0.1, 1), "dead_us": (0, 100)}
 
 
 def load_config(path: str | Path) -> Config:
@@ -79,12 +93,29 @@ def load_config(path: str | Path) -> Config:
         d = json.loads(Path(path).read_text(encoding="utf-8"))
     except (OSError, ValueError) as e:
         raise PilotConfigError(f"{path}: {e}") from e
-    if not isinstance(d, dict) or {k for k in d if not k.startswith("_")} != {"net", *BOUNDS} or not isinstance(d["net"], str):
-        raise PilotConfigError(f"{path}: it must have net and {', '.join(BOUNDS)}, and nothing else")
+    if not isinstance(d, dict) or {k for k in d if not k.startswith("_")} != {"nets", *BOUNDS} or not isinstance(d["nets"], dict) or tuple(d["nets"]) != LETTERS:
+        raise PilotConfigError(f"{path}: it must have nets ({', '.join(LETTERS)}) and {', '.join(BOUNDS)}, and nothing else")
     for k, (lo, hi) in BOUNDS.items():
         if isinstance(d[k], bool) or not isinstance(d[k], (int, float)) or not lo <= d[k] <= hi:
             raise PilotConfigError(f"{path}: {k} must be a number from {lo:g} to {hi:g}")
-    return Config(d["net"], **{k: float(d[k]) for k in BOUNDS})
+    if d["stand_at"] < d["slow_from"] + 0.1:
+        raise PilotConfigError(f"{path}: stand_at must be above slow_from by 0.1 or more")
+    return Config(d["nets"], **{k: float(d[k]) for k in BOUNDS})
+
+
+@dataclass(frozen=True)
+class Way:
+    """How the net steers: one setting, whole, so that a stretch keeps the one it began with."""
+    net: str
+    gain: float = 1.0
+    slower: bool = False               # in turns
+
+    @property
+    def words(self) -> str:
+        return f"net {self.net.upper()}, steering x{self.gain:g}, {'slower' if self.slower else 'same speed'} in turns"
+
+    def steering(self, out: float) -> float:
+        return max(-1.0, min(1.0, self.gain * out))
 
 
 # ----------------------------------------------------------------------------------------------- the wheels' own sum
@@ -104,8 +135,9 @@ def mix(throttle: float, steering: float, gain: float) -> tuple[float, float]:
 class Stretch(Move):
     """One time the net steers. `speed` is the fixed speed in turns/s, `limits.seconds` its time limit."""
     pilot: object = None
+    way: Way | None = None
     full: float = 1.32                 # turns/s at a full stick in MIDDLE
-    steering: float | None = None      # the net's answer in use
+    steering: float | None = None      # the steering in use: the net's answer times the gain
     told: dict = field(default_factory=dict)         # chip -> since when it has been told STANDS_TOLD or more
     nears: dict | None = None          # front sensor -> the distance it guards, mm (sonar.Guard)
     gap_mm: tuple | None = None        # the three front distances when it ended
@@ -118,7 +150,7 @@ class Stretch(Move):
 
     @property
     def ask(self) -> str:
-        return f"net A2 steers, {self.speed * self.geometry.circumference_m:.2f} m/s, {self.limits.seconds:g} s at most"
+        return f"{self.way.words}: {self.speed * self.geometry.circumference_m:.2f} m/s, {self.limits.seconds:g} s at most"
 
     @property
     def title(self) -> str:
@@ -187,14 +219,16 @@ class Stretch(Move):
             return v
 
     def _told(self, position: str, now: float) -> float:
-        """Under the lock: this wheel's speed now, turns/s, + forward. Up gently at the start; slowed for something ahead by the same share on both sides."""
+        """Under the lock: this wheel's speed now, turns/s, + forward. Up gently at the start; slowed for something ahead by the same share on both sides, as far
+        as it goes faster forward than that allows."""
         got = self.pilot.answer
         if got is None:
             return 0.0                                               # `blind` ends it in this same pass
-        self.steering = got[0]
         cfg, lim = self.pilot.cfg, self.limits
-        left, right = mix(self.speed / self.full, share(1500 + 500 * got[0], cfg.dead_us), cfg.steer_gain)
-        slow = min(1.0, (lim.crawl_turns_s + lim.speed_up_turns_s2 * (now - self.begun)) / self.speed, self.cap / self.speed)
+        self.steering = s = self.way.steering(got[0])
+        ahead = self.speed * (cfg.going(s) if self.way.slower else 1.0)
+        left, right = mix(ahead / self.full, share(1500 + 500 * s, cfg.dead_us), cfg.mix_gain)
+        slow = min(1.0, (lim.crawl_turns_s + lim.speed_up_turns_s2 * (now - self.begun)) / self.speed, self.cap / ahead if ahead else 1.0)
         v = (left if position in self.geometry.left else right) * self.full * slow
         # what the node would take as neutral is told as 0: it does the same with a stick there, and drive.blocked ends a drive for it
         return 0.0 if abs(v) <= NEUTRAL * self.full * 1.1 else round(max(-self.top, min(self.top, v)), 3)
@@ -221,13 +255,14 @@ def gap_words(mm: tuple | None) -> str:
 class Pilot:
     """The switch, the handover watched, the net's answers row by row. `answer` is replaced whole: the links read it without a lock."""
 
-    def __init__(self, fleet, machine: str, net: Net, cfg: Config):
-        if net.letter != LETTER or net.rate is not None:
-            raise NetError(f"{net.file}: only net A2 may steer")
-        self.fleet, self.machine, self.net, self.cfg = fleet, machine, net, cfg
+    def __init__(self, fleet, machine: str, nets: dict, cfg: Config):
+        if tuple(nets) != LETTERS or any(n.letter != k or n.rate is not None for k, n in nets.items()) or len({n.made for n in nets.values()}) != 1:
+            raise NetError(f"{', '.join(n.file for n in nets.values())}: only net A2 and net A3 may steer")
+        self.fleet, self.machine, self.own, self.cfg, self.made = fleet, machine, nets, cfg, nets[LETTERS[0]].made
+        self.way = Way(LETTERS[0], cfg.steer_gain)    # for the next stretch on; the page sets it
         self.on, self.seconds = False, cfg.seconds
-        self.answer: tuple | None = None              # (steering, when)
-        self.inputs, self.row_at = Inputs(net.made), None
+        self.answer: tuple | None = None              # (the net's steering, when, which net)
+        self.inputs, self.row_at = Inputs(self.made), None
         self.hand: str | None = None                  # "scott" | "pi" by the handover switch at all four wheels; None: they do not agree, or cannot be read
         self.off_seen = False                         # the handover has been seen off since the last stretch, or since the switch here went on
         self.asked: float | None = None               # the handover came on then, and the stretch has not begun yet
@@ -246,7 +281,7 @@ class Pilot:
                 return
             self.on, self.off_seen, self.asked, self.refused = on, False, None, ""
             self.fleet.machine_event(self.machine, f"A NET MAY STEER: {'ON' if on else 'off'} (switched on the page)" + (
-                f": net A2 {self.net.sha}, {self.cfg.speed_m_s:.2f} m/s, {self.seconds:g} s at most, stop rule: {self.cfg.rule}" if on else ""))
+                f": {self.way.words}, {self.cfg.speed_m_s:.2f} m/s, {self.seconds:g} s at most, stop rule: {self.cfg.rule}" if on else ""))
 
     def set_seconds(self, seconds):
         with self.lock:
@@ -254,16 +289,26 @@ class Pilot:
                 self.seconds = float(seconds)
                 self.fleet.machine_event(self.machine, f"a net may steer: {self.seconds:g} s at most from the next stretch on (set on the page)")
 
+    def set_way(self, net: str | None = None, gain: float | None = None, slower: bool | None = None):
+        """What is not given stays. Only what the page offers is taken."""
+        with self.lock:
+            w = Way(self.way.net if net is None else net, self.way.gain if gain is None else gain, self.way.slower if slower is None else bool(slower))
+            if w != self.way and w.net in LETTERS and w.gain in (*GAINS, self.cfg.steer_gain):
+                self.way = w
+                self.fleet.machine_event(self.machine, f"a net may steer: {w.words}, from the next stretch on (set on the page)")
+
     # ------------------------------------------------------------------ the net's answer, with every row of the finer recording
     def row(self, d: dict, now: float) -> dict:
         """The newest row goes into the net; what comes back is written into that row. Whatever goes wrong: no answer, which ends a stretch, and the row is written."""
         try:
+            mv = self.stretch
+            net = (self.way if mv is None else mv.way).net                           # a running stretch keeps the net it began with
             if self.row_at is None or now - self.row_at > LATE_S:
-                self.inputs, self.answer = Inputs(self.net.made), None           # the history looks back by rows: after a gap it starts anew
+                self.inputs, self.answer = Inputs(self.made), None           # the history looks back by rows: after a gap it starts anew
             self.row_at = now
             x = self.inputs.row(d)
-            a = self.net.out(x)[0] if x is not None and d.get("s") else None
-            self.answer = (max(-1.0, min(1.0, a)), now) if a is not None and math.isfinite(a) else None
+            a = self.own[net].out(x)[0] if x is not None and d.get("s") else None
+            self.answer = (max(-1.0, min(1.0, a)), now, net) if a is not None and math.isfinite(a) else None
         except Exception:  # noqa: BLE001
             log.exception("the net that may steer failed in this row")
             self.answer = None
@@ -327,6 +372,8 @@ class Pilot:
         g = self.fleet.guard
         if not self.on or not self.fleet.drive_on:
             return "\"a net may steer\" is off"
+        if (a := self.answer) is not None and a[2] != self.way.net:
+            return "the net gives no answer"          # the other one has just been chosen: with the next row
         if g is None or not g.on:
             return "the stop rule is off"
         if set(g.sonar.guarded("front")) != set(OF_SIDE["front"]):
@@ -364,18 +411,20 @@ class Pilot:
         if len(fulls) != 1:
             return "the four wheels do not have the same top speed"
         full = fulls.pop()
-        top = round(speed + self.cfg.steer_gain * full, 3)
+        top = round(speed + self.cfg.mix_gain * full, 3)
         if top > WHEEL_MAX_TURNS_S or speed > full:
             return f"a full steering would ask a wheel for {top:g} turns/s, and {WHEEL_MAX_TURNS_S:g} is the most here"
 
+        way = self.way
+
         def make(number: int, wall: float) -> Stretch:
-            return Stretch(number, self.machine, STEER, 1.0, speed, "the net", NET, now, wall, replace(m.limits, seconds=self.seconds), geo, None, top, pilot=self, full=full, nears=self.cfg.nears)
+            return Stretch(number, self.machine, STEER, 1.0, speed, "the net", NET, now, wall, replace(m.limits, seconds=self.seconds), geo, None, top, pilot=self, way=way, full=full, nears=self.cfg.nears)
         try:
             self.stretch = m.start_stretch(make, self.machine, top)
         except DriveRefused as e:
             return str(e)
         self.last = None
-        self.fleet.machine_event(self.machine, f"{self.stretch.title}: {self.stretch.ask}: started. Net {self.net.sha}; stop rule: {self.cfg.rule}; no wheel above {top:g} turns/s")
+        self.fleet.machine_event(self.machine, f"{self.stretch.title}: {self.stretch.ask}: started. Net {self.own[way.net].sha}; stop rule: {self.cfg.rule}; no wheel above {top:g} turns/s")
         return None
 
     def ended(self, mv: Stretch, d: dict, now: float):
@@ -395,7 +444,7 @@ class Pilot:
         last = {"took": mv.took, "why": mv.why} if mv is not None and mv.why is not None else self.last
         who = "NET" if mv is not None and mv.why is None else "YOU" if self.hand == "scott" else "WAIT" if self.asked is not None else "STANDS"
         why = "" if last is None else "you took over" if last["took"] else last["why"]
-        return {"who": who, "why": why, "not": self.refused, "rule": f"Stop rule: {self.cfg.rule}. The sides are Scott's.", "seconds": self.seconds,
+        return {"who": who, "why": why, "not": self.refused, "rule": f"Stop rule: {self.cfg.rule}. The sides are Scott's.", "seconds": self.seconds, "way": (self.way if mv is None else mv.way).words,
                 "left": round(max(0.0, mv.limits.seconds - (now - (mv.begun or now))), 1) if who == "NET" else None}
 
 
@@ -406,9 +455,9 @@ def attach(fleet, path: str | Path) -> Pilot | None:
         m = fleet.all_moves
         if m is None or len(m.geometries) != 1 or fleet.recorder is None or fleet.rows_hz != 10:
             raise PilotConfigError("it needs one machine with moves, and its recording with ten rows a second")
-        fleet.pilot = Pilot(fleet, next(iter(m.geometries)), Net(cfg.net), cfg)
+        fleet.pilot = Pilot(fleet, next(iter(m.geometries)), {k: Net(v) for k, v in cfg.files.items()}, cfg)
     except (PilotConfigError, NetError, OSError, ValueError, KeyError, TypeError, AttributeError, IndexError) as e:
         log.error("NO NET MAY STEER: %s", e)
         return None
-    log.warning("A NET MAY STEER once Scott turns it on, on the page: net A2 %s, %.2f m/s, %g s at most. Off now", fleet.pilot.net.sha, cfg.speed_m_s, cfg.seconds)
+    log.warning("A NET MAY STEER once Scott turns it on, on the page: %s, %.2f m/s, %g s at most. Off now", ", ".join(f"net {k.upper()} {n.sha}" for k, n in fleet.pilot.own.items()), cfg.speed_m_s, cfg.seconds)
     return fleet.pilot

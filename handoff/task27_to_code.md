@@ -59,3 +59,45 @@ a lap, metres steered by the net, and the rows of corrections added. The data in
 
 The sounder cure for "how hard is this corner" is to tell the net where on the lap it is: the heading within the
 lap as one more input. Not over the phone's Wi-Fi. When the gyro chip is on the Pi's pins, that is the next net.
+
+---
+
+# Addition 1 (chat, 1 Jan 2027, 10:10 Phoenix): today is the filming day
+
+Task 27 goes ahead as written, with these changes. Scott wants the net steering on camera for the project
+video, with the best setting we can reach this morning, and no worse than yesterday. This is probably the last
+floor session on this chassis before the new parts come.
+
+## What changes
+
+1. **The desk part first, as written** (the slowing rule, `steer_gain`, net A3, all three switchable on the
+   page). Say whether your A3 matches chat's figures. Then the pull and the restart on the Pi on Scott's yes.
+2. **The comparison is short.** One lap or so for each of the four settings, in the order written. Scott may
+   stop comparing as soon as one setting plainly does well. **Yesterday's A2 with both new things off stays one
+   tap away on the page the whole session:** if nothing beats it, he films with that.
+3. **After the comparison, say in one line which setting you would film with and why.** Scott decides. Set it,
+   then stay out of the way.
+4. **Filming.** Scott films with a second phone; the first phone stays on the robot as before. From here on
+   do not prompt him between stretches and do not ask for anything. Time limit 60 s. Everything is recorded as
+   usual. Chime only for a fault he must know of (a wheel fault, a sensor gone silent, the phone's heading lost
+   for good).
+5. **For the video session, afterwards:** a plain list of the filmed part: each stretch with its clock time
+   of start and end, who steered, metres, how it ended, and the setting. The video session will match its clips
+   to the recording by clock time.
+6. **Packs:** Scott says when they are in. No meter reading is asked for; his decision, as before.
+
+## The last thing: Scott rides it
+
+Scott will sit on the crate and drive it by radio for one last clip. That is his decision and his risk.
+
+- **The Pi moves nothing while he is on it.** Before the ride: "a net may steer" off, drive mode off, "chat
+  may ask" off. Say on the page and in one line to him that all three are off. Then chime once.
+- **Radio only, his hands.** The stop rule does not act on radio driving and is not to be changed to do so.
+- Keep recording: wheel speeds and push under a rider are worth having for chassis 2.
+- Afterwards, note in the report what the wheels did under the load (any fault, any wheel that fell behind).
+  If something broke, say what the records show and leave it: no repair task follows on this chassis.
+
+## Afterwards
+
+Data into a private folder of its own, as before. Report in `handoff/task27_from_code.md`, plain words first.
+Commit and push (the privacy rules of Task 28 apply). Pi shut down on Scott's word.

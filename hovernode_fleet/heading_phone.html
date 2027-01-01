@@ -1,9 +1,9 @@
 <!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Phone heading</title>
 <style>body{margin:0;padding:10px;background:#111;color:#eee;font:18px system-ui;text-align:center}body.alarm{background:#c3201a}
 #rec,#lost,#sens{border-radius:14px;font-weight:800;padding:.12em .1em;margin-bottom:8px;line-height:1.05}#rec{font-size:11vw;background:#444;color:#bbb}#rec.on{font-size:23vw;background:#1c9a4b;color:#fff}
-#who{display:none;border-radius:14px;font-weight:800;font-size:30vw;line-height:1.05;margin-bottom:4px;background:#444}#who.NET{background:#e8772e}#who.YOU{background:#1c9a4b}#who.WAIT,#who.STANDS{font-size:17vw;background:#8a6d00}#ended{display:none;font-size:7vw;font-weight:700;line-height:1.15;margin-bottom:8px}#lost,#sens{display:none;background:#e02a20;color:#fff}#lost{font-size:17vw}#sens{font-size:9vw}#laps{font-size:27vw;font-weight:800;line-height:1.05}#laps.old,#time.old{color:#777}#time{font-size:15vw;font-weight:700;line-height:1.1}
+#who{display:none;border-radius:14px;font-weight:800;font-size:30vw;line-height:1.05;margin-bottom:4px;background:#444}#who.NET{background:#e8772e}#who.YOU{background:#1c9a4b}#who.WAIT,#who.STANDS{font-size:17vw;background:#8a6d00}#ended{display:none;font-size:7vw;font-weight:700;line-height:1.15;margin-bottom:8px}#way{display:none;color:#bbb;margin-bottom:6px}#lost,#sens{display:none;background:#e02a20;color:#fff}#lost{font-size:17vw}#sens{font-size:9vw}#laps{font-size:27vw;font-weight:800;line-height:1.05}#laps.old,#time.old{color:#777}#time{font-size:15vw;font-weight:700;line-height:1.1}
 .k{color:#aaa;margin:2px 0}.alarm .k{color:#fff}#bars{display:none;margin:4px 0}#bars div{display:flex;align-items:center;gap:8px;height:20px}#bars b{width:3.4em;text-align:right;font-weight:400;color:#aaa}#bars i{flex:1;height:14px;background:linear-gradient(90deg,#333 49.7%,#aaa 49.7% 50.3%,#333 50.3%);position:relative}#bars u{position:absolute;top:0;height:14px}button{width:100%;padding:22px;font-size:34px;font-weight:700;border:0;border-radius:16px;background:#2e7d4f;color:#fff;margin:10px 0}button.stop{background:#555}#m{font-size:26px;font-weight:700}.drive #rec{font-size:9vw}.drive #laps{font-size:12vw}.drive #time{font-size:9vw}</style>
-<div id=who></div><div id=ended></div><div id=rec>NOT STARTED</div><div id=lost>HEADING LOST</div><div id=sens></div><div id=laps>-</div><div class=k id=lw>laps, + is left</div><div id=time>-</div>
+<div id=who></div><div id=way></div><div id=ended></div><div id=rec>NOT STARTED</div><div id=lost>HEADING LOST</div><div id=sens></div><div id=laps>-</div><div class=k id=lw>laps, + is left</div><div id=time>-</div>
 <div id=bars><div><b>you</b><i><u style=background:#eee></u></i></div><div><b>net A</b><i><u style=background:#e8772e></u></i></div><div><b>net B</b><i><u style=background:#4a9be8></u></i></div><div><b>net A2</b><i><u style=background:#c86be0></u></i></div></div>
 <div id=m></div><button id=b>Start</button><div class=k id=r></div><div class=k id=l></div><div class=k id=e></div>
 <script>
@@ -65,8 +65,8 @@ setInterval(()=>{const n=performance.now(),deaf=run&&n-okAt>2000,on=run&&st&&st.
  put('laps',laps==null?'-':(laps<-.05?'−':laps>=.05?'+':'')+Math.abs(laps).toFixed(1),on?'':'old');put('lw',(on||!rec?'laps, + is left, − is right':deaf?'laps, as last heard':'laps of the last run')+(rec&&rec.gaps?' · '+rec.gaps+' gap'+(rec.gaps>1?'s':'')+': may be off':''));
  put('time',rec?Math.floor(s/60)+':'+String(s%60).padStart(2,'0'):'-',on?'':'old');
  show('lost',lost);document.body.classList.toggle('alarm',lost);if(lost&&n-beepAt>=1000){beepAt=n;beep()}
- const w=run&&st&&!deaf?st.drive:null;show('who',!!w);show('ended',!!w);document.body.classList.toggle('drive',!!w);
- if(w){put('who',{WAIT:'NET STARTS',STANDS:'STOPPED'}[w.who]||w.who,w.who);
+ const w=run&&st&&!deaf?st.drive:null;show('who',!!w);show('ended',!!w);show('way',!!w);document.body.classList.toggle('drive',!!w);
+ if(w){put('way',w.way);put('who',{WAIT:'NET STARTS',STANDS:'STOPPED'}[w.who]||w.who,w.who);
   put('ended',w.who=='NET'?'ends in '+Math.ceil(w.left)+' s. '+w.rule:(w.who=='STANDS'?'Handover back, then on again. ':'')+(w.who=='YOU'?'Handover on: the net steers '+w.seconds+' s. ':'')+(w.not?'Not started: '+w.not:w.why?'Last one ended: '+w.why:'Limit '+w.seconds+' s')+'. '+w.rule)}
  const q=on&&st.rec.steer;show('bars',!!q);if(q)bars(q);
  const sick=run&&st&&!deaf?st.sensors:'';put('sens',sick?'SENSORS: '+sick:'');show('sens',!!sick);

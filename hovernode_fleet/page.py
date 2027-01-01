@@ -530,8 +530,17 @@ class MovesPanel:
                     self.net_s = ui.select({s: f"{s} s" for s in pilot.CHOICES_S}, label="at most", value=int(p.seconds) if p.seconds in pilot.CHOICES_S else None,
                                            on_change=lambda e: p.set_seconds(e.value)).props("dense").classes("w-24")
                     self.net_text = ui.label("").classes("font-bold")
-                ui.label(f"Net A2 steers, forward at {p.cfg.speed_m_s:.2f} m/s. Once this is on, the handover switch is the whole control: to the Pi, and it GOES; back, and you "
+                with ui.row().classes("items-center gap-3"):
+                    self.which = ui.select({k: f"net {k.upper()}" for k in pilot.LETTERS}, label="which net", value=p.way.net, on_change=lambda e: p.set_way(net=e.value)).props("dense").classes("w-24")
+                    self.gain = ui.select({g: f"x{g:g}" for g in sorted({*pilot.GAINS, p.cfg.steer_gain})}, label="steering", value=p.way.gain,
+                                          on_change=lambda e: p.set_way(gain=e.value)).props("dense").classes("w-24")
+                    self.slower = ui.switch("Slower in turns", value=p.way.slower, on_change=lambda e: p.set_way(slower=e.value))
+                    ui.button("As on 31 Dec: net A2, both off", on_click=lambda: p.set_way(pilot.LETTERS[0], 1.0, False)).props("no-caps outline dense")
+                ui.label(f"These count from the next stretch on. Slower in turns: full speed up to a steering of {p.cfg.slow_from:g}, none at {p.cfg.stand_at:g} and above: it turns on "
+                         f"the spot, AND NOTHING WATCHES THE SIDES OR THE REAR CORNERS THEN. That stays your hand.").classes("hn-small")
+                ui.label(f"The net steers, forward at {p.cfg.speed_m_s:.2f} m/s. Once this is on, the handover switch is the whole control: to the Pi, and it GOES; back, and you "
                          f"drive. A stretch that ended by itself starts again only after handover back and on. Speed range MIDDLE. Off at every start of the program.").classes("hn-small")
+            self.nothing = ui.label("").classes("font-bold")
             with ui.expansion("last ten moves and last routes", value=True).classes("w-full text-sm"):
                 self.table = ui.html("", sanitize=False)
 
@@ -589,6 +598,9 @@ class MovesPanel:
             self.net.set_value(p.on)
         if self.net_s.value != p.seconds:
             self.net_s.set_value(int(p.seconds))
+        for el, v in ((self.which, p.way.net), (self.gain, p.way.gain), (self.slower, p.way.slower)):
+            if el.value != v:
+                el.set_value(v)
         if self.last.get("net_mode") != self.moves.fleet.drive_on:
             self.last["net_mode"] = self.moves.fleet.drive_on
             self.net.set_enabled(self.last["net_mode"])
@@ -596,6 +608,11 @@ class MovesPanel:
                   {"NET": f"THE NET STEERS, {s['left'] or 0:.0f} s left", "YOU": "You drive. HANDOVER ON STARTS IT", "WAIT": "it is about to START",
                    "STANDS": "it stands: handover back, then on again"}[s["who"]] + f" · {s['rule']}" +
                   (f" · not started: {s['not']}" if s["not"] else f" · last stretch: {s['why']}" if s["why"] else ""))
+
+    def nothing_moves(self, chat_may: bool) -> str:
+        """Before anybody sits on it (Task 27): that the Pi moves nothing, in one line, and only when it is so."""
+        off = not self.moves.fleet.drive_on and not chat_may and (self.pilot is None or not self.pilot.on)
+        return "THE PI MOVES NOTHING: drive mode, \"a net may steer\" and \"chat may ask\" are all off. Driving by radio works as ever." if off else ""
 
     def update(self):
         if self.pilot is not None:
@@ -620,6 +637,7 @@ class MovesPanel:
             d = v["history"][0] if v["history"] else None
             self._set("wheels", self.wheels, "" if d is None or d["why"] == "done" else
                       f"THE LAST MOVE ENDED EARLY ({d['ask']}): {d['why']}. {did_words(d)}")
+        self._set("nothing", self.nothing, self.nothing_moves(v["chat_may"]))
         ready = not on and v["refusal"] is None
         if self.last.get("ready") != ready:
             self.last["ready"] = ready

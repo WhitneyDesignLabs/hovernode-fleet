@@ -121,7 +121,7 @@ def test_the_mix_is_the_nodes():
 @pytest.mark.parametrize("steer,left,right", [(0.0, 0.398, 0.398), (0.5, 0.715, 0.082), (-0.5, 0.082, 0.715), (1.0, 1.058, -0.262)])
 def test_what_the_wheels_are_told(rig, monkeypatch, steer, left, right):
     """+ is to the right: the left wheels go faster. On the wire each with its own sign."""
-    monkeypatch.setattr(rig.p.net, "out", lambda x: [steer, -1.0])                 # its throttle says full back: nobody listens
+    monkeypatch.setattr(rig.p.own["a2"], "out", lambda x: [steer, -1.0])                 # its throttle says full back: nobody listens
     rig.go()
     rig.run(3)
     assert rig.runs
@@ -135,7 +135,7 @@ def test_what_the_wheels_are_told(rig, monkeypatch, steer, left, right):
 
 
 def test_a_wheel_near_neutral_is_told_nothing_and_goes_on(rig, monkeypatch):
-    monkeypatch.setattr(rig.p.net, "out", lambda x: [0.61, 0.0])
+    monkeypatch.setattr(rig.p.own["a2"], "out", lambda x: [0.61, 0.0])
     rig.go()
     rig.run(5)
     assert rig.runs and rig.r.link("RF").drive.target == 0.0 and rig.r.link("LF").drive.target > 0.7
@@ -227,8 +227,8 @@ ENDS = [
     ("no answer", lambda g: g.board.mm.__setitem__(2, -1), "do not see|no answer"),
     ("board silent", lambda g: setattr(g.board, "dead", True), "no new line from the distance sensors"),
     ("net late", lambda g: setattr(g, "rows", False), "the net's answer is late"),
-    ("net fails", lambda g: setattr(g.p.net, "out", lambda x: 1 / 0), "the net gives no answer"),
-    ("net says nan", lambda g: setattr(g.p.net, "out", lambda x: [float("nan"), 0]), "the net gives no answer"),
+    ("net fails", lambda g: setattr(g.p.own["a2"], "out", lambda x: 1 / 0), "the net gives no answer"),
+    ("net says nan", lambda g: setattr(g.p.own["a2"], "out", lambda x: [float("nan"), 0]), "the net gives no answer"),
     ("range", lambda g: g.r.tx(range_us=2000), "not MIDDLE"),
     ("handover at one", lambda g: setattr(g.r.sds["RR"], "tx_auto", False), "RR: .*(handover|radio sticks)"),
     ("enable at one", lambda g: setattr(g.r.sds["LF"], "tx_enable", False), "LF: .*enable"),
@@ -307,7 +307,7 @@ def test_the_time_limit_is_set_on_the_page_and_only_to_what_it_offers(monkeypatc
 @pytest.mark.parametrize("sensor", [0, 1, 2])
 def test_it_slows_down_and_stands_no_nearer_than_set(rig, monkeypatch, sensor):
     """A wall ahead that the robot drives at: slower on both sides by the same share, and it stands at the distance of that sensor or a little more."""
-    monkeypatch.setattr(rig.p.net, "out", lambda x: [0.2, 0.0])
+    monkeypatch.setattr(rig.p.own["a2"], "out", lambda x: [0.2, 0.0])
     mv, r, start = rig.go(), rig.r, 1000
     slow, near = [], CFG.nears[sensor]
 
@@ -384,7 +384,7 @@ def test_the_rows_say_who_steers_and_mark_the_corrections(rig):
     net = [w for w in by if w[0] == "net"]
     assert all(-1 <= w[1] <= 1 for w in net[2:]) and all(w[1] is None for w in by if w[0] != "net")
     said = [x["e"] for x in d if x.get("k") == "machine"]
-    assert any(re.search(r"stretch \d+: net A2 steers, 0.20 m/s, 10 s at most: started. Net \w+; stop rule: ahead 20 cm, sides 10 cm", t) for t in said)
+    assert any(re.search(r"stretch \d+: net A2, steering x1, same speed in turns: 0.20 m/s, 10 s at most: started. Net \w+; stop rule: ahead 20 cm, sides 10 cm", t) for t in said)
     assert any("ended after 3.0 s: the time limit of 3 s is up. Front sensors then: left 18" in t for t in said), said
 
 
@@ -401,7 +401,8 @@ def test_the_phone_s_page_is_told(rig):
 
 
 # ==================================================================================================== who can reach it, and what
-@pytest.mark.parametrize("change", [{"speed_m_s": 0.26}, {"ahead_cm": 19}, {"sides_cm": 9}, {"speed_m_s": -0.2}, {"seconds": 61}, {"net": "net/models/a.json"}, {"net": "net/models/b.json"}, {"net": "none.json"},
+@pytest.mark.parametrize("change", [{"speed_m_s": 0.26}, {"ahead_cm": 19}, {"sides_cm": 9}, {"speed_m_s": -0.2}, {"seconds": 61}, {"nets": {"a2": "net/models/a.json", "a3": "net/models/a3.json"}}, {"nets": {"a2": "net/models/a2.json", "a3": "net/models/b.json"}}, {"nets": {"a2": "none.json", "a3": "net/models/a3.json"}},
+                                    {"nets": {"a2": "net/models/a3.json", "a3": "net/models/a2.json"}}, {"nets": {"a2": "net/models/a2.json"}}, {"nets": "net/models/a2.json"}, {"net": "net/models/a2.json"}, {"steer_gain": 0.9}, {"slow_from": 0.75}, {"stand_at": 1.1},
                                     {"steer_gain": 2}, {"more": 1}, {"speed_m_s": True}])
 def test_a_wrong_file_means_the_mode_is_not_there(monkeypatch, tmp_path, change):
     monkeypatch.chdir(ROOT)
@@ -413,13 +414,13 @@ def test_a_wrong_file_means_the_mode_is_not_there(monkeypatch, tmp_path, change)
 
 
 def test_net_b_never_steers():
-    text = (ROOT / "hovernode_fleet" / "pilot.py").read_text(encoding="utf-8")
-    assert pilot.LETTER == "a2" and "net.letter != LETTER" in text
+    assert pilot.LETTERS == ("a2", "a3")
     d = json.loads((ROOT / "net" / "models" / "b.json").read_text())
     assert d["net"] == "b" and json.loads((ROOT / "net" / "models" / "a2.json").read_text())["net"] == "a2"
-    net = shadow.Net(ROOT / "net" / "models" / "b.json")
-    with pytest.raises(shadow.NetError, match="only net A2"):
-        pilot.Pilot(None, "skid4", net, CFG)
+    net = {k: shadow.Net(ROOT / "net" / "models" / f"{k}.json") for k in ("a", "b", "a2", "a3")}
+    for nets in ({"b": net["b"]}, {"a2": net["b"], "a3": net["a3"]}, {"a2": net["a2"], "a3": net["b"]}, {"a2": net["a"], "a3": net["a3"]}, {**{k: net[k] for k in ("a2", "a3")}, "b": net["b"]}):
+        with pytest.raises(shadow.NetError, match="only net A2 and net A3"):
+            pilot.Pilot(None, "skid4", nets, CFG)
 
 
 def test_only_the_program_the_page_and_the_phone_know_the_mode():
@@ -440,5 +441,5 @@ def test_only_the_program_the_page_and_the_phone_know_the_mode():
 def test_the_shipped_figures_of_the_mix_and_the_speed():
     """What the report says of 0.20 m/s: the share of the throttle, and the fastest and slowest a wheel is told at a full steering."""
     full = 2.0 * 0.66
-    left, right = pilot.mix(CFG.speed_m_s / 0.5021 / full, 1.0, CFG.steer_gain)
+    left, right = pilot.mix(CFG.speed_m_s / 0.5021 / full, 1.0, CFG.mix_gain)
     assert (left * full, right * full) == pytest.approx((1.058, -0.262), abs=0.001) and left * full < pilot.WHEEL_MAX_TURNS_S
